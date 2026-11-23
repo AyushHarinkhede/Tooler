@@ -64,6 +64,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     {'id': 'counters', 'title': 'Counters', 'iconType': 'counters'},
     {'id': 'number', 'title': 'Number', 'iconType': 'number'},
     {'id': 'nfc', 'title': 'NFC Reader', 'iconType': 'nfc'},
+    {'id': 'device_test', 'title': 'Device Test', 'iconType': 'device_test'},
     {'id': 'age', 'title': 'Age Calc', 'iconType': 'age'},
     {'id': 'password', 'title': 'Password', 'iconType': 'password'},
     {'id': 'security', 'title': 'Security', 'iconType': 'security'},

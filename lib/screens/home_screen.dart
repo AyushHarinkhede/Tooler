@@ -41,6 +41,7 @@ import 'settings_screen.dart';
 import 'speed_test_screen.dart';
 import 'number_screen.dart';
 import 'nfc_reader_screen.dart';
+import 'device_test_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -91,6 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
     'counters',
     'number',
     'nfc',
+    'device_test',
     'tasks',
     'currency',
     'password',
@@ -833,6 +835,31 @@ class _HomeScreenState extends State<HomeScreen> {
           'memory dump', 'apdu', 'password lock', 'contactless', 'smart card', 'task tag',
         ],
         'builder': (context) => NfcReaderScreen(theme: widget.theme),
+      },
+      {
+        'id': 'device_test',
+        'title': 'Device Test',
+        'subtitle': 'Speakers, Screen, Flash, Cam, Biometrics & Sensors',
+        'category': 'Hardware',
+        'tag': 'Hardware',
+        'iconType': 'device_test',
+        'isFeatured': true,
+        'features': [
+          {'name': 'Main Speaker & Earpiece Test', 'desc': 'Plays randomized chime tones routed distinctly to main speaker or call earpiece'},
+          {'name': 'Screen, Pixel, Touch & Refresh Bar', 'desc': 'Color banding, dead/stuck pixel check, multi-touch grid & scrollable FPS rate verify'},
+          {'name': 'Flash, Camera & Biometrics', 'desc': 'Torch Blink/Pulse/SOS patterns, real Back & Front Camera previews, Fingerprint & Face Lock'},
+          {'name': 'Full Sensor Audit & Haptics', 'desc': 'Start audit checks Gyro, Accel, GPS, BT, Wi-Fi, NFC, IR, Temp, Light, Vibration & Fold hinge'},
+        ],
+        'keywords': [
+          'device test', 'hardware test', 'phone check', 'speaker test', 'earpiece',
+          'screen test', 'color banding', 'dead pixel', 'stuck pixel', 'touch test',
+          'refresh rate', 'hz test', 'fps', 'flash test', 'torch', 'sos flash',
+          'camera test', 'front camera', 'back camera', 'fingerprint', 'face lock',
+          'sensor test', 'gyroscope', 'accelerometer', 'gps test', 'bluetooth', 'wifi',
+          'nfc sensor', 'ir blaster', 'temp sensor', 'light sensor', 'fold test',
+          'hinge', 'vibration', 'haptics',
+        ],
+        'builder': (context) => DeviceTestScreen(theme: widget.theme),
       },
     ];
   }

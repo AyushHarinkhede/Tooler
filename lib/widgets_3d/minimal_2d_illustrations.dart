@@ -610,6 +610,9 @@ class _IllustrationPainter extends CustomPainter {
       case 'nfc_reader':
         _drawNfc(canvas, w, h, p, fillAccent);
         break;
+      case 'device_test':
+        _drawDeviceTest(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1440,6 +1443,41 @@ class _IllustrationPainter extends CustomPainter {
         i == 1 ? wavePaint : p,
       );
     }
+  }
+
+  void _drawDeviceTest(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    final phoneRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.27, h * 0.16, w * 0.46, h * 0.68),
+      Radius.circular(w * 0.09),
+    );
+    canvas.drawRRect(phoneRect, p);
+
+    // Top earpiece bar
+    canvas.drawLine(
+      Offset(w * 0.43, h * 0.23),
+      Offset(w * 0.57, h * 0.23),
+      p..strokeWidth = 1.8,
+    );
+
+    // Accent diagnostic pulse wave across center of screen
+    final accentStroke = Paint()
+      ..color = fill.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final pulse = Path()
+      ..moveTo(w * 0.32, h * 0.52)
+      ..lineTo(w * 0.40, h * 0.52)
+      ..lineTo(w * 0.46, h * 0.39)
+      ..lineTo(w * 0.53, h * 0.62)
+      ..lineTo(w * 0.59, h * 0.50)
+      ..lineTo(w * 0.68, h * 0.50);
+    canvas.drawPath(pulse, accentStroke);
+
+    // Small status dot / check indicator near bottom chin
+    canvas.drawCircle(Offset(w * 0.50, h * 0.74), w * 0.04, fill);
   }
 
   @override

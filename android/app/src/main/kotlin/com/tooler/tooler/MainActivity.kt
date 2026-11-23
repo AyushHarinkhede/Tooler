@@ -66,6 +66,8 @@ open class MainActivity : FlutterActivity() {
     private val ALERTS_CHANNEL = "com.tooler.tooler/alerts"
     private val NFC_CHANNEL = "com.tooler.tooler/nfc"
     private val NFC_EVENTS_CHANNEL = "com.tooler.tooler/nfc_events"
+    private val DEVICE_TEST_CHANNEL = "com.tooler.tooler/device_test"
+    private val DEVICE_TEST_EVENTS_CHANNEL = "com.tooler.tooler/device_test_events"
 
     private var fmSpeakerOverride = false
 
@@ -75,6 +77,7 @@ open class MainActivity : FlutterActivity() {
     private var appUpdater: ToolerAppUpdater? = null
     private var networkHelper: ToolerNetworkHelper? = null
     private var nfcEngine: ToolerNfcEngine? = null
+    private var deviceTestEngine: ToolerDeviceTestEngine? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingNfcLaunchUri: String? = null
 
@@ -228,6 +231,9 @@ open class MainActivity : FlutterActivity() {
             pendingCellPermResult = null
             val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
             cb?.success(granted)
+        } else if (requestCode == 9055) {
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            deviceTestEngine?.handleCameraPermissionResult(granted)
         }
     }
 
@@ -335,6 +341,7 @@ open class MainActivity : FlutterActivity() {
     override fun onPause() {
         try {
             nfcEngine?.stopSession()
+            deviceTestEngine?.stopAll()
         } catch (_: Throwable) {}
         super.onPause()
     }
@@ -582,6 +589,22 @@ open class MainActivity : FlutterActivity() {
                 "getClockBatteryState" -> {
                     try {
                         result.success(getClockBatteryStateData())
+                    } catch (e: Exception) {
+                        result.error("ERROR", e.message, null)
+                    }
+                }
+                "getDeviceHardwareSpecs" -> {
+                    try {
+                        val brand = resolveBrand(Build.MANUFACTURER ?: "Android", Build.BRAND ?: "", Build.MODEL ?: "Device")
+                        val spec = resolveHardwareSpec(brand, Build.MODEL ?: "Device", Build.DEVICE ?: "", Build.PRODUCT ?: "")
+                        val model = resolveModelName(brand, Build.MODEL ?: "Device", spec?.friendlyModel)
+                        result.success(
+                            ToolerHardwareSpecsHelper.getDetailedDeviceHardwareSpecs(
+                                applicationContext,
+                                brand,
+                                model
+                            )
+                        )
                     } catch (e: Exception) {
                         result.error("ERROR", e.message, null)
                     }
@@ -1865,6 +1888,79 @@ open class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Native Hardware Device Diagnostic Engine (Audio, Camera2, Torch, Biometrics, Sensors, Fold)
+        val devTest = ToolerDeviceTestEngine(this, flutterEngine.renderer)
+        deviceTestEngine = devTest
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_TEST_EVENTS_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    devTest.eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    devTest.eventSink = null
+                    devTest.stopLiveSensorStream()
+                }
+            }
+        )
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_TEST_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getHardwareCapabilities" -> result.success(devTest.getHardwareCapabilities())
+                "playSpeakerTone" -> {
+                    val target = call.argument<String>("target") ?: "main"
+                    result.success(devTest.playSpeakerTone(target))
+                }
+                "stopSpeakerTone" -> {
+                    devTest.stopSpeakerTone()
+                    result.success(true)
+                }
+                "setFlashMode" -> {
+                    val mode = call.argument<String>("mode") ?: "off"
+                    result.success(devTest.setFlashMode(mode))
+                }
+                "openCameraPreview" -> {
+                    val facing = call.argument<String>("facing") ?: "back"
+                    devTest.openCameraPreview(facing) { info ->
+                        result.success(info)
+                    }
+                }
+                "closeCameraPreview" -> {
+                    devTest.closeCameraPreview()
+                    result.success(true)
+                }
+                "testBiometric" -> {
+                    val kind = call.argument<String>("kind") ?: "fingerprint"
+                    devTest.testBiometric(kind) { res ->
+                        result.success(res)
+                    }
+                }
+                "testVibration" -> {
+                    val pattern = call.argument<String>("pattern") ?: "tick"
+                    result.success(devTest.testVibration(pattern))
+                }
+                "runFullSensorAudit" -> {
+                    devTest.runFullSensorAudit { items ->
+                        result.success(items)
+                    }
+                }
+                "startLiveSensorStream" -> {
+                    val kind = call.argument<String>("kind") ?: "gyro"
+                    result.success(devTest.startLiveSensorStream(kind))
+                }
+                "stopLiveSensorStream" -> {
+                    devTest.stopLiveSensorStream()
+                    result.success(true)
+                }
+                "stopAll" -> {
+                    devTest.stopAll()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private data class HardwareSpec(
@@ -2289,7 +2385,8 @@ open class MainActivity : FlutterActivity() {
         if (capacityMah <= 500) {
             capacityMah = 5000.0
         }
-        data["capacityMah"] = Math.round(capacityMah).toInt()
+        val designMahInt = Math.round(capacityMah).toInt()
+        data["capacityMah"] = designMahInt
 
         // Battery Cycle Count (Android 14+ or sysfs)
         val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
@@ -2305,7 +2402,17 @@ open class MainActivity : FlutterActivity() {
                 if (sysCycles != null && sysCycles > 0) cycleCount = sysCycles
             } catch (_: Exception) {}
         }
-        data["cycleCount"] = cycleCount
+        ToolerHardwareSpecsHelper.enrichBatteryHealthAndCycles(
+            context = applicationContext,
+            batteryStatus = batteryStatus,
+            bm = bm,
+            designMah = designMahInt,
+            rawTech = tech,
+            brandName = brandName,
+            rawModel = rawModel,
+            kernelCycles = cycleCount,
+            outData = data
+        )
 
         // 4. Current (mA) and Delivered Wattage (W)
         val currentNowUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)

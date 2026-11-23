@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/stationery_theme.dart';
+import '../services/device_spec_lookup_service.dart';
 import '../services/sound_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/brand_svg_logos.dart';
@@ -51,10 +53,16 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   String _health = 'Good';
   String _technology = 'Li-poly';
   int _capacityMah = 5000;
+  int _currentCapacityMah = 5000;
+  int _capacityLossMah = 0;
+  String _capacitySource = 'OEM Design Rated (Kernel Restricted)';
+  String _batteryChemistry = 'Li-Polymer (Li-poly)';
+  int _batteryHealthPercent = 100;
   int _cycleCount = -1;
+  int _claimedCycles = 800;
+  int _cyclesRemaining = -1;
   double _currentMa = 3200.0;
   double _deliveredWatts = 28.5;
-  String _chargingMode = 'DISCHARGING';
   int _nativeChargeTimeMs = -1;
   int _maxSupportedWatts = 68;
   String _fastChargeProtocol = 'TurboPower 68W';
@@ -65,7 +73,6 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   String _chargerBrand = 'Motorola';
   String _chargerProtocol = 'TurboPower 68W';
   String _chargerTechnology = 'TurboPower 68W (OEM)';
-  bool _isOemConfirmed = true;
   int _cableRatedWatts = 100;
   String _brickSource = 'Unplugged';
 
@@ -112,7 +119,6 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
         final chargerBrand = res['chargerBrand'] as String? ?? (newIsCharging ? 'Motorola' : 'None');
         final chargerProtocol = res['chargerProtocol'] as String? ?? nativeFastCharge;
         final chargerTech = res['chargerTechnology'] as String? ?? nativeFastCharge;
-        final isOemConfirmed = res['isOemConfirmed'] as bool? ?? true;
         final cableWatts = (res['cableMaxWatts'] as num?)?.toInt() ?? (nativeMaxWatts >= 65 ? 100 : 60);
         final negotiatedWatts = (res['negotiatedChargerWatts'] as num?)?.toInt() ?? 0;
         final brickSource = res['brickSource'] as String? ?? (newIsCharging ? 'Hardware + Software' : 'Unplugged');
@@ -165,16 +171,27 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
           _health = res['health'] as String? ?? 'Good';
           _technology = res['technology'] as String? ?? (isDualCell ? 'Li-poly (Dual-Cell)' : 'Li-poly');
           _capacityMah = (res['capacityMah'] as num?)?.toInt() ?? 5000;
+          _currentCapacityMah = (res['currentCapacityMah'] as num?)?.toInt() ?? _capacityMah;
+          _capacityLossMah = (res['capacityLossMah'] as num?)?.toInt() ??
+              (_capacityMah - _currentCapacityMah).clamp(0, _capacityMah);
+          _capacitySource = res['capacitySource'] as String? ??
+              'OEM Design Rated (Kernel Restricted)';
+          _batteryChemistry = res['batteryChemistry'] as String? ?? _technology;
+          _batteryHealthPercent = (res['batteryHealthPercent'] as num?)?.toInt() ??
+              (_capacityMah > 0
+                  ? ((_currentCapacityMah / _capacityMah) * 100).round().clamp(50, 100)
+                  : 100);
           _cycleCount = (res['cycleCount'] as num?)?.toInt() ?? -1;
+          _claimedCycles = (res['claimedCycles'] as num?)?.toInt() ?? 800;
+          _cyclesRemaining = (res['cyclesRemaining'] as num?)?.toInt() ??
+              (_cycleCount >= 0 ? (_claimedCycles - _cycleCount).clamp(0, _claimedCycles) : -1);
           _currentMa = (res['currentMa'] as num?)?.toDouble() ?? 2800.0;
           _deliveredWatts = newWatts;
-          _chargingMode = res['chargingMode'] as String? ?? 'DISCHARGING';
           _nativeChargeTimeMs = (res['nativeChargeTimeMs'] as num?)?.toInt() ?? -1;
           _maxSupportedWatts = nativeMaxWatts;
           _fastChargeProtocol = nativeFastCharge;
           _isDualCell = isDualCell;
           _cableRatedWatts = cableWatts;
-          _isOemConfirmed = isOemConfirmed;
           _brickSource = brickSource;
           if (!_userOverrodeChargerRating) {
             _chargerRatedWatts = detectedRated;
@@ -363,6 +380,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   /// 1. Direct Device Brand Name & Model Header
   Widget _buildDeviceHeader(StationeryTheme theme) {
     return BouncyTap(
+      key: const ValueKey('power_brand_card'),
       onTap: _showHardwareSpecSheet,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -458,7 +476,8 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   /// 2. Battery Capacity Card (mAh) with Dedicated Large SVG Icon
   Widget _buildCapacityCard(StationeryTheme theme) {
     return BouncyTap(
-      onTap: _showHardwareSpecSheet,
+      key: const ValueKey('power_capacity_card'),
+      onTap: _showBatteryHealthSheet,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -935,13 +954,17 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
             children: [
               Icon(Icons.cable_rounded, size: 16, color: theme.primary),
               const SizedBox(width: 6),
-              Text(
-                'CABLE & LINK',
-                style: GoogleFonts.jetBrainsMono(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                  color: theme.textSecondary,
+              Flexible(
+                child: Text(
+                  'CABLE & LINK',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                    color: theme.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -1143,15 +1166,20 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                timeData['headline']!.toUpperCase(),
-                style: GoogleFonts.jetBrainsMono(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                  color: theme.textSecondary,
+              Expanded(
+                child: Text(
+                  timeData['headline']!.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                    color: theme.textSecondary,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -1198,114 +1226,689 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   // INTERACTION HELPERS
   // ===========================================================================
 
-  void _showHardwareSpecSheet() {
+  void _showBatteryHealthSheet() {
     SoundService().playClick();
-    final brandInfo = BrandSvgLogos.getBrandInfo(_brand, _model);
+    final theme = widget.theme;
+    final healthPct = _batteryHealthPercent.clamp(1, 100);
+    final Color healthColor = healthPct >= 88
+        ? const Color(0xFF10B981)
+        : (healthPct >= 75 ? const Color(0xFFF59E0B) : const Color(0xFFF43F5E));
 
-    showModalBottomSheet(
+    final bool hasCycles = _cycleCount >= 0;
+    final int cyclesCrossed = hasCycles ? _cycleCount : 0;
+    final double cycleFraction =
+        (_claimedCycles > 0 && hasCycles) ? (cyclesCrossed / _claimedCycles).clamp(0.0, 1.0) : 0.0;
+
+    showGeneralDialog<void>(
       context: context,
-      backgroundColor: widget.theme.cardBg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: Colors.black.withValues(alpha: 0.62),
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (ctx, _, __) => Center(
+        child: Material(
+          color: Colors.transparent,
+          child: Container(
+            key: const ValueKey('power_battery_health_sheet'),
+            width: 356,
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+            ),
+            margin: const EdgeInsets.symmetric(horizontal: 18),
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: theme.cardBg,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: theme.border, width: 1.3),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
-                      BrandLogoWidget(
-                        brand: _brand,
-                        model: _model,
-                        size: 48,
-                        borderRadius: 14,
-                        showBorder: false,
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: healthColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(Icons.battery_charging_full_rounded,
+                            size: 20, color: healthColor),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '$_brand • $_model',
+                              'Battery Capacity & Cycles',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
-                                color: widget.theme.text,
+                                color: theme.text,
                               ),
                             ),
                             Text(
-                              'Certified OEM Hardware Profile',
+                              _batteryChemistry,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.jetBrainsMono(
                                 fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: brandInfo.primaryColor,
+                                fontWeight: FontWeight.w700,
+                                color: theme.primary,
                               ),
                             ),
                           ],
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        onPressed: () => Navigator.pop(ctx),
+                        icon: Icon(Icons.close_rounded,
+                            size: 20, color: theme.textSecondary),
+                        onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  _buildSpecRow('Brand & Model', '$_brand • $_model'),
-                  _buildSpecRow('Battery Spec', '${_formatNumber(_capacityMah)} mAh • $_technology'),
-                  _buildSpecRow('Cell Topology', _isDualCell ? 'Dual-Cell Rapid Architecture' : 'Single-Cell High Density'),
-                  _buildSpecRow('Fast Charge Tech', _fastChargeProtocol),
-                  _buildSpecRow('Max Hardware Input', '${_maxSupportedWatts}W Supported'),
-                  _buildSpecRow('Connected Charger', _isCharging ? '$_chargerBrand • ${_chargerRatedWatts}W' : 'Unplugged'),
-                  _buildSpecRow('Brick Detection', _brickSource),
-                  _buildSpecRow('Charger Protocol', _isCharging ? _chargerProtocol : 'Discharging'),
-                  _buildSpecRow('OEM Authentication', _isOemConfirmed ? 'Verified Authentic OEM Link' : 'Standard USB-PD Link'),
-                  _buildSpecRow('Cable Capability', '${_cableRatedWatts}W E-Marker Rating'),
-                  _buildSpecRow('State of Health', '$_health condition'),
-                  _buildSpecRow('Voltage Potential', '${_voltageV.toStringAsFixed(3)} V'),
-                  _buildSpecRow('Current Flow', '${_currentMa.toStringAsFixed(0)} mA'),
-                  _buildSpecRow('Delivered Power', '${_deliveredWatts.toStringAsFixed(1)} W'),
-                  _buildSpecRow('Charging State', _isCharging ? (_isFull ? '100% Full (Trickle Active)' : 'Active Charging') : 'Discharging'),
-                  _buildSpecRow('Telemetry Mode', _chargingMode),
-                  _buildSpecRow('Thermal Temperature', '${_temperatureC.toStringAsFixed(1)} °C'),
-                  if (_cycleCount > 0) _buildSpecRow('Charge Cycles', '$_cycleCount complete cycles'),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
+
+                  // Small half-circle Battery Health & Cycle Meter
+                  Center(
+                    child: SmoothRadialGauge(
+                      size: 196,
+                      progress: (healthPct / 100.0).clamp(0.05, 1.0),
+                      gaugeColor: healthColor,
+                      primaryColor: theme.primary,
+                      trackColor: theme.border.withValues(alpha: 0.55),
+                      endBenchmarkColor: const Color(0xFF10B981),
+                      smoothDamping: true,
+                      enableAutoPeakHold: false,
+                      center: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '$healthPct%',
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 34,
+                              fontWeight: FontWeight.w900,
+                              color: theme.text,
+                              height: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'BATTERY HEALTH',
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                              color: healthColor,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: theme.bg,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: theme.border),
+                            ),
+                            child: Text(
+                              hasCycles
+                                  ? '$cyclesCrossed / $_claimedCycles Cycles'
+                                  : 'Claimed $_claimedCycles Cycles',
+                              style: GoogleFonts.jetBrainsMono(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Design Claim vs Current Remaining Full Capacity (mAh)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _healthMetricBox(
+                          theme,
+                          title: 'Brand Claim',
+                          value: '${_formatNumber(_capacityMah)} mAh',
+                          sub: 'Factory Design',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _healthMetricBox(
+                          theme,
+                          title: 'Remaining Now',
+                          value: '${_formatNumber(_currentCapacityMah)} mAh',
+                          sub: _capacityLossMah > 0
+                              ? '-$_capacityLossMah mAh wear'
+                              : 'Full capacity intact',
+                          accent: healthColor,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Cycle Lifespan Progress Card
+                  Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: theme.bg,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: theme.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Charging Cycle Tracker',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.text,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              hasCycles
+                                  ? '$cyclesCrossed Crossed'
+                                  : 'Kernel Restricted',
+                              style: GoogleFonts.jetBrainsMono(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: theme.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: hasCycles ? cycleFraction : 0.0,
+                            minHeight: 8,
+                            backgroundColor: theme.border,
+                            color: theme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildSpecRow(
+                          'User Cycles Completed',
+                          hasCycles
+                              ? '$cyclesCrossed cycles'
+                              : 'Not exposed by kernel',
+                        ),
+                        _buildSpecRow(
+                          'OEM Claimed Lifespan',
+                          '$_claimedCycles cycles (to 80%)',
+                        ),
+                        if (_cyclesRemaining >= 0)
+                          _buildSpecRow(
+                            'Cycles Left Before 80%',
+                            '$_cyclesRemaining cycles',
+                          ),
+                        _buildSpecRow('Chemistry / Tech', _batteryChemistry),
+                        _buildSpecRow(
+                          'Cell Structure',
+                          _isDualCell ? 'Dual-Cell Architecture' : 'Single-Cell Pack',
+                        ),
+                        _buildSpecRow('Measurement Source', _capacitySource),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _healthMetricBox(
+    StationeryTheme theme, {
+    required String title,
+    required String value,
+    required String sub,
+    Color? accent,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent?.withValues(alpha: 0.4) ?? theme.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: theme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.jetBrainsMono(
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              color: accent ?? theme.text,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: theme.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showHardwareSpecSheet() {
+    SoundService().playClick();
+    final brandInfo = BrandSvgLogos.getBrandInfo(_brand, _model);
+
+    Map<String, dynamic>? hwSpecs;
+    OnlineDeviceSpecs? onlineSpecs;
+    bool loadingHw = true;
+    bool loadingOnline = true;
+    bool startedFetch = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: widget.theme.cardBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            if (!startedFetch) {
+              startedFetch = true;
+              _powerChannel
+                  .invokeMapMethod<dynamic, dynamic>('getDeviceHardwareSpecs')
+                  .then((raw) {
+                if (ctx.mounted) {
+                  setSheetState(() {
+                    hwSpecs = raw != null ? Map<String, dynamic>.from(raw) : null;
+                    loadingHw = false;
+                  });
+                }
+              }).catchError((_) {
+                if (ctx.mounted) {
+                  setSheetState(() => loadingHw = false);
+                }
+              });
+
+              DeviceSpecLookupService()
+                  .fetchOnlineSpecs(_brand, _model)
+                  .then((specs) {
+                if (ctx.mounted) {
+                  setSheetState(() {
+                    onlineSpecs = specs;
+                    loadingOnline = false;
+                  });
+                }
+              }).catchError((_) {
+                if (ctx.mounted) {
+                  setSheetState(() => loadingOnline = false);
+                }
+              });
+            }
+
+            final theme = widget.theme;
+            final hw = hwSpecs ?? const <String, dynamic>{};
+
+            return SafeArea(
+              child: Container(
+                key: const ValueKey('power_device_specs_sheet'),
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.86,
+                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          BrandLogoWidget(
+                            brand: _brand,
+                            model: _model,
+                            size: 48,
+                            borderRadius: 14,
+                            showBorder: false,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$_brand • $_model',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: theme.text,
+                                  ),
+                                ),
+                                Text(
+                                  hw['chipset']?.toString().isNotEmpty == true
+                                      ? hw['chipset'].toString()
+                                      : 'Full Hardware & Internet Specs',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: brandInfo.primaryColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      // 1. Live Android Hardware Sections (Display, Camera, RAM/Storage, SoC/CPU/GPU/NPU)
+                      if (loadingHw)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: theme.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Reading Android hardware subsystem...',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (hw.isNotEmpty) ...[
+                        _specSectionHeader(theme, Icons.phone_android_rounded, 'Display & Color'),
+                        _buildSpecRow('Screen Size', hw['screenSizeInches']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('Resolution', hw['resolution']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('Pixel Density', hw['density']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('Refresh Rate', hw['refreshRate']?.toString() ?? '60Hz'),
+                        _buildSpecRow('HDR & Gamut', hw['hdrWideColor']?.toString() ?? 'sRGB'),
+
+                        const SizedBox(height: 10),
+                        _specSectionHeader(theme, Icons.camera_alt_rounded, 'Camera Optics (Camera2)'),
+                        _buildSpecRow('Rear Camera(s)', hw['backCamera']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('Front Camera', hw['frontCamera']?.toString() ?? 'Unavailable'),
+
+                        const SizedBox(height: 10),
+                        _specSectionHeader(theme, Icons.memory_rounded, 'Memory & Silicon'),
+                        _buildSpecRow('RAM Memory', hw['ramSummary']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('Storage', hw['storageSummary']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('Chipset (SoC)', hw['chipset']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('CPU & Cores', hw['cpu']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('GPU Graphics', hw['gpu']?.toString() ?? 'Unavailable'),
+                        _buildSpecRow('NPU / TPU AI', hw['npuTpu']?.toString() ?? 'Unavailable'),
+                        if ((hw['androidVersion']?.toString() ?? '').isNotEmpty)
+                          _buildSpecRow('Android OS', hw['androidVersion'].toString()),
+                      ],
+
+                      const SizedBox(height: 12),
+
+                      // 2. Real Online Device Database Card (Wikipedia / Internet)
+                      Container(
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                          color: theme.bg,
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(color: theme.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.public_rounded,
+                                    size: 16, color: theme.primary),
+                                const SizedBox(width: 7),
+                                Expanded(
+                                  child: Text(
+                                    loadingOnline
+                                        ? 'Fetching Online Device Specs...'
+                                        : (onlineSpecs != null
+                                            ? 'Internet Datasheet • ${onlineSpecs!.title}'
+                                            : 'Online Lookup Offline / Unavailable'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                ),
+                                if (onlineSpecs != null)
+                                  TextButton(
+                                    onPressed: () {
+                                      final url = Uri.tryParse(onlineSpecs!.sourceUrl);
+                                      if (url != null) {
+                                        launchUrl(url,
+                                            mode: LaunchMode.externalApplication);
+                                      }
+                                    },
+                                    child: Text(
+                                      'Source',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: theme.primary,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (loadingOnline)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: LinearProgressIndicator(
+                                  minHeight: 3,
+                                  color: theme.primary,
+                                  backgroundColor: theme.border,
+                                ),
+                              )
+                            else if (onlineSpecs != null) ...[
+                              if (onlineSpecs!.summary.isNotEmpty) ...[
+                                const SizedBox(height: 5),
+                                Text(
+                                  onlineSpecs!.summary,
+                                  maxLines: 4,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11.5,
+                                    height: 1.4,
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 6),
+                              if (onlineSpecs!.display != null)
+                                _buildSpecRow('Listed Display', onlineSpecs!.display!),
+                              if (onlineSpecs!.chipset != null)
+                                _buildSpecRow('Listed SoC', onlineSpecs!.chipset!),
+                              if (onlineSpecs!.cpu != null)
+                                _buildSpecRow('Listed CPU', onlineSpecs!.cpu!),
+                              if (onlineSpecs!.gpu != null)
+                                _buildSpecRow('Listed GPU', onlineSpecs!.gpu!),
+                              if (onlineSpecs!.memory != null)
+                                _buildSpecRow('Listed RAM', onlineSpecs!.memory!),
+                              if (onlineSpecs!.storage != null)
+                                _buildSpecRow('Listed Storage', onlineSpecs!.storage!),
+                              if (onlineSpecs!.rearCamera != null)
+                                _buildSpecRow('Listed Rear Cam', onlineSpecs!.rearCamera!),
+                              if (onlineSpecs!.frontCamera != null)
+                                _buildSpecRow('Listed Front Cam', onlineSpecs!.frontCamera!),
+                              if (onlineSpecs!.battery != null)
+                                _buildSpecRow('Listed Battery', onlineSpecs!.battery!),
+                            ] else
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'All hardware specs above are live directly from your device sensors, Camera2 API & Android Display/CPU subsystems.',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11,
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // 3. Live Power & Charging Telemetry
+                      _specSectionHeader(theme, Icons.bolt_rounded, 'Power & Charging'),
+                      _buildSpecRow('Factory Design', '${_formatNumber(_capacityMah)} mAh • $_batteryChemistry'),
+                      _buildSpecRow('Remaining Capacity', '${_formatNumber(_currentCapacityMah)} mAh ($_batteryHealthPercent%)'),
+                      _buildSpecRow('Fast Charge Tech', _fastChargeProtocol),
+                      _buildSpecRow('Max Hardware Input', '${_maxSupportedWatts}W Supported'),
+                      _buildSpecRow('Connected Charger', _isCharging ? '$_chargerBrand • ${_chargerRatedWatts}W' : 'Unplugged'),
+                      _buildSpecRow('Brick Detection', _brickSource),
+                      _buildSpecRow('Cable Rating', '${_cableRatedWatts}W E-Marker'),
+                      _buildSpecRow('Voltage / Current', '${_voltageV.toStringAsFixed(2)} V • ${_currentMa.toStringAsFixed(0)} mA'),
+                      _buildSpecRow('Delivered Power', '${_deliveredWatts.toStringAsFixed(1)} W'),
+                      _buildSpecRow('Temperature', '${_temperatureC.toStringAsFixed(1)} °C'),
+                      if (_cycleCount > 0)
+                        _buildSpecRow('Charge Cycles', '$_cycleCount / $_claimedCycles cycles'),
+                      const SizedBox(height: 10),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildSpecRow(String label, String value) {
+  Widget _specSectionHeader(StationeryTheme theme, IconData icon, String title) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.only(bottom: 4, top: 2),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: widget.theme.textSecondary,
+          Icon(icon, size: 15, color: theme.primary),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: theme.primary,
+              ),
             ),
           ),
-          Text(
-            value,
-            style: GoogleFonts.jetBrainsMono(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: widget.theme.text,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpecRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 118,
+            child: Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: widget.theme.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: GoogleFonts.jetBrainsMono(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: widget.theme.text,
+              ),
             ),
           ),
         ],

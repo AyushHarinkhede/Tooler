@@ -741,6 +741,19 @@ object ToolerWidgetRenderer {
                 canvas.drawArc(RectF(s * 0.24f, s * 0.36f, s * 0.52f, s * 0.64f), -45f, 90f, false, accentStroke)
                 canvas.drawArc(RectF(s * 0.28f, s * 0.30f, s * 0.66f, s * 0.70f), -45f, 90f, false, stroke)
             }
+            "device_test" -> {
+                canvas.drawRoundRect(RectF(s * 0.28f, s * 0.18f, s * 0.72f, s * 0.82f), s * 0.08f, s * 0.08f, stroke)
+                val pulse = Path().apply {
+                    moveTo(s * 0.33f, s * 0.50f)
+                    lineTo(s * 0.41f, s * 0.50f)
+                    lineTo(s * 0.47f, s * 0.38f)
+                    lineTo(s * 0.54f, s * 0.61f)
+                    lineTo(s * 0.59f, s * 0.50f)
+                    lineTo(s * 0.67f, s * 0.50f)
+                }
+                canvas.drawPath(pulse, accentStroke)
+                canvas.drawCircle(s * 0.50f, s * 0.72f, s * 0.038f, accentFill)
+            }
             else -> {
                 canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.24f, accentFill)
             }
