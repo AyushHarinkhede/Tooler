@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
@@ -78,6 +81,45 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Instant Native Lock Screen & Home Screen Alarm/Timer Ringing Activity -->
+        <activity
+            android:name=".ToolerAlertActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.tooler.tooler.alert"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/AlertFullScreenTheme"
+            android:screenOrientation="portrait" />
+
+        <!-- Persistent Foreground Service for Background Alarms & Countdown Timers -->
+        <service
+            android:name=".ToolerAlertService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false" />
+
+        <receiver
+            android:name=".ToolerAlertReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.tooler.tooler.ACTION_ALARM_TRIGGER" />
+                <action android:name="com.tooler.tooler.ACTION_TIMER_TRIGGER" />
+                <action android:name="com.tooler.tooler.ACTION_DISMISS_ALERT" />
+                <action android:name="com.tooler.tooler.ACTION_SNOOZE_ALERT" />
+                <action android:name="com.tooler.tooler.ACTION_TIMER_PLUS_ONE" />
+            </intent-filter>
+        </receiver>
         
         <!-- Persistent Foreground Service for Background Audio Recording & Live Monitor -->
         <service

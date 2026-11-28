@@ -10,6 +10,7 @@ import '../theme/stationery_theme.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/notification_service.dart';
+import '../services/native_alert_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_character.dart';
 
@@ -212,7 +213,7 @@ class AlarmScreen extends StatefulWidget {
   State<AlarmScreen> createState() => _AlarmScreenState();
 }
 
-class _AlarmScreenState extends State<AlarmScreen> {
+class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
   Timer? _secondTimer;
   Timer? _alarmCheckTimer;
   DateTime _now = DateTime.now();
@@ -220,10 +221,14 @@ class _AlarmScreenState extends State<AlarmScreen> {
   List<AlarmItem> _alarms = [];
   List<Map<String, String>> _customSounds = [];
   bool _isLoading = true;
+  bool _isRingingDialogOpen = false;
+  String? _lastTriggeredMinuteKey;
+  AlertPermissionStatus? _alertPermStatus;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _secondTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {
@@ -234,10 +239,41 @@ class _AlarmScreenState extends State<AlarmScreen> {
 
     _loadAlarms();
     _startAlarmChecker();
+    _refreshAlertPermissions();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshAlertPermissions();
+      _syncPendingNativeMutations();
+    }
+  }
+
+  Future<void> _refreshAlertPermissions() async {
+    final status = await NativeAlertService().getAlertPermissionsStatus();
+    if (mounted && status != null) {
+      setState(() => _alertPermStatus = status);
+    }
+  }
+
+  Future<void> _syncPendingNativeMutations() async {
+    final pending = await NativeAlertService().consumePendingMutations();
+    if (pending == null || pending.dismissedOnceIds.isEmpty) return;
+    final dismissedSet = pending.dismissedOnceIds.toSet();
+    final before = _alarms.length;
+    _alarms.removeWhere(
+        (a) => a.repeatDays.isEmpty && dismissedSet.contains(a.id));
+    if (_alarms.length != before) {
+      if (mounted) setState(() {});
+      await _persistAlarms();
+      _rescheduleAllNotifications();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _secondTimer?.cancel();
     _alarmCheckTimer?.cancel();
     SoundService().stopAlarmPreview();
@@ -249,31 +285,15 @@ class _AlarmScreenState extends State<AlarmScreen> {
     final custom = await StorageService().loadCustomAlarmSounds();
     if (!mounted) return;
 
-    if (saved.isNotEmpty) {
-      _alarms = saved.map((e) => AlarmItem.fromJson(e)).toList();
-    } else {
-      _alarms = [
-        AlarmItem(
-          id: 'default_1',
-          hour: 7,
-          minute: 0,
-          label: 'Morning Focus',
-          isEnabled: true,
-          repeatDays: [1, 2, 3, 4, 5],
-          mission: WakeMissionType.math,
-        ),
-        AlarmItem(
-          id: 'default_2',
-          hour: 8,
-          minute: 30,
-          label: 'Deep Work Sprint',
-          isEnabled: false,
-          repeatDays: [1, 2, 3, 4, 5],
-          mission: WakeMissionType.shake,
-          shakeTarget: 25,
-        ),
-      ];
-      await _persistAlarms();
+    // Never auto-seed random or default alarms — start empty until user adds one.
+    _alarms = saved.isNotEmpty
+        ? saved.map((e) => AlarmItem.fromJson(e)).toList()
+        : [];
+
+    // Cancel any leftover legacy default notification IDs if present
+    for (final legacyId in const ['default_1', 'default_2']) {
+      final notifId = (legacyId.hashCode & 0x7FFFFFFF) % 1000 + 2000;
+      NotificationService().cancelAlarmNotification(notifId);
     }
 
     _customSounds = custom;
@@ -285,6 +305,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
       });
     }
     _rescheduleAllNotifications();
+    _syncPendingNativeMutations();
   }
 
   /// Automatically removes any completed one-time ('Once') alarm whose target
@@ -321,6 +342,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
   }
 
   void _rescheduleAllNotifications() {
+    NativeAlertService().syncAlarms(_alarms.map((e) => e.toJson()).toList());
     for (final alarm in _alarms) {
       final notifId = (alarm.id.hashCode & 0x7FFFFFFF) % 1000 + 2000;
       if (alarm.isEnabled) {
@@ -340,15 +362,19 @@ class _AlarmScreenState extends State<AlarmScreen> {
   void _startAlarmChecker() {
     _alarmCheckTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       await _purgeCompletedOneTimeAlarms();
-      if (!mounted) return;
+      if (!mounted || _isRingingDialogOpen) return;
       final now = DateTime.now();
       for (final alarm in _alarms) {
         if (alarm.isEnabled &&
             alarm.hour == now.hour &&
             alarm.minute == now.minute &&
             now.second < 20) {
+          final minuteKey =
+              '${alarm.id}_${now.year}_${now.month}_${now.day}_${now.hour}_${now.minute}';
+          if (_lastTriggeredMinuteKey == minuteKey) continue;
           if (alarm.repeatDays.isEmpty ||
               alarm.repeatDays.contains(now.weekday)) {
+            _lastTriggeredMinuteKey = minuteKey;
             _triggerRingingAlarm(alarm);
             break;
           }
@@ -358,6 +384,8 @@ class _AlarmScreenState extends State<AlarmScreen> {
   }
 
   void _triggerRingingAlarm(AlarmItem alarm) {
+    if (_isRingingDialogOpen) return;
+    _isRingingDialogOpen = true;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -368,6 +396,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
         theme: widget.theme,
         alarm: alarm,
         onDismissed: () {
+          NativeAlertService().stopRinging();
           // One-time ('Once') alarms automatically remove on completion!
           if (alarm.repeatDays.isEmpty) {
             final notifId = (alarm.id.hashCode & 0x7FFFFFFF) % 1000 + 2000;
@@ -380,7 +409,9 @@ class _AlarmScreenState extends State<AlarmScreen> {
           }
         },
       ),
-    );
+    ).whenComplete(() {
+      _isRingingDialogOpen = false;
+    });
   }
 
   AlarmItem? get _nextAlarm {
@@ -486,6 +517,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
       _alarms.removeWhere((a) => a.id == alarm.id);
     });
     _persistAlarms();
+    _rescheduleAllNotifications();
   }
 
   void _toggleAlarm(AlarmItem alarm, bool val) {
@@ -1073,7 +1105,13 @@ class _AlarmScreenState extends State<AlarmScreen> {
               // 3. Compact Action Buttons for Wake-Up Missions, Sleep Cycle & Quick Power Naps
               _buildFeatureHoverButtonsRow(theme),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+
+              AlertLockHomeReadinessCard(
+                status: _alertPermStatus,
+                theme: theme,
+                onRefresh: _refreshAlertPermissions,
+              ),
 
               // 4. Active Alarms Header
               Row(
@@ -1644,11 +1682,21 @@ class _AlarmScreenState extends State<AlarmScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'No alarms active',
+            'No alarms set',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 15,
               fontWeight: FontWeight.w700,
               color: theme.text,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Tap Add Alarm above to create your own alarm',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: theme.textSecondary,
             ),
           ),
         ],
@@ -3102,6 +3150,20 @@ class _RingingAlarmModalState extends State<_RingingAlarmModal>
     SoundService().playClick();
 
     final snoozeDate = DateTime.now().add(const Duration(minutes: 5));
+    NativeAlertService().stopRinging();
+    NativeAlertService().scheduleSnooze(
+      id: widget.alarm.id,
+      label: widget.alarm.label,
+      snoozeMinutes: widget.alarm.snoozeMinutes,
+      sound: widget.alarm.sound,
+      vibrate: widget.alarm.vibrate,
+      soundKey: widget.alarm.soundKey,
+      customSoundPath: widget.alarm.customSoundPath,
+      mission: widget.alarm.mission.name,
+      mathDifficulty: widget.alarm.mathDifficulty,
+      shakeTarget: widget.alarm.shakeTarget,
+      isRepeat: widget.alarm.repeatDays.isNotEmpty,
+    );
     NotificationService().scheduleAlarmNotification(
       id: 9999,
       title: "Snooze: ${widget.alarm.label}",

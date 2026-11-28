@@ -69,6 +69,7 @@ open class MainActivity : FlutterActivity() {
     private val NETWORK_SPEED_CHANNEL = "com.tooler.tooler/network_speed"
     private val APP_UPDATER_CHANNEL = "com.tooler.tooler/app_updater"
     private val APP_UPDATER_EVENTS_CHANNEL = "com.tooler.tooler/app_updater_events"
+    private val ALERTS_CHANNEL = "com.tooler.tooler/alerts"
 
     private var fmSpeakerOverride = false
 
@@ -858,6 +859,81 @@ open class MainActivity : FlutterActivity() {
                             result.success(false)
                         }
                     }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // Rock-Solid Native AlarmManager + Lock/Home Screen Alert Channel
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ALERTS_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "syncAlarms" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val alarms = (call.argument<List<Map<String, Any?>>>("alarms")) ?: emptyList()
+                    thread(isDaemon = true) {
+                        try {
+                            ToolerAlertEngine.syncAlarmsFromFlutter(applicationContext, alarms)
+                            runOnUiThread { result.success(true) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("ERROR", e.message, null) }
+                        }
+                    }
+                }
+                "scheduleTimer" -> {
+                    val targetMs = (call.argument<Number>("targetEpochMs"))?.toLong() ?: 0L
+                    val label = call.argument<String>("label") ?: "Timer"
+                    val sound = call.argument<Boolean>("sound") ?: true
+                    val vibrate = call.argument<Boolean>("vibrate") ?: true
+                    ToolerAlertEngine.scheduleTimerAlert(
+                        context = applicationContext,
+                        targetEpochMs = targetMs,
+                        label = label,
+                        sound = sound,
+                        vibrate = vibrate
+                    )
+                    result.success(true)
+                }
+                "cancelTimer" -> {
+                    ToolerAlertEngine.cancelTimerAlert(applicationContext)
+                    result.success(true)
+                }
+                "scheduleSnooze" -> {
+                    ToolerAlertEngine.handleNativeSnooze(
+                        context = applicationContext,
+                        alertId = call.argument<String>("id") ?: "snooze",
+                        label = call.argument<String>("label") ?: "Alarm",
+                        snoozeMinutes = (call.argument<Number>("snoozeMinutes"))?.toInt() ?: 5,
+                        sound = call.argument<Boolean>("sound") ?: true,
+                        vibrate = call.argument<Boolean>("vibrate") ?: true,
+                        soundKey = call.argument<String>("soundKey") ?: "alarm",
+                        customSoundPath = call.argument<String>("customSoundPath") ?: "",
+                        mission = call.argument<String>("mission") ?: "math",
+                        mathDifficulty = (call.argument<Number>("mathDifficulty"))?.toInt() ?: 1,
+                        shakeTarget = (call.argument<Number>("shakeTarget"))?.toInt() ?: 20,
+                        isRepeat = call.argument<Boolean>("isRepeat") ?: false
+                    )
+                    result.success(true)
+                }
+                "stopRinging" -> {
+                    stopNativeAlarm()
+                    ToolerAlertService.stopIfRunning(applicationContext)
+                    sendBroadcast(Intent(ToolerAlertReceiver.ACTION_CLOSE_ALERT_UI).setPackage(packageName))
+                    result.success(true)
+                }
+                "consumePendingMutations" -> {
+                    result.success(ToolerAlertEngine.consumePendingSyncState(applicationContext))
+                }
+                "getAlertPermissionsStatus" -> {
+                    result.success(ToolerAlertEngine.getAlertPermissionsStatus(applicationContext))
+                }
+                "requestOverlayPermission" -> {
+                    result.success(ToolerAlertEngine.openOverlayPermissionSettings(applicationContext))
+                }
+                "requestFullScreenIntentPermission" -> {
+                    result.success(ToolerAlertEngine.openFullScreenIntentSettings(applicationContext))
+                }
+                "requestExactAlarmPermission" -> {
+                    result.success(ToolerAlertEngine.openExactAlarmSettings(applicationContext))
                 }
                 else -> result.notImplemented()
             }
@@ -2789,6 +2865,10 @@ open class MainActivity : FlutterActivity() {
             if (!soundsDir.exists()) {
                 soundsDir.mkdirs()
             }
+            val persistentDir = File(filesDir, "tooler_sounds")
+            if (!persistentDir.exists()) {
+                persistentDir.mkdirs()
+            }
 
             for (soundName in soundNames) {
                 try {
@@ -2798,6 +2878,10 @@ open class MainActivity : FlutterActivity() {
                         FileOutputStream(cacheFile).use { output ->
                             input.copyTo(output)
                         }
+                    }
+                    val persistentFile = File(persistentDir, "$soundName.wav")
+                    if (!persistentFile.exists() || persistentFile.length() == 0L) {
+                        cacheFile.copyTo(persistentFile, overwrite = true)
                     }
                     if (cacheFile.exists() && cacheFile.length() > 0) {
                         val soundId = soundPool?.load(cacheFile.absolutePath, 1) ?: 0
@@ -2936,6 +3020,7 @@ open class MainActivity : FlutterActivity() {
             alarmVibrator?.cancel()
         } catch (_: Exception) {}
         alarmVibrator = null
+        ToolerAlertService.stopIfRunning(applicationContext)
     }
 
     private fun checkBluetoothConnected(audioManager: AudioManager): Boolean {

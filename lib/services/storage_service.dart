@@ -45,6 +45,8 @@ class StorageService {
   static const String keyStopwatchElapsedMs = 'tooler_stopwatch_elapsed_ms';
   static const String keyStopwatchLaps = 'tooler_stopwatch_laps';
   static const String keyAlarms = 'tooler_alarms';
+  static const String keyLegacyDefaultAlarmsPurged =
+      'tooler_legacy_default_alarms_purged_v1';
   static const String keyCustomAlarmSounds = 'tooler_custom_alarm_sounds';
 
   Future<bool> loadTamperProtection() async {
@@ -392,10 +394,33 @@ class StorageService {
   Future<List<Map<String, dynamic>>> loadAlarms() async {
     final prefs = await SharedPreferences.getInstance();
     final jsonStr = prefs.getString(keyAlarms);
-    if (jsonStr == null || jsonStr.isEmpty) return [];
+    final bool legacyPurged =
+        prefs.getBool(keyLegacyDefaultAlarmsPurged) ?? false;
+
+    if (jsonStr == null || jsonStr.isEmpty) {
+      if (!legacyPurged) {
+        await prefs.setBool(keyLegacyDefaultAlarmsPurged, true);
+      }
+      return [];
+    }
     try {
       final List<dynamic> list = jsonDecode(jsonStr);
-      return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      final alarms = list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+
+      // One-time cleanup: strip legacy auto-seeded default_1 / default_2 alarms
+      if (!legacyPurged) {
+        final cleaned = alarms.where((a) {
+          final id = a['id']?.toString() ?? '';
+          return id != 'default_1' && id != 'default_2';
+        }).toList();
+        if (cleaned.length != alarms.length) {
+          await prefs.setString(keyAlarms, jsonEncode(cleaned));
+        }
+        await prefs.setBool(keyLegacyDefaultAlarmsPurged, true);
+        return cleaned;
+      }
+
+      return alarms;
     } catch (_) {
       return [];
     }

@@ -1,9 +1,10 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import 'native_alert_service.dart';
 import 'storage_service.dart';
 
 /// ---------------------------------------------------------------------------
@@ -176,9 +177,22 @@ class NotificationService {
     required DateTime completionTime,
   }) async {
     if (!await isEnabled) return;
-    await init();
-
     if (completionTime.isBefore(DateTime.now())) return;
+
+    // On Android, delegate directly to our rock-solid AlarmManager.setAlarmClock
+    // + ForegroundService + Lock/Home Screen overlay engine (no duplicate notifications).
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      await NativeAlertService().scheduleTimer(
+        targetEpochMs: completionTime.millisecondsSinceEpoch,
+        label: label,
+      );
+      try {
+        await _notifications.cancel(timerNotificationId);
+      } catch (_) {}
+      return;
+    }
+
+    await init();
 
     try {
       final scheduledTz = tz.TZDateTime.from(completionTime.toUtc(), tz.UTC);
@@ -236,6 +250,9 @@ class NotificationService {
 
   /// Cancels any pending scheduled timer background alarms (e.g. on pause or reset)
   Future<void> cancelTimerNotification() async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      await NativeAlertService().cancelTimer();
+    }
     try {
       await _notifications.cancel(timerNotificationId);
     } catch (_) {}
@@ -479,9 +496,19 @@ class NotificationService {
     required DateTime scheduledDate,
   }) async {
     if (!await isEnabled) return;
-    await init();
-
     if (scheduledDate.isBefore(DateTime.now())) return;
+
+    // On Android, AlarmScreen syncs exact alarms directly via NativeAlertService
+    // (AlarmManager.setAlarmClock + Lock/Home Screen overlay). Cancel legacy
+    // plugin alarms so they never double-fire.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await _notifications.cancel(id);
+      } catch (_) {}
+      return;
+    }
+
+    await init();
 
     try {
       final scheduledTz = tz.TZDateTime.from(scheduledDate.toUtc(), tz.UTC);

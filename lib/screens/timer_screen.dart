@@ -7,6 +7,7 @@ import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/notification_service.dart';
+import '../services/native_alert_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/smooth_radial_gauge.dart';
 import '../widgets_3d/tooler_character.dart';
@@ -36,6 +37,7 @@ class _TimerScreenState extends State<TimerScreen>
   int _customMinutes = 5;
   int _customSeconds = 0;
   bool _showCustomInput = false;
+  AlertPermissionStatus? _alertPermStatus;
 
   void _syncStaticTargetProgress() {
     _targetProgressNotifier.value = _initialSeconds > 0
@@ -80,6 +82,14 @@ class _TimerScreenState extends State<TimerScreen>
           (remSec / _initialSeconds).clamp(0.0, 1.0);
     });
     _restoreTimerState();
+    _refreshAlertPermissions();
+  }
+
+  Future<void> _refreshAlertPermissions() async {
+    final status = await NativeAlertService().getAlertPermissionsStatus();
+    if (mounted && status != null) {
+      setState(() => _alertPermStatus = status);
+    }
   }
 
   @override
@@ -87,11 +97,12 @@ class _TimerScreenState extends State<TimerScreen>
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
       _persistCurrentTimer();
     } else if (state == AppLifecycleState.resumed) {
+      _refreshAlertPermissions();
       _restoreTimerState();
     }
   }
 
-  void _persistCurrentTimer() {
+  void _persistCurrentTimer({bool scheduleNativeAlarm = true}) {
     if (_isRunning && _currentSeconds > 0) {
       final targetEpoch = DateTime.now().millisecondsSinceEpoch + (_currentSeconds * 1000);
       StorageService().saveTimerState(
@@ -100,12 +111,17 @@ class _TimerScreenState extends State<TimerScreen>
         remainingSeconds: _currentSeconds,
         targetEpochMs: targetEpoch,
       );
-      // Ensure real-time scheduled alarm matches current remaining time
-      NotificationService().scheduleTimerNotification(
-        secondsRemaining: _currentSeconds,
-        label: _formatTimerDisplay(_initialSeconds),
-        completionTime: DateTime.fromMillisecondsSinceEpoch(targetEpoch),
-      );
+      if (scheduleNativeAlarm) {
+        NativeAlertService().scheduleTimer(
+          targetEpochMs: targetEpoch,
+          label: _formatTimerDisplay(_initialSeconds),
+        );
+        NotificationService().scheduleTimerNotification(
+          secondsRemaining: _currentSeconds,
+          label: _formatTimerDisplay(_initialSeconds),
+          completionTime: DateTime.fromMillisecondsSinceEpoch(targetEpoch),
+        );
+      }
     } else if (!_isRunning && _currentSeconds < _initialSeconds && _currentSeconds > 0) {
       StorageService().saveTimerState(
         isRunning: false,
@@ -119,15 +135,51 @@ class _TimerScreenState extends State<TimerScreen>
 
   void _restoreTimerState() async {
     final state = await StorageService().loadTimerState();
+    final nativeState = await NativeAlertService().consumePendingMutations();
     if (!mounted) return;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    // If user tapped "+1 MINUTE" on Lock Screen / Home Screen overlay, resume to that exact target!
+    if (nativeState != null &&
+        nativeState.timerActive &&
+        nativeState.timerTargetMs > now) {
+      final remaining = ((nativeState.timerTargetMs - now) / 1000).ceil();
+      setState(() {
+        _initialSeconds = math.max(
+            (state['initialSeconds'] as int?) ?? remaining, remaining);
+        _currentSeconds = remaining;
+      });
+      await StorageService().saveTimerState(
+        isRunning: true,
+        initialSeconds: _initialSeconds,
+        remainingSeconds: _currentSeconds,
+        targetEpochMs: nativeState.timerTargetMs,
+      );
+      _resumeActiveTicker();
+      return;
+    }
 
     final isRunning = state['isRunning'] as bool? ?? false;
     final initialSec = state['initialSeconds'] as int? ?? 300;
     final remainingSec = state['remainingSeconds'] as int? ?? 300;
     final targetEpoch = state['targetEpochMs'] as int? ?? 0;
 
+    // If native alert engine stopped/dismissed the timer from Lock/Home Screen, reset cleanly without double-ringing
+    if (nativeState != null && !nativeState.timerActive && isRunning && targetEpoch <= now) {
+      _timer?.cancel();
+      await StorageService().clearTimerState();
+      if (!mounted) return;
+      setState(() {
+        _isRunning = false;
+        _initialSeconds = initialSec;
+        _currentSeconds = initialSec;
+      });
+      _stopSmoothCountdownTicker();
+      return;
+    }
+
     if (isRunning && targetEpoch > 0) {
-      final now = DateTime.now().millisecondsSinceEpoch;
       final diffMs = targetEpoch - now;
 
       if (diffMs <= 0) {
@@ -166,6 +218,10 @@ class _TimerScreenState extends State<TimerScreen>
     // Schedule real-time exact AlarmManager notification so it rings even if app is closed or killed in RAM
     final targetEpoch = DateTime.now().millisecondsSinceEpoch + (_currentSeconds * 1000);
     _startSmoothCountdownTicker(targetEpoch);
+    NativeAlertService().scheduleTimer(
+      targetEpochMs: targetEpoch,
+      label: _formatTimerDisplay(_initialSeconds),
+    );
     NotificationService().scheduleTimerNotification(
       secondsRemaining: _currentSeconds,
       label: _formatTimerDisplay(_initialSeconds),
@@ -179,7 +235,7 @@ class _TimerScreenState extends State<TimerScreen>
       }
       if (_currentSeconds > 1) {
         setState(() => _currentSeconds--);
-        _persistCurrentTimer();
+        _persistCurrentTimer(scheduleNativeAlarm: false);
       } else if (_currentSeconds == 1) {
         setState(() => _currentSeconds = 0);
         _onTimerFinished();
@@ -208,6 +264,10 @@ class _TimerScreenState extends State<TimerScreen>
     );
 
     // Schedule real-time exact AlarmManager notification so it rings even if app is closed or killed in RAM
+    NativeAlertService().scheduleTimer(
+      targetEpochMs: targetEpoch,
+      label: _formatTimerDisplay(_initialSeconds),
+    );
     NotificationService().scheduleTimerNotification(
       secondsRemaining: _currentSeconds,
       label: _formatTimerDisplay(_initialSeconds),
@@ -218,7 +278,7 @@ class _TimerScreenState extends State<TimerScreen>
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_currentSeconds > 1) {
         setState(() => _currentSeconds--);
-        _persistCurrentTimer();
+        _persistCurrentTimer(scheduleNativeAlarm: false);
       } else if (_currentSeconds == 1) {
         setState(() => _currentSeconds = 0);
         _onTimerFinished();
@@ -237,6 +297,7 @@ class _TimerScreenState extends State<TimerScreen>
       remainingSeconds: _currentSeconds,
       targetEpochMs: 0,
     );
+    NativeAlertService().cancelTimer();
     NotificationService().cancelTimerNotification();
   }
 
@@ -245,6 +306,7 @@ class _TimerScreenState extends State<TimerScreen>
     _timer?.cancel();
     StorageService().clearTimerState();
     SoundService().stopTimerAlarm();
+    NativeAlertService().cancelTimer();
     NotificationService().cancelTimerNotification();
     setState(() {
       _isRunning = false;
@@ -258,6 +320,7 @@ class _TimerScreenState extends State<TimerScreen>
     _timer?.cancel();
     StorageService().clearTimerState();
     SoundService().stopTimerAlarm();
+    NativeAlertService().cancelTimer();
     NotificationService().cancelTimerNotification();
     setState(() {
       _isRunning = false;
@@ -286,6 +349,10 @@ class _TimerScreenState extends State<TimerScreen>
         remainingSeconds: _currentSeconds,
         targetEpochMs: targetEpoch,
       );
+      NativeAlertService().scheduleTimer(
+        targetEpochMs: targetEpoch,
+        label: _formatTimerDisplay(_initialSeconds),
+      );
       NotificationService().scheduleTimerNotification(
         secondsRemaining: _currentSeconds,
         label: _formatTimerDisplay(_initialSeconds),
@@ -303,6 +370,7 @@ class _TimerScreenState extends State<TimerScreen>
     _timer?.cancel();
     StorageService().clearTimerState();
     SoundService().stopTimerAlarm();
+    NativeAlertService().cancelTimer();
     NotificationService().cancelTimerNotification();
     setState(() {
       _isRunning = false;
@@ -319,6 +387,7 @@ class _TimerScreenState extends State<TimerScreen>
     setState(() => _isRunning = false);
     _stopSmoothCountdownTicker();
     StorageService().clearTimerState();
+    NativeAlertService().cancelTimer();
     NotificationService().cancelTimerNotification();
 
     // Ring continuous timer alarm audio
@@ -416,6 +485,7 @@ class _TimerScreenState extends State<TimerScreen>
               ),
               onPressed: () {
                 SoundService().stopTimerAlarm();
+                NativeAlertService().stopRinging();
                 Navigator.pop(context);
                 _resetTimer();
               },
@@ -606,7 +676,13 @@ class _TimerScreenState extends State<TimerScreen>
                     ],
                   ),
 
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
+
+                  AlertLockHomeReadinessCard(
+                    status: _alertPermStatus,
+                    theme: widget.theme,
+                    onRefresh: _refreshAlertPermissions,
+                  ),
 
                   // Manual Custom Time Adder Accordion/Card
                   if (_showCustomInput) ...[
