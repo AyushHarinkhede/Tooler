@@ -325,6 +325,7 @@ class ToolerSecurityEngine(private val context: Context) {
         val systemWarnings = ArrayList<Map<String, Any>>()
         val suspiciousApps = ArrayList<Map<String, Any>>()
         val fishyFiles = ArrayList<Map<String, Any>>()
+        val adTrackerFiles = ArrayList<Map<String, Any>>()
         val junkFiles = ArrayList<Map<String, Any>>()
         val backgroundApps = ArrayList<Map<String, Any>>()
         val activeNotifications = ArrayList<Map<String, Any>>()
@@ -341,6 +342,7 @@ class ToolerSecurityEngine(private val context: Context) {
         var totalFilesScanned = 0
         var totalDirsScanned = 0
         var totalJunkBytes = 0L
+        var totalAdTrackerBytes = 0L
         var totalFishyBytes = 0L
         var totalTrashBytes = 0L
 
@@ -366,7 +368,8 @@ class ToolerSecurityEngine(private val context: Context) {
                     "appsScanned" to totalAppsScanned,
                     "filesScanned" to totalFilesScanned,
                     "issuesCount" to (systemWarnings.size + suspiciousApps.size + fishyFiles.size),
-                    "junkBytes" to totalJunkBytes,
+                    "junkBytes" to (totalJunkBytes + totalAdTrackerBytes),
+                    "adTrackerCount" to adTrackerFiles.size,
                     "bgAppsCount" to backgroundApps.size,
                     "notifCount" to activeNotifications.size,
                     "trashCount" to trashFiles.size
@@ -511,23 +514,7 @@ class ToolerSecurityEngine(private val context: Context) {
         // =========================================================================
         emitProgress(0.15, "APP & MALWARE AUDIT", "Querying PackageManager installed binaries...", "Apps", force = true)
         val pm = context.packageManager
-        val allPackages = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-
-        val userPackages = allPackages.filter { pkg ->
-            val flags = pkg.applicationInfo?.flags ?: 0
-            val isSystem = (flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            val isUpdatedSystem = (flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-            !isSystem && !isUpdatedSystem && pkg.packageName != context.packageName
-        }
+        val userPackages = getUserInstalledPackages()
 
         val trustedInstallers = setOf(
             "com.android.vending",
@@ -586,6 +573,9 @@ class ToolerSecurityEngine(private val context: Context) {
             val hasContacts = permissions.contains("android.permission.READ_CONTACTS")
             val hasFineLoc = permissions.contains("android.permission.ACCESS_FINE_LOCATION")
             val hasAllFiles = permissions.contains("android.permission.MANAGE_EXTERNAL_STORAGE")
+            val hasAdId = permissions.contains("com.google.android.gms.permission.AD_ID")
+            val hasBoot = permissions.contains("android.permission.RECEIVE_BOOT_COMPLETED")
+            val hasPhoneState = permissions.contains("android.permission.READ_PHONE_STATE")
             val hasHiddenLauncher = try {
                 pm.getLaunchIntentForPackage(pkgName) == null
             } catch (_: Exception) {
@@ -623,6 +613,14 @@ class ToolerSecurityEngine(private val context: Context) {
             if (hasHiddenLauncher && isSideloaded && hasInternet && (hasOverlay || hasReadSms || hasInstallPkgs)) {
                 riskPoints += 3
                 reasons.add("Stealth sideloaded package without launcher icon holds sensitive access")
+            } else if (hasHiddenLauncher && hasInternet && (hasOverlay || hasBoot || hasAdId)) {
+                riskPoints += 3
+                reasons.add("Hidden app without launcher icon runs background ad/network tasks")
+            }
+
+            if (hasOverlay && hasInternet && (isSideloaded || (hasBoot && hasAdId && hasPhoneState))) {
+                riskPoints += 3
+                reasons.add("Popup adware signature: screen overlay + boot auto-start + Ad ID tracking")
             }
 
             if (hasMic && hasCallLog && hasFineLoc && hasInternet) {
@@ -753,12 +751,25 @@ class ToolerSecurityEngine(private val context: Context) {
                     Environment.DIRECTORY_DCIM,
                     Environment.DIRECTORY_PICTURES,
                     Environment.DIRECTORY_MOVIES,
-                    Environment.DIRECTORY_MUSIC
+                    Environment.DIRECTORY_MUSIC,
+                    "Android/media"
                 ).forEach { sub ->
-                    val d = Environment.getExternalStoragePublicDirectory(sub)
-                    if (d != null && d.exists() && d.canRead()) {
+                    val d = File(extStorage, sub)
+                    if (d.exists() && d.canRead()) {
                         rootsToScan.add(d to false)
                     }
+                }
+                // Also inspect readable top-level dot-directories & ad/tracker folders on storage root
+                try {
+                    extStorage.listFiles()?.forEach { child ->
+                        val cLower = child.name.lowercase(Locale.ROOT)
+                        if (child.isDirectory && child.canRead() &&
+                            (child.name.startsWith(".") || cLower in setOf("ads", "adcache", "ad_cache", "tencent", "baidu", "alvin2"))
+                        ) {
+                            rootsToScan.add(child to false)
+                        }
+                    }
+                } catch (_: Exception) {
                 }
             }
         }
@@ -792,10 +803,38 @@ class ToolerSecurityEngine(private val context: Context) {
         )
         val cacheDirNames = setOf(
             ".thumbnails", "thumbnails", ".cache", "code_cache",
-            "shader_cache", "gpucache", "unityshadercache", ".thumbs"
+            "shader_cache", "gpucache", "unityshadercache", ".thumbs",
+            "webview", "diskcache", "image_cache", "video_cache"
+        )
+        val adTrackerDirNames = setOf(
+            "ads", ".ads", "adcache", "ad_cache", "ad_data", "admob", "applovin",
+            "unityads", "unityadscache", "vungle", "ironsource", "pangle", "bytedance",
+            "mintegral", "mbridge", "chartboost", "inmobi", "fyber", "tapjoy",
+            "startapp", "adcolony", "mopub", "smaato", "yandex_ads", "kwad", "sigmob",
+            "taku", "topon", "gromore", "gdt", "umeng", ".umeng", ".utsystemconfig",
+            ".datastorage", ".gs_fs0", ".gs_fs1", ".gs_file", ".adtrack", ".tracker",
+            "tracker", "analytics", ".analytics", "telemetry", ".telemetry", "beacon",
+            ".beacon", "crashlytics", "bugly", "sensorsdata", "appsflyer", "adjust",
+            "branch", "kochava", "flurry", "alvin2", ".sysconfig", "splash_ad",
+            "splashad", "ad_res", "advideo", "ad_img"
+        )
+        val adTrackerExactNames = setOf(
+            ".cuid", ".cuid2", ".imei", ".oaid", ".utdid", ".uuid", ".mid",
+            ".deviceid", ".tcookieid", ".push_id", ".ad_id", ".tracking",
+            ".beacon", ".gs_file", ".alvin2"
+        )
+        val adTrackerExtensions = setOf(
+            "ad", "ads", "beacon", "tlog", "xlog", "anr", "tombstone", "hprof"
+        )
+        val hiddenTrackerExtensions = setOf(
+            "dat", "bin", "idx", "exo", "v2", "cfg", "json", "txt",
+            "db", "ini", "log", "tmp", "cache", "bak", "uuid", "cuid"
+        )
+        val safeHiddenDirNames = setOf(
+            ".android_secure", ".git", ".ssh", ".gnupg", ".thumbnails", ".thumbs", ".cache"
         )
 
-        val maxFilesCap = 45000
+        val maxFilesCap = 60000
         val maxDepth = 10
         val visitedCanonical = HashSet<String>()
 
@@ -803,7 +842,14 @@ class ToolerSecurityEngine(private val context: Context) {
             return dirLower in trashDirNames || dirLower.startsWith(".trash-")
         }
 
-        fun walkDirectory(dir: File, isCacheRoot: Boolean, inTrashContext: Boolean, depth: Int) {
+        fun walkDirectory(
+            dir: File,
+            isCacheRoot: Boolean,
+            inTrashContext: Boolean,
+            inAdTrackerContext: Boolean,
+            inHiddenTrackerDir: Boolean,
+            depth: Int
+        ) {
             if (cancelRequested.get() || depth > maxDepth || totalFilesScanned >= maxFilesCap) return
             if (!dir.exists() || !dir.canRead()) return
 
@@ -824,8 +870,20 @@ class ToolerSecurityEngine(private val context: Context) {
             totalDirsScanned++
             val dirLower = dir.name.lowercase(Locale.ROOT)
             val isTrashDir = inTrashContext || isTrashDirectoryName(dirLower)
+            val isAdTrackerDir = inAdTrackerContext ||
+                dirLower in adTrackerDirNames ||
+                dirLower.startsWith(".ad") ||
+                dirLower.startsWith(".umeng") ||
+                dirLower.startsWith(".gs_") ||
+                dirLower.contains("adcache") ||
+                dirLower.contains("unityads")
             val isThumbOrCacheDir = dirLower in cacheDirNames ||
                 (absPath.contains("/.Shared", ignoreCase = true) && !isTrashDir)
+            val isHiddenNonMediaDir = inHiddenTrackerDir ||
+                (dir.name.startsWith(".") &&
+                    !isTrashDir &&
+                    dirLower !in safeHiddenDirNames &&
+                    !dirLower.startsWith(".trash"))
             val inCacheContext = isCacheRoot || isThumbOrCacheDir
 
             val children = try {
@@ -835,14 +893,30 @@ class ToolerSecurityEngine(private val context: Context) {
             } ?: return
 
             val shortFolder = absPath.removePrefix(extStorage?.absolutePath ?: "").ifEmpty { dir.name }
-            val progressEstimate = 0.50 + ((totalFilesScanned.toDouble() / 12000.0).coerceAtMost(1.0) * 0.39)
-            emitProgress(progressEstimate, "DEEP STORAGE SCAN", shortFolder, if (isTrashDir) "Trash" else "Folder")
+            val progressEstimate = 0.50 + ((totalFilesScanned.toDouble() / 15000.0).coerceAtMost(1.0) * 0.39)
+            emitProgress(
+                progressEstimate,
+                if (isAdTrackerDir) "AD & TRACKER AUDIT" else "DEEP STORAGE SCAN",
+                shortFolder,
+                when {
+                    isTrashDir -> "Trash"
+                    isAdTrackerDir -> "Ad/Track"
+                    else -> "Folder"
+                }
+            )
 
             for (file in children) {
                 if (cancelRequested.get() || totalFilesScanned >= maxFilesCap) return
 
                 if (file.isDirectory) {
-                    walkDirectory(file, inCacheContext, isTrashDir, depth + 1)
+                    walkDirectory(
+                        file,
+                        inCacheContext,
+                        isTrashDir,
+                        isAdTrackerDir,
+                        isHiddenNonMediaDir,
+                        depth + 1
+                    )
                     continue
                 }
 
@@ -951,7 +1025,76 @@ class ToolerSecurityEngine(private val context: Context) {
                 }
 
                 // -----------------------------------------------------------------
-                // B. CHECK CLEANABLE CACHE & JUNK FILES
+                // B. CHECK AD CACHE, TELEMETRY & HIDDEN/UNHIDDEN TRACKER FILES
+                // -----------------------------------------------------------------
+                val isHiddenFile = name.startsWith(".") || inHiddenTrackerDir
+                val matchesNamedTracker = lowerName in adTrackerExactNames ||
+                    lowerName.contains("ad_cache") ||
+                    lowerName.contains("adcache") ||
+                    lowerName.contains("adconfig") ||
+                    lowerName.contains("adtrack") ||
+                    lowerName.contains("utdid") ||
+                    lowerName.contains(".cuid") ||
+                    lowerName.contains("telemetry") ||
+                    (lowerName.contains("tracker") && ext in hiddenTrackerExtensions) ||
+                    (lowerName.contains("analytics") && (ext == "json" || ext == "dat" || ext == "db" || ext == "log"))
+                val isHiddenTrackerFile = name.startsWith(".") &&
+                    lowerName != ".nomedia" &&
+                    !lowerName.startsWith(".trashed-") &&
+                    !lowerName.startsWith(".thumbdata") &&
+                    (ext in hiddenTrackerExtensions || ext.isEmpty() || inHiddenTrackerDir)
+                val isInAdFolder = isAdTrackerDir && (lowerName != ".nomedia" || inAdTrackerContext)
+
+                val adTrackerFp = "adtrack:$path:$sizeBytes:$modMs"
+                val isAdOrTracker = !flaggedAsFishy && (
+                    isInAdFolder ||
+                        matchesNamedTracker ||
+                        ext in adTrackerExtensions ||
+                        isHiddenTrackerFile
+                    )
+
+                if (isAdOrTracker && adTrackerFp !in cleanedRegistry) {
+                    val trackerCat = when {
+                        isHiddenFile && (matchesNamedTracker || isHiddenTrackerFile) -> "Hidden Tracker"
+                        isInAdFolder && isHiddenFile -> "Hidden Ad Cache"
+                        isInAdFolder -> "Ad Cache Residual"
+                        ext in setOf("tlog", "xlog", "anr", "tombstone", "hprof") || lowerName.contains("telemetry") -> "Telemetry Log"
+                        else -> "Ad / Tracker File"
+                    }
+                    val trackerReason = when {
+                        isInAdFolder -> "Residual ad-network folder ($parentName) storing cached ads or user attribution"
+                        matchesNamedTracker -> "Tracking identifier / ad-SDK telemetry file"
+                        isHiddenFile -> "Hidden dotfile ($name) outside standard media albums"
+                        else -> "Crash/telemetry beacon or residual ad artifact"
+                    }
+                    totalAdTrackerBytes += sizeBytes
+                    if (adTrackerFiles.size < 400) {
+                        adTrackerFiles.add(
+                            mapOf(
+                                "name" to name,
+                                "path" to path,
+                                "fingerprint" to adTrackerFp,
+                                "sizeBytes" to sizeBytes,
+                                "category" to trackerCat,
+                                "folder" to parentName,
+                                "isHidden" to isHiddenFile,
+                                "reason" to trackerReason
+                            )
+                        )
+                    }
+                    if (adTrackerFiles.size <= 15 || adTrackerFiles.size % 25 == 0) {
+                        emitProgress(
+                            progressEstimate,
+                            "AD & TRACKER AUDIT",
+                            "${if (isHiddenFile) "[HIDDEN] " else ""}$name ($parentName)",
+                            "Ad/Track",
+                            if (isHiddenFile) "medium" else "info"
+                        )
+                    }
+                }
+
+                // -----------------------------------------------------------------
+                // C. CHECK CLEANABLE CACHE & JUNK FILES
                 // -----------------------------------------------------------------
                 val isZeroByte = sizeBytes == 0L
                 val isNamedJunk = ext in junkExtensions ||
@@ -961,7 +1104,7 @@ class ToolerSecurityEngine(private val context: Context) {
                     lowerName.startsWith(".thumbdata")
 
                 val junkFp = "junk:$path:$sizeBytes:$modMs"
-                val isJunk = !flaggedAsFishy && (inCacheContext || isNamedJunk || isZeroByte)
+                val isJunk = !flaggedAsFishy && !isAdOrTracker && (inCacheContext || isNamedJunk || isZeroByte)
                 if (isJunk && junkFp !in cleanedRegistry) {
                     val junkCat = when {
                         isCacheRoot -> "App Cache"
@@ -979,16 +1122,17 @@ class ToolerSecurityEngine(private val context: Context) {
                                 "fingerprint" to junkFp,
                                 "sizeBytes" to sizeBytes,
                                 "category" to junkCat,
-                                "folder" to parentName
+                                "folder" to parentName,
+                                "isHidden" to isHiddenFile
                             )
                         )
                     }
                 }
 
                 // -----------------------------------------------------------------
-                // C. TRACK LARGEST STORAGE FILES (Now user-selectable & deletable!)
+                // D. TRACK LARGEST STORAGE FILES (Now user-selectable & deletable!)
                 // -----------------------------------------------------------------
-                if (!inCacheContext && sizeBytes >= 1024L * 1024L) {
+                if (!inCacheContext && !isAdOrTracker && sizeBytes >= 1024L * 1024L) {
                     val entry = FileEntry(
                         name = name,
                         path = path,
@@ -1006,9 +1150,9 @@ class ToolerSecurityEngine(private val context: Context) {
                 }
 
                 // -----------------------------------------------------------------
-                // D. TRACK UNOPENED / UNTOUCHED FILES USING REAL POSIX Os.lstat()
+                // E. TRACK UNOPENED / UNTOUCHED FILES USING REAL POSIX Os.lstat()
                 // -----------------------------------------------------------------
-                if (!inCacheContext && !isJunk && sizeBytes >= 16L * 1024L && ext in mediaOrDocForUnopened) {
+                if (!inCacheContext && !isJunk && !isAdOrTracker && sizeBytes >= 16L * 1024L && ext in mediaOrDocForUnopened) {
                     val ageMs = nowMs - modMs
                     if (ageMs >= oneDayMs) {
                         try {
@@ -1051,7 +1195,14 @@ class ToolerSecurityEngine(private val context: Context) {
 
         for ((root, isCache) in rootsToScan) {
             if (cancelRequested.get()) return
-            walkDirectory(root, isCache, inTrashContext = false, depth = 0)
+            walkDirectory(
+                root,
+                isCache,
+                inTrashContext = false,
+                inAdTrackerContext = false,
+                inHiddenTrackerDir = false,
+                depth = 0
+            )
         }
 
         // =========================================================================
@@ -1091,6 +1242,10 @@ class ToolerSecurityEngine(private val context: Context) {
             }
 
         junkFiles.sortByDescending { (it["sizeBytes"] as? Long) ?: 0L }
+        adTrackerFiles.sortWith(
+            compareByDescending<Map<String, Any>> { it["isHidden"] == true }
+                .thenByDescending { (it["sizeBytes"] as? Long) ?: 0L }
+        )
         trashFiles.sortByDescending { (it["sizeBytes"] as? Long) ?: 0L }
 
         fun sevRank(s: String?): Int = when (s) {
@@ -1124,6 +1279,11 @@ class ToolerSecurityEngine(private val context: Context) {
         } else if (totalJunkBytes > 25L * 1024L * 1024L) {
             score -= 3
         }
+        if (adTrackerFiles.size >= 15 || totalAdTrackerBytes > 20L * 1024L * 1024L) {
+            score -= 5
+        } else if (adTrackerFiles.isNotEmpty()) {
+            score -= 2
+        }
         if (backgroundApps.count { it["isForegroundService"] == true } >= 3) {
             score -= 3
         }
@@ -1144,12 +1304,14 @@ class ToolerSecurityEngine(private val context: Context) {
                 "hasUsageAccess" to hasUsageAccess(),
                 "hasNotificationAccess" to hasNotificationAccess(),
                 "totalJunkBytes" to totalJunkBytes,
+                "totalAdTrackerBytes" to totalAdTrackerBytes,
                 "totalFishyBytes" to totalFishyBytes,
                 "totalTrashBytes" to totalTrashBytes,
                 "systemInfo" to refreshedInfo,
                 "systemWarnings" to systemWarnings,
                 "suspiciousApps" to suspiciousApps,
                 "fishyFiles" to fishyFiles,
+                "adTrackerFiles" to adTrackerFiles,
                 "junkFiles" to junkFiles,
                 "largestFiles" to largestList,
                 "unopenedFiles" to unopenedList,
@@ -1219,10 +1381,56 @@ class ToolerSecurityEngine(private val context: Context) {
         }
     }
 
+    private fun getUserInstalledPackages(): List<android.content.pm.PackageInfo> {
+        val pm = context.packageManager
+        val allPackages = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return allPackages.filter { pkg ->
+            val flags = pkg.applicationInfo?.flags ?: 0
+            val isSystem = (flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val isUpdatedSystem = (flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+            !isSystem && !isUpdatedSystem && pkg.packageName != context.packageName
+        }
+    }
+
+    /**
+     * Standalone fast scan for active/cached/unstopped apps eligible to be killed from RAM.
+     * Works even before a full deep scan and even when Usage Access is restricted by Android 13+.
+     */
+    fun scanRamAppsOnly(): Map<String, Any> {
+        val userPackages = getUserInstalledPackages()
+        val killedBgMap = getKilledPackageTimestamps()
+        val bgApps = scanActiveBackgroundApps(userPackages, killedBgMap)
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(mi)
+        val totalRamMb = (mi.totalMem / (1024L * 1024L)).toInt()
+        val availRamMb = (mi.availMem / (1024L * 1024L)).toInt()
+        val usedRamMb = (totalRamMb - availRamMb).coerceAtLeast(0)
+        val ramUsagePercent = if (totalRamMb > 0) ((usedRamMb * 100.0) / totalRamMb).toInt() else 0
+        return mapOf(
+            "backgroundApps" to bgApps,
+            "hasUsageAccess" to hasUsageAccess(),
+            "totalRamMb" to totalRamMb,
+            "availRamMb" to availRamMb,
+            "usedRamMb" to usedRamMb,
+            "ramUsagePercent" to ramUsagePercent
+        )
+    }
+
     /**
      * Identifies genuine active background apps (foreground services like Android's "Active apps" menu
-     * + recently resident cached background processes in RAM) using UsageStatsManager,
-     * ActivityManager, NotificationListener, and StorageStatsManager.
+     * + recently resident cached background processes in RAM + non-stopped fallback when Usage Access
+     * is restricted) using UsageStatsManager, ActivityManager, PackageManager, NotificationListener,
+     * and StorageStatsManager.
      */
     private fun scanActiveBackgroundApps(
         userPackages: List<android.content.pm.PackageInfo>,
@@ -1362,6 +1570,8 @@ class ToolerSecurityEngine(private val context: Context) {
 
         val result = ArrayList<Map<String, Any>>()
         val recentCutoffMs = now - (6L * 60L * 60L * 1000L)
+        val killCooldownMs = 12L * 60L * 60L * 1000L
+        val usageGranted = hasUsageAccess()
 
         for ((pkg, ai) in candidatePkgMap) {
             val fgsStart = fgsStartedAt[pkg]
@@ -1370,13 +1580,16 @@ class ToolerSecurityEngine(private val context: Context) {
             val isOngoingNotif = pkg in ongoingNotifPkgs
             val isFgsActive = fgsStart != null || isOngoingNotif
             val isRecentCached = lastSeen >= recentCutoffMs || hasRunningPid
+            val isStopped = (ai.flags and ApplicationInfo.FLAG_STOPPED) != 0
+            val isUnstoppedFallback = !usageGranted && !isStopped
 
-            if (!isFgsActive && !isRecentCached) continue
+            if (!isFgsActive && !isRecentCached && !isUnstoppedFallback) continue
 
             // Respect previously killed timestamp: only resurface if genuine new activity started AFTER kill!
             val prevKillMs = killedBgMap[pkg] ?: 0L
-            if (!isFgsActive && !hasRunningPid && prevKillMs > 0L && lastSeen <= prevKillMs) {
-                continue
+            if (!isFgsActive && !hasRunningPid && prevKillMs > 0L) {
+                if (usageGranted && lastSeen <= prevKillMs) continue
+                if (!usageGranted && (now - prevKillMs) < killCooldownMs) continue
             }
             if (isFgsActive && prevKillMs > 0L && !hasRunningPid && (fgsStart ?: 0L) <= prevKillMs && !isOngoingNotif) {
                 // Skip stale FGS if no longer live and predates user's stop action
@@ -1405,7 +1618,8 @@ class ToolerSecurityEngine(private val context: Context) {
             val statusLabel = when {
                 isFgsActive -> "Active Service"
                 hasRunningPid -> "Running in RAM"
-                else -> "Cached in RAM"
+                isRecentCached -> "Cached in RAM"
+                else -> "Active in RAM"
             }
 
             result.add(
@@ -1423,13 +1637,15 @@ class ToolerSecurityEngine(private val context: Context) {
             )
         }
 
-        // Active foreground services first, then most recently active
+        // Active foreground services first, then running/cached RAM, then name
         result.sortWith(
             compareByDescending<Map<String, Any>> { it["isForegroundService"] == true }
+                .thenByDescending { it["hasRunningProcess"] == true }
                 .thenByDescending { (it["estimatedRamMb"] as? Int) ?: 0 }
                 .thenByDescending { (it["lastActiveMs"] as? Long) ?: 0L }
+                .thenBy { (it["appName"] as? String) ?: "" }
         )
-        return result.take(35)
+        return result.take(45)
     }
 
     /**
@@ -1488,7 +1704,10 @@ class ToolerSecurityEngine(private val context: Context) {
 
         val afterMi = ActivityManager.MemoryInfo()
         am.getMemoryInfo(afterMi)
+        val totalRamMb = (afterMi.totalMem / (1024L * 1024L)).toInt()
         val afterRamMb = (afterMi.availMem / (1024L * 1024L)).toInt()
+        val usedRamMb = (totalRamMb - afterRamMb).coerceAtLeast(0)
+        val ramUsagePercent = if (totalRamMb > 0) ((usedRamMb * 100.0) / totalRamMb).toInt() else 0
         val ramFreedMb = (afterRamMb - beforeRamMb).coerceAtLeast(0)
 
         return mapOf(
@@ -1497,19 +1716,24 @@ class ToolerSecurityEngine(private val context: Context) {
             "protectedFgsPackages" to protectedFgs,
             "beforeRamMb" to beforeRamMb,
             "afterRamMb" to afterRamMb,
+            "availRamMb" to afterRamMb,
+            "usedRamMb" to usedRamMb,
+            "totalRamMb" to totalRamMb,
+            "ramUsagePercent" to ramUsagePercent,
             "ramFreedMb" to ramFreedMb
         )
     }
 
     /**
      * Master Single-Tap Deep Clean & Finish sweep:
-     * 1) Deletes all discovered Junk + Fishy files (and clears app own disposable caches)
+     * 1) Deletes all discovered Junk + Ad/Tracker + Fishy files (and clears app own disposable caches)
      * 2) Kills all cached/background app processes & reclaims RAM
      * 3) Dismisses all clearable notifications via NotificationListenerService
      * 4) Persists resolved fingerprints so cleaned items don't keep popping up repeatedly
      */
     fun cleanMasterSweep(
         junkPaths: List<String>,
+        adTrackerPaths: List<String> = emptyList(),
         fishyPaths: List<String>,
         bgPackages: List<String>,
         clearNotifications: Boolean,
@@ -1521,6 +1745,7 @@ class ToolerSecurityEngine(private val context: Context) {
         val beforeRamMb = (beforeMi.availMem / (1024L * 1024L)).toInt()
 
         val junkRes = deleteSelectedFiles(junkPaths)
+        val adTrackerRes = deleteSelectedFiles(adTrackerPaths)
         val fishyRes = deleteSelectedFiles(fishyPaths)
 
         // Also clear Tooler's own internal & external disposable cache directories
@@ -1558,8 +1783,10 @@ class ToolerSecurityEngine(private val context: Context) {
         val afterRamMb = (afterMi.availMem / (1024L * 1024L)).toInt()
 
         val deletedJunkCount = (junkRes["deletedCount"] as? Int) ?: 0
+        val deletedAdTrackerCount = (adTrackerRes["deletedCount"] as? Int) ?: 0
         val deletedFishyCount = (fishyRes["deletedCount"] as? Int) ?: 0
         val totalStorageFreedBytes = ((junkRes["freedBytes"] as? Long) ?: 0L) +
+            ((adTrackerRes["freedBytes"] as? Long) ?: 0L) +
             ((fishyRes["freedBytes"] as? Long) ?: 0L) +
             ownCacheFreedBytes
 
@@ -1572,8 +1799,10 @@ class ToolerSecurityEngine(private val context: Context) {
 
         return mapOf(
             "deletedJunkCount" to deletedJunkCount,
+            "deletedAdTrackerCount" to deletedAdTrackerCount,
             "deletedFishyCount" to deletedFishyCount,
             "deletedJunkPaths" to (junkRes["deletedPaths"] ?: emptyList<String>()),
+            "deletedAdTrackerPaths" to (adTrackerRes["deletedPaths"] ?: emptyList<String>()),
             "deletedFishyPaths" to (fishyRes["deletedPaths"] ?: emptyList<String>()),
             "freedBytes" to totalStorageFreedBytes,
             "killedBgCount" to ((bgRes["killedCount"] as? Int) ?: 0),

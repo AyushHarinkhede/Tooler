@@ -72,7 +72,13 @@ class _SecurityScreenState extends State<SecurityScreen>
   double _scanProgress = 0.0;
   String _currentStage = 'READY';
   int? _securityScore;
-  int _selectedResultTab = 0; // 0=Issues, 1=Junk, 2=Largest, 3=Unopened
+  int _selectedResultTab = 0; // 0=Issues, 1=Ads&Trackers, 2=Junk, 3=Largest, 4=Unopened
+
+  // Collapsible section toggles (closed by default to keep scrolling minimal)
+  bool _isResultsHubExpanded = false;
+  bool _isRecycleBinExpanded = false;
+  bool _isBgRamAppsExpanded = false;
+  bool _isIntegrityExpanded = false;
 
   // Real Hardware & OS Telemetry + Device Authorities
   String _androidVersion = 'Android';
@@ -113,6 +119,7 @@ class _SecurityScreenState extends State<SecurityScreen>
   List<Map<String, dynamic>> _systemWarnings = [];
   List<Map<String, dynamic>> _suspiciousApps = [];
   List<Map<String, dynamic>> _fishyFiles = [];
+  List<Map<String, dynamic>> _adTrackerFiles = [];
   List<Map<String, dynamic>> _junkFiles = [];
   List<Map<String, dynamic>> _largestFiles = [];
   List<Map<String, dynamic>> _unopenedFiles = [];
@@ -121,18 +128,23 @@ class _SecurityScreenState extends State<SecurityScreen>
   List<Map<String, dynamic>> _trashFiles = [];
   List<String> _protectedFgsRemaining = [];
 
-  // Selections across all 4 result tabs + Recycle Bin
+  // Selections across all 5 result tabs, RAM Killer + Recycle Bin
   final Set<String> _selectedIssueKeys = {};
+  final Set<String> _selectedAdTrackerPaths = {};
   final Set<String> _selectedJunkPaths = {};
   final Set<String> _selectedLargestPaths = {};
   final Set<String> _selectedUnopenedPaths = {};
+  final Set<String> _selectedBgPackages = {};
   final Set<String> _selectedTrashIds = {};
+  bool _showAllAdTrackers = false;
   bool _showAllJunk = false;
 
   // Cleanup & Session Counters
   bool _isCleaning = false;
   bool _isMasterCleaning = false;
   bool _isTrashCleaning = false;
+  bool _isBoostingRam = false;
+  bool _isScanningRam = false;
   bool _masterSweepDone = false;
   int _totalFreedBytesSession = 0;
   int _totalDeletedCountSession = 0;
@@ -195,6 +207,7 @@ class _SecurityScreenState extends State<SecurityScreen>
     WidgetsBinding.instance.addObserver(this);
     _subscribeToScanEvents();
     _fetchSystemSecurityData();
+    _scanRamApps();
   }
 
   @override
@@ -216,6 +229,9 @@ class _SecurityScreenState extends State<SecurityScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _fetchSystemSecurityData();
+      if (_scanState != _ScanState.scanning) {
+        _scanRamApps();
+      }
     }
   }
 
@@ -272,6 +288,7 @@ class _SecurityScreenState extends State<SecurityScreen>
           final warnings = _castMapList(map['systemWarnings']);
           final apps = _castMapList(map['suspiciousApps']);
           final fishy = _castMapList(map['fishyFiles']);
+          final adTrackers = _castMapList(map['adTrackerFiles']);
           final junk = _castMapList(map['junkFiles']);
           final largest = _castMapList(map['largestFiles']);
           final unopened = _castMapList(map['unopenedFiles']);
@@ -299,6 +316,7 @@ class _SecurityScreenState extends State<SecurityScreen>
             _systemWarnings = warnings;
             _suspiciousApps = apps;
             _fishyFiles = fishy;
+            _adTrackerFiles = adTrackers;
             _junkFiles = junk;
             _largestFiles = largest;
             _unopenedFiles = unopened;
@@ -307,16 +325,33 @@ class _SecurityScreenState extends State<SecurityScreen>
             _trashFiles = trash;
             _protectedFgsRemaining = [];
             _masterSweepDone = false;
+            _showAllAdTrackers = false;
             _showAllJunk = false;
+            // Keep heavy detail panels collapsed by default to reduce scrolling
+            _isResultsHubExpanded = false;
+            _isRecycleBinExpanded = false;
+            _isBgRamAppsExpanded = false;
 
             _selectedIssueKeys.clear();
             _selectedLargestPaths.clear();
             _selectedUnopenedPaths.clear();
 
+            _selectedAdTrackerPaths
+              ..clear()
+              ..addAll(adTrackers
+                  .map((e) => e['path'] as String? ?? '')
+                  .where((p) => p.isNotEmpty));
+
             _selectedJunkPaths
               ..clear()
               ..addAll(junk
                   .map((e) => e['path'] as String? ?? '')
+                  .where((p) => p.isNotEmpty));
+
+            _selectedBgPackages
+              ..clear()
+              ..addAll(bgApps
+                  .map((e) => e['packageName'] as String? ?? '')
                   .where((p) => p.isNotEmpty));
 
             _selectedTrashIds
@@ -330,12 +365,14 @@ class _SecurityScreenState extends State<SecurityScreen>
             final issueCount = warnings.length + apps.length + fishy.length;
             if (issueCount > 0) {
               _selectedResultTab = 0;
-            } else if (junk.isNotEmpty) {
+            } else if (adTrackers.isNotEmpty) {
               _selectedResultTab = 1;
-            } else if (largest.isNotEmpty) {
+            } else if (junk.isNotEmpty) {
               _selectedResultTab = 2;
-            } else if (unopened.isNotEmpty) {
+            } else if (largest.isNotEmpty) {
               _selectedResultTab = 3;
+            } else if (unopened.isNotEmpty) {
+              _selectedResultTab = 4;
             } else {
               _selectedResultTab = 0;
             }
@@ -457,6 +494,10 @@ class _SecurityScreenState extends State<SecurityScreen>
 
   Future<void> _requestUsageAccess() async {
     SoundService().playTap();
+    if (!_hasUsageAccess) {
+      await _showRestrictedSettingsGuide(targetPermission: 'usage');
+      return;
+    }
     try {
       await _methodChannel.invokeMethod('requestUsageAccess');
     } catch (_) {}
@@ -464,9 +505,245 @@ class _SecurityScreenState extends State<SecurityScreen>
 
   Future<void> _requestNotificationAccess() async {
     SoundService().playTap();
+    if (!_hasNotificationAccess) {
+      await _showRestrictedSettingsGuide(targetPermission: 'notifications');
+      return;
+    }
     try {
       await _methodChannel.invokeMethod('requestNotificationAccess');
     } catch (_) {}
+  }
+
+  Future<void> _showRestrictedSettingsGuide({required String targetPermission}) async {
+    if (!mounted) return;
+    final theme = widget.theme;
+    final isUsage = targetPermission == 'usage';
+    final isNotif = targetPermission == 'notifications';
+    final permName = isUsage
+        ? 'Usage Access (Active Apps)'
+        : (isNotif ? 'Notification Access' : 'Usage & Notification Access');
+
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: theme.cardBg,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 26),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: theme.border,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.security_update_good_rounded,
+                    color: Color(0xFFF59E0B),
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'UNLOCK ANDROID RESTRICTED SETTING',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFFF59E0B),
+                        ),
+                      ),
+                      Text(
+                        'Enable $permName',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: theme.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: theme.bg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: theme.border),
+              ),
+              child: Text(
+                'Android 13+ locks Usage & Notification toggles ("Controlled by restricted setting") for APK-installed apps.\n\n'
+                '1. Tap "Open Tooler App Info" below.\n'
+                '2. Tap the 3-dot menu (⋮) in the top-right corner.\n'
+                '3. Tap "Allow restricted settings" and verify with PIN/fingerprint.\n'
+                '4. Return and turn ON the toggle.',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                  color: theme.text,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            BouncyTap(
+              onTap: () async {
+                Navigator.pop(ctx);
+                try {
+                  await _methodChannel.invokeMethod('openAppSettings', {'packageName': ''});
+                } catch (_) {}
+              },
+              child: Container(
+                height: 46,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Center(
+                  child: Text(
+                    '1. OPEN TOOLER APP INFO (⋮)',
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (isUsage || isNotif)
+              BouncyTap(
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    await _methodChannel.invokeMethod(
+                      isUsage ? 'requestUsageAccess' : 'requestNotificationAccess',
+                    );
+                  } catch (_) {}
+                },
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: theme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: theme.primary.withValues(alpha: 0.45)),
+                  ),
+                  child: Center(
+                    child: Text(
+                      isUsage
+                          ? '2. OPEN USAGE ACCESS SCREEN'
+                          : '2. OPEN NOTIFICATION ACCESS SCREEN',
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: theme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _scanRamApps() async {
+    if (_isScanningRam) return;
+    setState(() => _isScanningRam = true);
+    try {
+      final res = await _methodChannel
+          .invokeMethod<Map<dynamic, dynamic>>('scanRamApps');
+      if (res != null && mounted) {
+        final bgApps = _castMapList(res['backgroundApps']);
+        setState(() {
+          _backgroundApps = bgApps;
+          _selectedBgPackages
+            ..clear()
+            ..addAll(bgApps
+                .map((e) => e['packageName'] as String? ?? '')
+                .where((p) => p.isNotEmpty));
+          _totalRamMb = (res['totalRamMb'] as num?)?.toInt() ?? _totalRamMb;
+          _availRamMb = (res['availRamMb'] as num?)?.toInt() ?? _availRamMb;
+          _hasUsageAccess = res['hasUsageAccess'] as bool? ?? _hasUsageAccess;
+        });
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _isScanningRam = false);
+    }
+  }
+
+  Future<void> _killRamApps(List<String> packages) async {
+    if (_isBoostingRam || packages.isEmpty) return;
+    SoundService().playClick();
+    setState(() => _isBoostingRam = true);
+    try {
+      final res = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>(
+        'killBackgroundApps',
+        {'packages': packages},
+      );
+      if (res != null && mounted) {
+        final killedPkgs = (res['killedPackages'] as List? ?? [])
+            .map((e) => e.toString())
+            .toSet();
+        final protectedFgs = (res['protectedFgsPackages'] as List? ?? [])
+            .map((e) => e.toString())
+            .toList();
+        final killedCount = (res['killedCount'] as num?)?.toInt() ?? 0;
+        final ramFreedMb = (res['ramFreedMb'] as num?)?.toInt() ?? 0;
+        final availRam = (res['availRamMb'] as num?)?.toInt() ??
+            (res['afterRamMb'] as num?)?.toInt();
+
+        SoundService().playSuccess();
+        setState(() {
+          _backgroundApps.removeWhere((b) =>
+              killedPkgs.contains(b['packageName']) &&
+              !protectedFgs.contains(b['packageName']));
+          _selectedBgPackages.removeAll(killedPkgs);
+          _protectedFgsRemaining = protectedFgs;
+          _lastKilledBgCount += killedCount;
+          _lastRamFreedMb += ramFreedMb;
+          if (availRam != null && availRam > 0) _availRamMb = availRam;
+        });
+
+        final msg = killedCount > 0
+            ? (ramFreedMb > 0
+                ? 'Killed $killedCount apps from RAM • $ramFreedMb MB freed'
+                : 'Killed $killedCount background processes from RAM')
+            : 'No killable background apps remaining';
+        _showSnack(msg);
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _isBoostingRam = false);
+      _fetchSystemSecurityData();
+    }
   }
 
   /// Master 1-Click Clean & Finish:
@@ -491,6 +768,10 @@ class _SecurityScreenState extends State<SecurityScreen>
         .map((e) => e['path'] as String? ?? '')
         .where((p) => p.isNotEmpty)
         .toList();
+    final adTrackerPaths = _adTrackerFiles
+        .map((e) => e['path'] as String? ?? '')
+        .where((p) => p.isNotEmpty)
+        .toList();
     final fishyPaths = _fishyFiles
         .map((e) => e['path'] as String? ?? '')
         .where((p) => p.isNotEmpty)
@@ -504,6 +785,9 @@ class _SecurityScreenState extends State<SecurityScreen>
       ..._junkFiles
           .map((e) => e['fingerprint'] as String? ?? '')
           .where((s) => s.isNotEmpty),
+      ..._adTrackerFiles
+          .map((e) => e['fingerprint'] as String? ?? '')
+          .where((s) => s.isNotEmpty),
       ..._fishyFiles
           .map((e) => e['fingerprint'] as String? ?? '')
           .where((s) => s.isNotEmpty),
@@ -514,6 +798,7 @@ class _SecurityScreenState extends State<SecurityScreen>
         'cleanMasterSweep',
         {
           'junkPaths': junkPaths,
+          'adTrackerPaths': adTrackerPaths,
           'fishyPaths': fishyPaths,
           'bgPackages': bgPackages,
           'clearNotifications': _activeNotifications.isNotEmpty || _hasNotificationAccess,
@@ -525,11 +810,15 @@ class _SecurityScreenState extends State<SecurityScreen>
         final deletedJunkPaths = (res['deletedJunkPaths'] as List? ?? [])
             .map((e) => e.toString())
             .toSet();
+        final deletedAdTrackerPaths = (res['deletedAdTrackerPaths'] as List? ?? [])
+            .map((e) => e.toString())
+            .toSet();
         final deletedFishyPaths = (res['deletedFishyPaths'] as List? ?? [])
             .map((e) => e.toString())
             .toSet();
         final freedBytes = (res['freedBytes'] as num?)?.toInt() ?? 0;
         final delJunkCount = (res['deletedJunkCount'] as num?)?.toInt() ?? 0;
+        final delAdCount = (res['deletedAdTrackerCount'] as num?)?.toInt() ?? 0;
         final delFishyCount = (res['deletedFishyCount'] as num?)?.toInt() ?? 0;
         final killedCount = (res['killedBgCount'] as num?)?.toInt() ?? 0;
         final killedPkgs = (res['killedPackages'] as List? ?? [])
@@ -548,15 +837,19 @@ class _SecurityScreenState extends State<SecurityScreen>
         setState(() {
           _junkFiles.removeWhere((f) => deletedJunkPaths.contains(f['path']));
           _selectedJunkPaths.removeAll(deletedJunkPaths);
+          _adTrackerFiles
+              .removeWhere((f) => deletedAdTrackerPaths.contains(f['path']));
+          _selectedAdTrackerPaths.removeAll(deletedAdTrackerPaths);
           _fishyFiles.removeWhere((f) => deletedFishyPaths.contains(f['path']));
           _backgroundApps
               .removeWhere((b) => killedPkgs.contains(b['packageName']));
+          _selectedBgPackages.removeAll(killedPkgs);
           if (notifsCleared > 0 || res['notificationListenerConnected'] == true) {
             _activeNotifications.clear();
           }
           _protectedFgsRemaining = protectedFgs;
           _totalFreedBytesSession += freedBytes;
-          _totalDeletedCountSession += (delJunkCount + delFishyCount);
+          _totalDeletedCountSession += (delJunkCount + delAdCount + delFishyCount);
           _lastRamFreedMb = ramFreedMb;
           _lastNotifsCleared = notifsCleared;
           _lastKilledBgCount = killedCount;
@@ -571,12 +864,13 @@ class _SecurityScreenState extends State<SecurityScreen>
           _recomputeScore();
         });
 
+        final totalDel = delJunkCount + delAdCount + delFishyCount;
         final parts = <String>[
           if (killedCount > 0) '$killedCount BG apps stopped',
           if (ramFreedMb > 0) '$ramFreedMb MB RAM reclaimed',
           if (notifsCleared > 0) '$notifsCleared notifications cleared',
-          if (delJunkCount + delFishyCount > 0)
-            '${delJunkCount + delFishyCount} files (${_formatBytes(freedBytes)}) deleted',
+          if (totalDel > 0)
+            '$totalDel files (${_formatBytes(freedBytes)}) deleted',
           'Display refreshed',
         ];
         _showSnack(parts.join(' • '));
@@ -714,10 +1008,12 @@ class _SecurityScreenState extends State<SecurityScreen>
         SoundService().playSuccess();
         setState(() {
           _junkFiles.removeWhere((f) => deletedPaths.contains(f['path']));
+          _adTrackerFiles.removeWhere((f) => deletedPaths.contains(f['path']));
           _largestFiles.removeWhere((f) => deletedPaths.contains(f['path']));
           _unopenedFiles.removeWhere((f) => deletedPaths.contains(f['path']));
           _fishyFiles.removeWhere((f) => deletedPaths.contains(f['path']));
           _selectedJunkPaths.removeAll(deletedPaths);
+          _selectedAdTrackerPaths.removeAll(deletedPaths);
           _selectedLargestPaths.removeAll(deletedPaths);
           _selectedUnopenedPaths.removeAll(deletedPaths);
           _totalFreedBytesSession += freedBytes;
@@ -1159,6 +1455,11 @@ class _SecurityScreenState extends State<SecurityScreen>
     } else if (remJunk > 25 * 1024 * 1024) {
       score -= 3;
     }
+    if (_adTrackerFiles.length >= 15 || _totalAdTrackerBytes > 20 * 1024 * 1024) {
+      score -= 5;
+    } else if (_adTrackerFiles.isNotEmpty) {
+      score -= 2;
+    }
     _securityScore = score.clamp(12, 100);
   }
 
@@ -1177,11 +1478,18 @@ class _SecurityScreenState extends State<SecurityScreen>
   int get _totalIssues =>
       _systemWarnings.length + _suspiciousApps.length + _fishyFiles.length;
 
+  int get _totalAdTrackerBytes => _adTrackerFiles.fold<int>(
+      0, (sum, e) => sum + ((e['sizeBytes'] as num?)?.toInt() ?? 0));
+
   int get _totalJunkBytes => _junkFiles.fold<int>(
       0, (sum, e) => sum + ((e['sizeBytes'] as num?)?.toInt() ?? 0));
 
   int get _totalTrashBytes => _trashFiles.fold<int>(
       0, (sum, e) => sum + ((e['sizeBytes'] as num?)?.toInt() ?? 0));
+
+  int get _selectedAdTrackerBytes => _adTrackerFiles
+      .where((e) => _selectedAdTrackerPaths.contains(e['path']))
+      .fold<int>(0, (sum, e) => sum + ((e['sizeBytes'] as num?)?.toInt() ?? 0));
 
   int get _selectedJunkBytes => _junkFiles
       .where((e) => _selectedJunkPaths.contains(e['path']))
@@ -1203,6 +1511,7 @@ class _SecurityScreenState extends State<SecurityScreen>
   int get _masterCleanableCount =>
       _backgroundApps.length +
       _activeNotifications.length +
+      _adTrackerFiles.length +
       _junkFiles.length +
       _fishyFiles.length;
 
@@ -1214,6 +1523,7 @@ class _SecurityScreenState extends State<SecurityScreen>
         _fishyFiles.any((e) => e['severity'] == 'HIGH');
     if (hasHigh) return HoloScannerMode.threat;
     if (_totalIssues > 0 ||
+        _adTrackerFiles.isNotEmpty ||
         _totalJunkBytes > 25 * 1024 * 1024 ||
         _backgroundApps.isNotEmpty ||
         _activeNotifications.isNotEmpty) {
@@ -1288,19 +1598,24 @@ class _SecurityScreenState extends State<SecurityScreen>
                     child: _buildHardwareTelemetryCard(theme),
                   ),
 
-                  // 7. SECURITY RISK DETECTION (MOVED DOWN & STRICTLY SHOWN ONLY AFTER SCAN COMPLETES!)
+                  // 7. SECURITY RISK DETECTION (MOVED DOWN & COLLAPSIBLE VIA HIDE/UNHIDE TOGGLE)
                   if (isCompleted) ...[
                     const SizedBox(height: 16),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                       child: _buildSecurityRiskDetectionCard(theme),
                     ),
-                    const SizedBox(height: 16),
-                    // 8. CATEGORIZED DEEP FINDINGS (Issues / Junk / Largest / Unopened)
-                    // All 4 tabs allow user Select, Select All & Permanent Delete!
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18),
-                      child: _buildScanResultsHub(theme),
+                    // 8. CATEGORIZED DEEP FINDINGS (Issues / Ads & Trackers / Junk / Largest / Unopened)
+                    // Collapsed by default behind Hide/Unhide toggle to keep page scroll minimal
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      child: _isResultsHubExpanded
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                              child: _buildScanResultsHub(theme),
+                            )
+                          : const SizedBox.shrink(),
                     ),
                   ],
 
@@ -1899,6 +2214,50 @@ class _SecurityScreenState extends State<SecurityScreen>
               ),
             ],
           ),
+          if (!_hasUsageAccess || !_hasNotificationAccess) ...[
+            const SizedBox(height: 10),
+            BouncyTap(
+              onTap: () => _showRestrictedSettingsGuide(
+                targetPermission: !_hasUsageAccess ? 'usage' : 'notifications',
+              ),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline_rounded,
+                        size: 15, color: Color(0xFFF59E0B)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Denied / Restricted? App Info → ⋮ → Allow restricted settings',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: theme.text,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'FIX ⋮',
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        color: const Color(0xFFF59E0B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1953,6 +2312,7 @@ class _SecurityScreenState extends State<SecurityScreen>
   Widget _buildMasterCleanFinishHub(StationeryTheme theme) {
     final bgCount = _backgroundApps.length;
     final notifCount = _activeNotifications.length;
+    final adTrackerCount = _adTrackerFiles.length;
     final junkCount = _junkFiles.length;
     final threatCount = _fishyFiles.length;
 
@@ -2002,7 +2362,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                       ),
                     ),
                     Text(
-                      'Kill BG apps, clear RAM, refresh screen, wipe alerts & junk in 1 click',
+                      'Kill RAM apps, wipe ads/trackers, alerts & junk in 1 click',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -2021,16 +2381,16 @@ class _SecurityScreenState extends State<SecurityScreen>
             children: [
               _cleanTargetChip(
                 icon: Icons.memory_rounded,
-                label: 'Active BG & RAM',
+                label: 'RAM & BG Apps',
                 value: '$bgCount apps',
                 color: const Color(0xFFA855F7),
                 theme: theme,
               ),
               _cleanTargetChip(
-                icon: Icons.notifications_off_rounded,
-                label: 'Notifications',
-                value: '$notifCount active',
-                color: const Color(0xFF0EA5E9),
+                icon: Icons.visibility_off_rounded,
+                label: 'Ads & Trackers',
+                value: '$adTrackerCount (${_formatBytes(_totalAdTrackerBytes)})',
+                color: const Color(0xFFEC4899),
                 theme: theme,
               ),
               _cleanTargetChip(
@@ -2038,6 +2398,13 @@ class _SecurityScreenState extends State<SecurityScreen>
                 label: 'Deep Junk',
                 value: '$junkCount (${_formatBytes(_totalJunkBytes)})',
                 color: const Color(0xFFF59E0B),
+                theme: theme,
+              ),
+              _cleanTargetChip(
+                icon: Icons.notifications_off_rounded,
+                label: 'Notifications',
+                value: '$notifCount active',
+                color: const Color(0xFF0EA5E9),
                 theme: theme,
               ),
               _cleanTargetChip(
@@ -2056,82 +2423,6 @@ class _SecurityScreenState extends State<SecurityScreen>
               ),
             ],
           ),
-          if (_backgroundApps.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(
-              'DETECTED ACTIVE & CACHED BACKGROUND APPS',
-              style: GoogleFonts.jetBrainsMono(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                color: theme.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            ..._backgroundApps.take(5).map((bg) {
-              final appName = bg['appName'] as String? ?? 'App';
-              final pkg = bg['packageName'] as String? ?? '';
-              final isFgs = bg['isForegroundService'] == true;
-              final memMb = (bg['estimatedRamMb'] as num?)?.toInt() ?? 0;
-              final label = bg['statusLabel'] as String? ?? 'Running';
-              return Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: theme.bg,
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: isFgs
-                        ? const Color(0xFFF59E0B).withValues(alpha: 0.4)
-                        : theme.border,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      isFgs ? Icons.bolt_rounded : Icons.apps_rounded,
-                      size: 16,
-                      color: isFgs
-                          ? const Color(0xFFF59E0B)
-                          : const Color(0xFFA855F7),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            appName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: theme.text,
-                            ),
-                          ),
-                          Text(
-                            '$label${memMb > 0 ? " • $memMb MB RAM" : ""}',
-                            style: GoogleFonts.jetBrainsMono(
-                              fontSize: 9.5,
-                              color: theme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (isFgs)
-                      _smallActionChip(
-                        label: 'STOP APP',
-                        color: const Color(0xFFF59E0B),
-                        onTap: () => _methodChannel.invokeMethod(
-                            'openAppSettings', {'packageName': pkg}),
-                      ),
-                  ],
-                ),
-              );
-            }),
-          ],
           const SizedBox(height: 12),
           BouncyTap(
             onTap: _isMasterCleaning ? null : _runMasterCleanAndFinish,
@@ -2430,6 +2721,259 @@ class _SecurityScreenState extends State<SecurityScreen>
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          _buildRamAppKillerPanel(theme),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRamAppKillerPanel(StationeryTheme theme) {
+    final bgCount = _backgroundApps.length;
+    final killablePackages = _backgroundApps
+        .map((e) => e['packageName'] as String? ?? '')
+        .where((p) => p.isNotEmpty)
+        .toList();
+    final targetPackages = _selectedBgPackages.isNotEmpty
+        ? _selectedBgPackages.toList()
+        : killablePackages;
+    final allSelected =
+        killablePackages.isNotEmpty && _selectedBgPackages.length == killablePackages.length;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: bgCount > 0
+              ? const Color(0xFFA855F7).withValues(alpha: 0.35)
+              : theme.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.bolt_rounded, size: 17, color: Color(0xFFA855F7)),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'RAM APP KILLER ($bgCount)',
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFFA855F7),
+                      ),
+                    ),
+                    Text(
+                      bgCount > 0
+                          ? '$bgCount background/cached apps ready to kill'
+                          : (_isScanningRam
+                              ? 'Checking active RAM apps...'
+                              : 'RAM is clear • tap Refresh to re-check'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (bgCount > 0) ...[
+                _smallActionChip(
+                  label: _isBoostingRam ? 'KILLING...' : 'KILL RAM',
+                  color: const Color(0xFFA855F7),
+                  onTap: () {
+                    if (!_isBoostingRam) _killRamApps(targetPackages);
+                  },
+                ),
+                const SizedBox(width: 6),
+              ] else ...[
+                _smallActionChip(
+                  label: _isScanningRam ? '...' : 'REFRESH',
+                  color: const Color(0xFF0EA5E9),
+                  onTap: _scanRamApps,
+                ),
+                const SizedBox(width: 6),
+              ],
+              BouncyTap(
+                key: const ValueKey('toggle_ram_apps'),
+                onTap: () {
+                  SoundService().playTap();
+                  setState(() => _isBgRamAppsExpanded = !_isBgRamAppsExpanded);
+                },
+                child: _expandTogglePill(
+                  expanded: _isBgRamAppsExpanded,
+                  color: const Color(0xFFA855F7),
+                ),
+              ),
+            ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            child: _isBgRamAppsExpanded
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: bgCount == 0
+                        ? Text(
+                            'No active background apps detected right now.',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              color: theme.textSecondary,
+                            ),
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _selectionHeaderBar(
+                                summary: '${targetPackages.length} TARGETED',
+                                summaryColor: const Color(0xFFA855F7),
+                                allSelected: allSelected,
+                                onToggleAll: () {
+                                  SoundService().playTap();
+                                  setState(() {
+                                    if (allSelected) {
+                                      _selectedBgPackages.clear();
+                                    } else {
+                                      _selectedBgPackages.addAll(killablePackages);
+                                    }
+                                  });
+                                },
+                                theme: theme,
+                              ),
+                              const SizedBox(height: 8),
+                              ..._backgroundApps.take(25).map((bg) {
+                                final appName = bg['appName'] as String? ?? 'App';
+                                final pkg = bg['packageName'] as String? ?? '';
+                                final isFgs = bg['isForegroundService'] == true;
+                                final memMb = (bg['estimatedRamMb'] as num?)?.toInt() ?? 0;
+                                final label = bg['statusLabel'] as String? ?? 'Running';
+                                final checked = _selectedBgPackages.contains(pkg);
+
+                                return InkWell(
+                                  onTap: () {
+                                    setState(() {
+                                      if (checked) {
+                                        _selectedBgPackages.remove(pkg);
+                                      } else {
+                                        _selectedBgPackages.add(pkg);
+                                      }
+                                    });
+                                  },
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 6),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: theme.cardBg,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: checked
+                                            ? const Color(0xFFA855F7)
+                                                .withValues(alpha: 0.45)
+                                            : theme.border,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          checked
+                                              ? Icons.check_box_rounded
+                                              : Icons.check_box_outline_blank_rounded,
+                                          size: 18,
+                                          color: checked
+                                              ? const Color(0xFFA855F7)
+                                              : theme.textSecondary,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                appName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: GoogleFonts.plusJakartaSans(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: theme.text,
+                                                ),
+                                              ),
+                                              Text(
+                                                '$label${memMb > 0 ? " • $memMb MB RAM" : ""}',
+                                                style: GoogleFonts.jetBrainsMono(
+                                                  fontSize: 9,
+                                                  color: theme.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        _smallActionChip(
+                                          label: isFgs ? 'STOP' : 'KILL',
+                                          color: isFgs
+                                              ? const Color(0xFFF59E0B)
+                                              : const Color(0xFFA855F7),
+                                          onTap: () {
+                                            if (isFgs) {
+                                              _methodChannel.invokeMethod(
+                                                  'openAppSettings',
+                                                  {'packageName': pkg});
+                                            } else {
+                                              _killRamApps([pkg]);
+                                            }
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }),
+                              const SizedBox(height: 6),
+                              BouncyTap(
+                                onTap: (_isBoostingRam ||
+                                        _selectedBgPackages.isEmpty)
+                                    ? null
+                                    : () => _killRamApps(
+                                        _selectedBgPackages.toList()),
+                                child: Container(
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: _selectedBgPackages.isEmpty
+                                        ? theme.border
+                                        : const Color(0xFFA855F7),
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      _isBoostingRam
+                                          ? 'KILLING FROM RAM...'
+                                          : 'KILL ${_selectedBgPackages.length} SELECTED FROM RAM',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  )
+                : const SizedBox.shrink(),
+          ),
         ],
       ),
     );
@@ -2494,7 +3038,7 @@ class _SecurityScreenState extends State<SecurityScreen>
   }
 
   // ===========================================================================
-  // 7. SHIFTED SECURITY RISK DETECTION CARD (SHOWN STRICTLY AFTER SCAN COMPLETES!)
+  // 7. SHIFTED SECURITY RISK DETECTION CARD (WITH HIDE / UNHIDE TOGGLE!)
   // ===========================================================================
   Widget _buildSecurityRiskDetectionCard(StationeryTheme theme) {
     final mode = _scannerMode;
@@ -2507,19 +3051,19 @@ class _SecurityScreenState extends State<SecurityScreen>
       statusColor = const Color(0xFFF43F5E);
       icon = Icons.gpp_bad_rounded;
       title = '$_totalIssues SECURITY RISKS DETECTED';
-      subtitle = 'Review flagged apps, fishy files & system warnings below';
+      subtitle = 'Tap toggle to inspect flagged apps, ads/trackers & warnings';
     } else if (_totalIssues > 0) {
       statusColor = const Color(0xFFF59E0B);
       icon = Icons.gpp_maybe_rounded;
       title = '$_totalIssues SECURITY RISKS DETECTED';
       subtitle =
           'Audited $_liveAppsScanned apps & $_liveFilesScanned files in ${(_scanDurationMs / 1000.0).toStringAsFixed(1)}s';
-    } else if (_totalJunkBytes > 0 || _backgroundApps.isNotEmpty) {
+    } else if (_adTrackerFiles.isNotEmpty || _totalJunkBytes > 0 || _backgroundApps.isNotEmpty) {
       statusColor = const Color(0xFF06B6D4);
       icon = Icons.cleaning_services_rounded;
       title = 'SECURITY RISK DETECTION: 0 THREATS';
       subtitle =
-          'System clean from malware — use Clean & Finish above for clutter';
+          '${_adTrackerFiles.length} ad/trackers • ${_junkFiles.length} junk — tap to inspect';
     } else {
       statusColor = const Color(0xFF10B981);
       icon = Icons.verified_user_rounded;
@@ -2528,59 +3072,111 @@ class _SecurityScreenState extends State<SecurityScreen>
           'Audited $_liveAppsScanned apps & $_liveFilesScanned real files • 0 risks';
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-            color: statusColor.withValues(alpha: 0.38), width: 1.3),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: statusColor, size: 23),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return BouncyTap(
+      key: const ValueKey('toggle_scan_results_hub'),
+      onTap: () {
+        SoundService().playTap();
+        setState(() => _isResultsHubExpanded = !_isResultsHubExpanded);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+        decoration: BoxDecoration(
+          color: theme.cardBg,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+              color: statusColor.withValues(alpha: 0.38), width: 1.3),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Text(
-                  title,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.2,
-                    color: theme.text,
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: statusColor, size: 23),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.2,
+                          color: theme.text,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: theme.textSecondary,
-                  ),
+                const SizedBox(width: 8),
+                _expandTogglePill(
+                  expanded: _isResultsHubExpanded,
+                  color: statusColor,
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _compactBadgeChip('Issues: $_totalIssues',
+                    _totalIssues > 0 ? const Color(0xFFF43F5E) : const Color(0xFF10B981)),
+                _compactBadgeChip('Ads/Trackers: ${_adTrackerFiles.length}',
+                    const Color(0xFFEC4899)),
+                _compactBadgeChip('Junk: ${_junkFiles.length}',
+                    const Color(0xFFF59E0B)),
+                _compactBadgeChip('Large: ${_largestFiles.length}',
+                    const Color(0xFF0EA5E9)),
+                _compactBadgeChip('Unopened: ${_unopenedFiles.length}',
+                    const Color(0xFFA855F7)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _compactBadgeChip(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.11),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.jetBrainsMono(
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
       ),
     );
   }
 
   // ===========================================================================
-  // 8. CATEGORIZED REAL FINDINGS HUB (ISSUES / JUNK / LARGEST / UNOPENED)
-  //    ALL 4 TABS SUPPORT INDIVIDUAL SELECT, SELECT ALL & PERMANENT DELETE
+  // 8. CATEGORIZED REAL FINDINGS HUB (ISSUES / ADS&TRACKERS / JUNK / LARGEST / UNOPENED)
   // ===========================================================================
   Widget _buildScanResultsHub(StationeryTheme theme) {
     final tabs = [
@@ -2589,6 +3185,7 @@ class _SecurityScreenState extends State<SecurityScreen>
         _totalIssues,
         _totalIssues > 0 ? const Color(0xFFF43F5E) : const Color(0xFF10B981)
       ),
+      ('Ads & Trackers', _adTrackerFiles.length, const Color(0xFFEC4899)),
       ('Junk', _junkFiles.length, const Color(0xFFF59E0B)),
       ('Largest', _largestFiles.length, const Color(0xFF0EA5E9)),
       ('Unopened', _unopenedFiles.length, const Color(0xFFA855F7)),
@@ -2671,9 +3268,10 @@ class _SecurityScreenState extends State<SecurityScreen>
           ),
           const SizedBox(height: 14),
           if (_selectedResultTab == 0) _buildIssuesTab(theme),
-          if (_selectedResultTab == 1) _buildJunkTab(theme),
-          if (_selectedResultTab == 2) _buildLargestFilesTab(theme),
-          if (_selectedResultTab == 3) _buildUnopenedFilesTab(theme),
+          if (_selectedResultTab == 1) _buildAdTrackersTab(theme),
+          if (_selectedResultTab == 2) _buildJunkTab(theme),
+          if (_selectedResultTab == 3) _buildLargestFilesTab(theme),
+          if (_selectedResultTab == 4) _buildUnopenedFilesTab(theme),
         ],
       ),
     );
@@ -3088,37 +3686,98 @@ class _SecurityScreenState extends State<SecurityScreen>
     );
   }
 
-  // --- TAB 1: JUNK FILES WITH SELECT / SELECT ALL / PERMANENT DELETE ---
+  // --- TAB 1: AD CACHE & HIDDEN/UNHIDDEN TRACKER FILES ---
+  Widget _buildAdTrackersTab(StationeryTheme theme) {
+    final hiddenCount =
+        _adTrackerFiles.where((f) => f['isHidden'] == true).length;
+    return _buildCleanableFileListTab(
+      theme: theme,
+      items: _adTrackerFiles,
+      selectedPaths: _selectedAdTrackerPaths,
+      showAll: _showAllAdTrackers,
+      onShowAll: () => setState(() => _showAllAdTrackers = true),
+      accentColor: const Color(0xFFEC4899),
+      deleteBtnColor: const Color(0xFFEC4899),
+      emptyIcon: Icons.visibility_off_rounded,
+      emptyTitle: 'Zero Ad Cache or Tracking Files Found',
+      emptySubtitle:
+          'No hidden tracking dotfiles, ad-SDK caches, or telemetry beacons found on storage.',
+      summaryText:
+          '${_adTrackerFiles.length} TRACKERS ($hiddenCount HIDDEN) • ${_formatBytes(_totalAdTrackerBytes)}',
+      selectedBytes: _selectedAdTrackerBytes,
+      itemLabel: 'ad & tracker files',
+      requireConfirm: false,
+      allowInspect: true,
+    );
+  }
+
+  // --- TAB 2: JUNK FILES WITH SELECT / SELECT ALL / PERMANENT DELETE ---
   Widget _buildJunkTab(StationeryTheme theme) {
-    if (_junkFiles.isEmpty) {
+    return _buildCleanableFileListTab(
+      theme: theme,
+      items: _junkFiles,
+      selectedPaths: _selectedJunkPaths,
+      showAll: _showAllJunk,
+      onShowAll: () => setState(() => _showAllJunk = true),
+      accentColor: const Color(0xFFF59E0B),
+      deleteBtnColor: const Color(0xFF10B981),
+      emptyIcon: Icons.cleaning_services_rounded,
+      emptyTitle: 'Zero Junk or Residual Cache Found',
+      emptySubtitle:
+          'App caches, .tmp/.log/.bak files & zero-byte orphans are completely clean.',
+      summaryText:
+          '${_junkFiles.length} CLEANABLE • ${_formatBytes(_totalJunkBytes)}',
+      selectedBytes: _selectedJunkBytes,
+      itemLabel: 'junk files',
+      requireConfirm: false,
+      allowInspect: true,
+    );
+  }
+
+  Widget _buildCleanableFileListTab({
+    required StationeryTheme theme,
+    required List<Map<String, dynamic>> items,
+    required Set<String> selectedPaths,
+    required bool showAll,
+    required VoidCallback onShowAll,
+    required Color accentColor,
+    required Color deleteBtnColor,
+    required IconData emptyIcon,
+    required String emptyTitle,
+    required String emptySubtitle,
+    required String summaryText,
+    required int selectedBytes,
+    required String itemLabel,
+    required bool requireConfirm,
+    required bool allowInspect,
+  }) {
+    if (items.isEmpty) {
       return _emptyStateCard(
-        icon: Icons.cleaning_services_rounded,
+        icon: emptyIcon,
         color: const Color(0xFF10B981),
-        title: 'Zero Junk or Residual Cache Found',
-        subtitle:
-            'App caches, .tmp/.log/.bak files & zero-byte orphans are completely clean.',
+        title: emptyTitle,
+        subtitle: emptySubtitle,
         theme: theme,
       );
     }
 
-    final allSelected = _selectedJunkPaths.length == _junkFiles.length;
-    final visibleItems = _showAllJunk ? _junkFiles : _junkFiles.take(40).toList();
+    final allSelected = selectedPaths.length == items.length;
+    final visibleItems = showAll ? items : items.take(40).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _selectionHeaderBar(
-          summary:
-              '${_junkFiles.length} CLEANABLE • ${_formatBytes(_totalJunkBytes)}',
-          summaryColor: const Color(0xFFF59E0B),
+          summary: summaryText,
+          summaryColor: accentColor,
           allSelected: allSelected,
           onToggleAll: () {
             SoundService().playTap();
             setState(() {
               if (allSelected) {
-                _selectedJunkPaths.clear();
+                selectedPaths.clear();
               } else {
-                _selectedJunkPaths.addAll(_junkFiles
+                selectedPaths.addAll(items
                     .map((e) => e['path'] as String? ?? '')
                     .where((p) => p.isNotEmpty));
               }
@@ -3128,27 +3787,25 @@ class _SecurityScreenState extends State<SecurityScreen>
         ),
         const SizedBox(height: 10),
         BouncyTap(
-          onTap: (_isCleaning || _selectedJunkPaths.isEmpty)
+          onTap: (_isCleaning || selectedPaths.isEmpty)
               ? null
               : () => _deleteFileBatch(
-                    selectedPaths: _selectedJunkPaths,
-                    sourceList: _junkFiles,
-                    itemLabel: 'junk files',
-                    requireConfirm: false,
+                    selectedPaths: selectedPaths,
+                    sourceList: items,
+                    itemLabel: itemLabel,
+                    requireConfirm: requireConfirm,
                   ),
           child: Container(
             height: 44,
             decoration: BoxDecoration(
-              color: _selectedJunkPaths.isEmpty
-                  ? theme.border
-                  : const Color(0xFF10B981),
+              color: selectedPaths.isEmpty ? theme.border : deleteBtnColor,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Center(
               child: Text(
                 _isCleaning
                     ? 'DELETING PERMANENTLY...'
-                    : 'DELETE ${_selectedJunkPaths.length} SELECTED (${_formatBytes(_selectedJunkBytes)})',
+                    : 'DELETE ${selectedPaths.length} SELECTED (${_formatBytes(selectedBytes)})',
                 style: GoogleFonts.jetBrainsMono(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
@@ -3162,21 +3819,25 @@ class _SecurityScreenState extends State<SecurityScreen>
         ...visibleItems.map((f) {
           final path = f['path'] as String? ?? '';
           final name = f['name'] as String? ?? '';
-          final cat = f['category'] as String? ?? 'Junk';
+          final cat = f['category'] as String? ?? 'Residual';
           final folder = f['folder'] as String? ?? '';
+          final reason = f['reason'] as String? ?? '';
+          final isHidden = f['isHidden'] == true || name.startsWith('.');
           final size = (f['sizeBytes'] as num?)?.toInt() ?? 0;
-          final checked = _selectedJunkPaths.contains(path);
+          final checked = selectedPaths.contains(path);
 
           return InkWell(
             onTap: () {
               setState(() {
                 if (checked) {
-                  _selectedJunkPaths.remove(path);
+                  selectedPaths.remove(path);
                 } else {
-                  _selectedJunkPaths.add(path);
+                  selectedPaths.add(path);
                 }
               });
             },
+            onLongPress:
+                allowInspect ? () => _showFileInspectorSheet(f) : null,
             borderRadius: BorderRadius.circular(12),
             child: Container(
               margin: const EdgeInsets.only(bottom: 7),
@@ -3186,7 +3847,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: checked
-                      ? const Color(0xFF10B981).withValues(alpha: 0.45)
+                      ? deleteBtnColor.withValues(alpha: 0.45)
                       : theme.border,
                 ),
               ),
@@ -3196,9 +3857,7 @@ class _SecurityScreenState extends State<SecurityScreen>
                     checked
                         ? Icons.check_box_rounded
                         : Icons.check_box_outline_blank_rounded,
-                    color: checked
-                        ? const Color(0xFF10B981)
-                        : theme.textSecondary,
+                    color: checked ? deleteBtnColor : theme.textSecondary,
                     size: 20,
                   ),
                   const SizedBox(width: 10),
@@ -3206,15 +3865,25 @@ class _SecurityScreenState extends State<SecurityScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: theme.text,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.text,
+                                ),
+                              ),
+                            ),
+                            if (isHidden) ...[
+                              const SizedBox(width: 6),
+                              _severityPill('HIDDEN', const Color(0xFFEC4899)),
+                            ],
+                          ],
                         ),
                         Text(
                           '$cat • /$folder',
@@ -3225,27 +3894,55 @@ class _SecurityScreenState extends State<SecurityScreen>
                             color: theme.textSecondary,
                           ),
                         ),
+                        if (reason.isNotEmpty)
+                          Text(
+                            reason,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10,
+                              color: theme.textSecondary,
+                            ),
+                          ),
                       ],
                     ),
                   ),
-                  Text(
-                    _formatBytes(size),
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFFF59E0B),
-                    ),
+                  const SizedBox(width: 6),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        _formatBytes(size),
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: accentColor,
+                        ),
+                      ),
+                      if (allowInspect)
+                        GestureDetector(
+                          onTap: () => _showFileInspectorSheet(f),
+                          child: Text(
+                            'INSPECT',
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.primary,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),
             ),
           );
         }),
-        if (!_showAllJunk && _junkFiles.length > 40)
+        if (!showAll && items.length > 40)
           TextButton(
-            onPressed: () => setState(() => _showAllJunk = true),
+            onPressed: onShowAll,
             child: Text(
-              'SHOW ALL ${_junkFiles.length} JUNK FILES',
+              'SHOW ALL ${items.length} FILES',
               style: GoogleFonts.jetBrainsMono(
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800,
@@ -3722,7 +4419,7 @@ class _SecurityScreenState extends State<SecurityScreen>
   }
 
   // ===========================================================================
-  // 9. REAL HARDWARE & FIRMWARE INTEGRITY MATRIX
+  // 9. REAL HARDWARE & FIRMWARE INTEGRITY MATRIX (WITH HIDE / UNHIDE TOGGLE)
   // ===========================================================================
   Widget _buildSystemIntegrityCard(StationeryTheme theme) {
     return Container(
@@ -3735,81 +4432,126 @@ class _SecurityScreenState extends State<SecurityScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(Icons.memory_rounded, size: 16, color: theme.primary),
-              const SizedBox(width: 8),
-              Text(
-                'HARDWARE & OS SECURITY MATRIX',
-                style: GoogleFonts.jetBrainsMono(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                  color: theme.textSecondary,
+          BouncyTap(
+            key: const ValueKey('toggle_integrity_matrix'),
+            onTap: () {
+              SoundService().playTap();
+              setState(() => _isIntegrityExpanded = !_isIntegrityExpanded);
+            },
+            child: Row(
+              children: [
+                Icon(Icons.memory_rounded, size: 16, color: theme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'HARDWARE & OS SECURITY MATRIX',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        '$_androidVersion • ${_isRooted ? "Rooted" : "Unrooted"} • ${_isDeviceSecure ? "Locked" : "Unsecured"}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                _expandTogglePill(
+                  expanded: _isIntegrityExpanded,
+                  color: theme.primary,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          _specRow(
-              'Operating System', '$_androidVersion (API $_sdkInt)', theme),
-          _specRow('Security Patch', _securityPatch, theme),
-          _specRow('Kernel Version', _kernelVersion, theme),
-          _specRow(
-            'SELinux Policy',
-            _selinuxState,
-            theme,
-            highlight: _selinuxState.contains('Permissive')
-                ? const Color(0xFFF43F5E)
-                : const Color(0xFF10B981),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            child: _isIntegrityExpanded
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(
+                      children: [
+                        _specRow('Operating System',
+                            '$_androidVersion (API $_sdkInt)', theme),
+                        _specRow('Security Patch', _securityPatch, theme),
+                        _specRow('Kernel Version', _kernelVersion, theme),
+                        _specRow(
+                          'SELinux Policy',
+                          _selinuxState,
+                          theme,
+                          highlight: _selinuxState.contains('Permissive')
+                              ? const Color(0xFFF43F5E)
+                              : const Color(0xFF10B981),
+                        ),
+                        _specRow(
+                          'Root / SU Status',
+                          _isRooted ? 'Detected (Risk)' : 'Clean (Unrooted)',
+                          theme,
+                          highlight: _isRooted
+                              ? const Color(0xFFF43F5E)
+                              : const Color(0xFF10B981),
+                        ),
+                        _specRow(
+                          'Screen Lock Guard',
+                          _isDeviceSecure ? 'Protected' : 'Unsecured',
+                          theme,
+                          highlight: _isDeviceSecure
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFFF43F5E),
+                        ),
+                        _specRow(
+                          'USB Debugging (ADB)',
+                          _isAdbEnabled ? 'Enabled (Open)' : 'Closed',
+                          theme,
+                          highlight: _isAdbEnabled
+                              ? const Color(0xFFF59E0B)
+                              : const Color(0xFF10B981),
+                        ),
+                        _specRow('Developer Options',
+                            _isDevMode ? 'Enabled' : 'Disabled', theme),
+                        _specRow(
+                          'Network / Proxy',
+                          _hasHttpProxy
+                              ? 'HTTP Proxy Active'
+                              : '$_networkType${_isVpnActive ? " • VPN" : ""}',
+                          theme,
+                          highlight:
+                              _hasHttpProxy ? const Color(0xFFF59E0B) : null,
+                        ),
+                        _specRow('Hardware Identity', _device, theme),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
           ),
-          _specRow(
-            'Root / SU Status',
-            _isRooted ? 'Detected (Risk)' : 'Clean (Unrooted)',
-            theme,
-            highlight: _isRooted
-                ? const Color(0xFFF43F5E)
-                : const Color(0xFF10B981),
-          ),
-          _specRow(
-            'Screen Lock Guard',
-            _isDeviceSecure ? 'Protected' : 'Unsecured',
-            theme,
-            highlight: _isDeviceSecure
-                ? const Color(0xFF10B981)
-                : const Color(0xFFF43F5E),
-          ),
-          _specRow(
-            'USB Debugging (ADB)',
-            _isAdbEnabled ? 'Enabled (Open)' : 'Closed',
-            theme,
-            highlight: _isAdbEnabled
-                ? const Color(0xFFF59E0B)
-                : const Color(0xFF10B981),
-          ),
-          _specRow(
-              'Developer Options', _isDevMode ? 'Enabled' : 'Disabled', theme),
-          _specRow(
-            'Network / Proxy',
-            _hasHttpProxy
-                ? 'HTTP Proxy Active'
-                : '$_networkType${_isVpnActive ? " • VPN" : ""}',
-            theme,
-            highlight: _hasHttpProxy ? const Color(0xFFF59E0B) : null,
-          ),
-          _specRow('Hardware Identity', _device, theme),
         ],
       ),
     );
   }
 
   // ===========================================================================
-  // 10. DEDICATED BOTTOM RECYCLE BIN & TRASH CLEANER
+  // 10. DEDICATED BOTTOM RECYCLE BIN & TRASH CLEANER (WITH HIDE / UNHIDE TOGGLE)
   //     STRICTLY SHOWN ONLY AFTER SCAN COMPLETES (NEVER BEFORE!)
   // ===========================================================================
   Widget _buildRecycleBinSection(StationeryTheme theme) {
     final allSelected =
         _trashFiles.isNotEmpty && _selectedTrashIds.length == _trashFiles.length;
+    final binColor = _trashFiles.isEmpty
+        ? const Color(0xFF10B981)
+        : const Color(0xFFF43F5E);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -3817,221 +4559,280 @@ class _SecurityScreenState extends State<SecurityScreen>
         color: theme.cardBg,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: _trashFiles.isEmpty
-              ? const Color(0xFF10B981).withValues(alpha: 0.35)
-              : const Color(0xFFF43F5E).withValues(alpha: 0.45),
+          color: binColor.withValues(alpha: _trashFiles.isEmpty ? 0.35 : 0.45),
           width: 1.3,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: (_trashFiles.isEmpty
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFFF43F5E))
-                      .withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  Icons.delete_forever_rounded,
-                  size: 20,
-                  color: _trashFiles.isEmpty
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFFF43F5E),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'RECYCLE BIN & TRASH CLEANER',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                        color: _trashFiles.isEmpty
-                            ? const Color(0xFF10B981)
-                            : const Color(0xFFF43F5E),
-                      ),
-                    ),
-                    Text(
-                      _trashFiles.isEmpty
-                          ? 'Files Trash & MediaStore Recycle Bin are empty'
-                          : '${_trashFiles.length} trashed files • ${_formatBytes(_totalTrashBytes)} waiting to erase',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (_trashFiles.isEmpty) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: theme.bg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: theme.border),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.check_circle_rounded,
-                      size: 16, color: Color(0xFF10B981)),
-                  const SizedBox(width: 8),
-                  Text(
-                    'RECYCLE BIN IS COMPLETELY CLEAN',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF10B981),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ] else ...[
-            const SizedBox(height: 12),
-            _selectionHeaderBar(
-              summary:
-                  '${_trashFiles.length} TRASHED FILES • ${_formatBytes(_totalTrashBytes)}',
-              summaryColor: const Color(0xFFF43F5E),
-              allSelected: allSelected,
-              onToggleAll: () {
-                SoundService().playTap();
-                setState(() {
-                  if (allSelected) {
-                    _selectedTrashIds.clear();
-                  } else {
-                    _selectedTrashIds.addAll(_trashFiles
-                        .map((e) => e['id']?.toString() ?? '')
-                        .where((id) => id.isNotEmpty));
-                  }
-                });
-              },
-              theme: theme,
-            ),
-            const SizedBox(height: 8),
-            ..._trashFiles.take(15).map((item) {
-              final id = item['id']?.toString() ?? '';
-              final name = item['name'] as String? ?? 'Trashed file';
-              final source = item['source'] as String? ?? 'Trash';
-              final size = (item['sizeBytes'] as num?)?.toInt() ?? 0;
-              final checked = _selectedTrashIds.contains(id);
-
-              return InkWell(
-                onTap: () {
-                  setState(() {
-                    if (checked) {
-                      _selectedTrashIds.remove(id);
-                    } else {
-                      _selectedTrashIds.add(id);
-                    }
-                  });
-                },
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          BouncyTap(
+            key: const ValueKey('toggle_recycle_bin'),
+            onTap: () {
+              SoundService().playTap();
+              setState(() => _isRecycleBinExpanded = !_isRecycleBinExpanded);
+            },
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: theme.bg,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: checked
-                          ? const Color(0xFFF43F5E).withValues(alpha: 0.45)
-                          : theme.border,
-                    ),
+                    color: binColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Row(
+                  child: Icon(
+                    Icons.delete_forever_rounded,
+                    size: 20,
+                    color: binColor,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        checked
-                            ? Icons.check_box_rounded
-                            : Icons.check_box_outline_blank_rounded,
-                        color: checked
-                            ? const Color(0xFFF43F5E)
-                            : theme.textSecondary,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: theme.text,
-                              ),
-                            ),
-                            Text(
-                              source,
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 9,
-                                color: theme.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                       Text(
-                        _formatBytes(size),
+                        'RECYCLE BIN & TRASH CLEANER',
                         style: GoogleFonts.jetBrainsMono(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w800,
-                          color: const Color(0xFFF43F5E),
+                          letterSpacing: 0.8,
+                          color: binColor,
+                        ),
+                      ),
+                      Text(
+                        _trashFiles.isEmpty
+                            ? 'Files Trash & MediaStore Recycle Bin are empty'
+                            : '${_trashFiles.length} trashed files • ${_formatBytes(_totalTrashBytes)} waiting to erase',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
-              );
-            }),
-            const SizedBox(height: 10),
-            BouncyTap(
-              onTap: (_isTrashCleaning || _selectedTrashIds.isEmpty)
-                  ? null
-                  : _cleanSelectedRecycleBin,
-              child: Container(
-                height: 46,
-                decoration: BoxDecoration(
-                  color: _selectedTrashIds.isEmpty
-                      ? theme.border
-                      : const Color(0xFFF43F5E),
-                  borderRadius: BorderRadius.circular(13),
+                const SizedBox(width: 8),
+                _expandTogglePill(
+                  expanded: _isRecycleBinExpanded,
+                  color: binColor,
                 ),
-                child: Center(
-                  child: Text(
-                    _isTrashCleaning
-                        ? 'EMPTYING RECYCLE BIN...'
-                        : 'CLEAN RECYCLE BIN (${_selectedTrashIds.length} • ${_formatBytes(_selectedTrashBytes)})',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
+              ],
             ),
-          ],
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            child: !_isRecycleBinExpanded
+                ? const SizedBox.shrink()
+                : (_trashFiles.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: theme.bg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: theme.border),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.check_circle_rounded,
+                                  size: 16, color: Color(0xFF10B981)),
+                              const SizedBox(width: 8),
+                              Text(
+                                'RECYCLE BIN IS COMPLETELY CLEAN',
+                                style: GoogleFonts.jetBrainsMono(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF10B981),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _selectionHeaderBar(
+                              summary:
+                                  '${_trashFiles.length} TRASHED FILES • ${_formatBytes(_totalTrashBytes)}',
+                              summaryColor: const Color(0xFFF43F5E),
+                              allSelected: allSelected,
+                              onToggleAll: () {
+                                SoundService().playTap();
+                                setState(() {
+                                  if (allSelected) {
+                                    _selectedTrashIds.clear();
+                                  } else {
+                                    _selectedTrashIds.addAll(_trashFiles
+                                        .map((e) => e['id']?.toString() ?? '')
+                                        .where((id) => id.isNotEmpty));
+                                  }
+                                });
+                              },
+                              theme: theme,
+                            ),
+                            const SizedBox(height: 8),
+                            ..._trashFiles.take(15).map((item) {
+                              final id = item['id']?.toString() ?? '';
+                              final name =
+                                  item['name'] as String? ?? 'Trashed file';
+                              final source =
+                                  item['source'] as String? ?? 'Trash';
+                              final size =
+                                  (item['sizeBytes'] as num?)?.toInt() ?? 0;
+                              final checked = _selectedTrashIds.contains(id);
+
+                              return InkWell(
+                                onTap: () {
+                                  setState(() {
+                                    if (checked) {
+                                      _selectedTrashIds.remove(id);
+                                    } else {
+                                      _selectedTrashIds.add(id);
+                                    }
+                                  });
+                                },
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: theme.bg,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: checked
+                                          ? const Color(0xFFF43F5E)
+                                              .withValues(alpha: 0.45)
+                                          : theme.border,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        checked
+                                            ? Icons.check_box_rounded
+                                            : Icons
+                                                .check_box_outline_blank_rounded,
+                                        color: checked
+                                            ? const Color(0xFFF43F5E)
+                                            : theme.textSecondary,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: theme.text,
+                                              ),
+                                            ),
+                                            Text(
+                                              source,
+                                              style: GoogleFonts.jetBrainsMono(
+                                                fontSize: 9,
+                                                color: theme.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Text(
+                                        _formatBytes(size),
+                                        style: GoogleFonts.jetBrainsMono(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: const Color(0xFFF43F5E),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
+                            const SizedBox(height: 10),
+                            BouncyTap(
+                              onTap: (_isTrashCleaning ||
+                                      _selectedTrashIds.isEmpty)
+                                  ? null
+                                  : _cleanSelectedRecycleBin,
+                              child: Container(
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  color: _selectedTrashIds.isEmpty
+                                      ? theme.border
+                                      : const Color(0xFFF43F5E),
+                                  borderRadius: BorderRadius.circular(13),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    _isTrashCleaning
+                                        ? 'EMPTYING RECYCLE BIN...'
+                                        : 'CLEAN RECYCLE BIN (${_selectedTrashIds.length} • ${_formatBytes(_selectedTrashBytes)})',
+                                    style: GoogleFonts.jetBrainsMono(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _expandTogglePill({
+    required bool expanded,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            expanded ? 'HIDE' : 'SHOW',
+            style: GoogleFonts.jetBrainsMono(
+              fontSize: 9,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 2),
+          Icon(
+            expanded
+                ? Icons.keyboard_arrow_up_rounded
+                : Icons.keyboard_arrow_down_rounded,
+            size: 14,
+            color: color,
+          ),
         ],
       ),
     );

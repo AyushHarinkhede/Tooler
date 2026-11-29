@@ -625,6 +625,7 @@ open class MainActivity : FlutterActivity() {
                 }
                 "cleanMasterSweep" -> {
                     val junkPaths = call.argument<List<String>>("junkPaths") ?: emptyList()
+                    val adTrackerPaths = call.argument<List<String>>("adTrackerPaths") ?: emptyList()
                     val fishyPaths = call.argument<List<String>>("fishyPaths") ?: emptyList()
                     val bgPackages = call.argument<List<String>>("bgPackages") ?: emptyList()
                     val clearNotifications = call.argument<Boolean>("clearNotifications") ?: true
@@ -633,6 +634,7 @@ open class MainActivity : FlutterActivity() {
                         try {
                             val data = secEngine.cleanMasterSweep(
                                 junkPaths = junkPaths,
+                                adTrackerPaths = adTrackerPaths,
                                 fishyPaths = fishyPaths,
                                 bgPackages = bgPackages,
                                 clearNotifications = clearNotifications,
@@ -643,6 +645,16 @@ open class MainActivity : FlutterActivity() {
                                 window.decorView.invalidate()
                                 result.success(data)
                             }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("ERROR", e.message, null) }
+                        }
+                    }
+                }
+                "scanRamApps" -> {
+                    thread(isDaemon = true) {
+                        try {
+                            val data = secEngine.scanRamAppsOnly()
+                            runOnUiThread { result.success(data) }
                         } catch (e: Exception) {
                             runOnUiThread { result.error("ERROR", e.message, null) }
                         }
@@ -802,7 +814,8 @@ open class MainActivity : FlutterActivity() {
                     }
                 }
                 "openAppSettings" -> {
-                    val pkg = call.argument<String>("packageName") ?: ""
+                    val requestedPkg = call.argument<String>("packageName")
+                    val pkg = if (requestedPkg.isNullOrBlank()) packageName else requestedPkg
                     try {
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                             data = Uri.parse("package:$pkg")

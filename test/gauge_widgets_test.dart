@@ -189,7 +189,7 @@ void main() {
   });
 
   testWidgets(
-      'SecurityScreen post-scan shows shifted risk card, Clean & Finish, Recycle Bin, and Nothing Else sweet card',
+      'SecurityScreen post-scan hides Issues Hub & Recycle Bin behind toggles, supports RAM kill, Ad/Tracker files, and Restricted Settings guide',
       (WidgetTester tester) async {
     const MethodChannel secChannel =
         MethodChannel('com.tooler.tooler/security_scan');
@@ -202,16 +202,43 @@ void main() {
         methodCalls.add(call);
         if (call.method == 'getSecurityInfo') {
           return {
-            'androidVersion': 'Android 14',
-            'sdkInt': 34,
+            'androidVersion': 'Android 15',
+            'sdkInt': 35,
             'hasAllFilesAccess': true,
-            'hasUsageAccess': true,
-            'hasNotificationAccess': true,
+            'hasUsageAccess': false,
+            'hasNotificationAccess': false,
             'totalRamMb': 8192,
             'availRamMb': 4096,
             'totalStorageBytes': 128000000000,
             'availStorageBytes': 64000000000,
             'usedStorageBytes': 64000000000,
+          };
+        }
+        if (call.method == 'scanRamApps') {
+          return {
+            'backgroundApps': [
+              {
+                'packageName': 'com.example.ramhog',
+                'appName': 'RAM Hog App',
+                'isForegroundService': false,
+                'statusLabel': 'Active in RAM',
+                'estimatedRamMb': 96,
+              }
+            ],
+            'hasUsageAccess': false,
+            'totalRamMb': 8192,
+            'availRamMb': 4096,
+          };
+        }
+        if (call.method == 'killBackgroundApps') {
+          return {
+            'killedCount': 1,
+            'killedPackages': ['com.example.ramhog'],
+            'protectedFgsPackages': <String>[],
+            'beforeRamMb': 4096,
+            'afterRamMb': 4352,
+            'availRamMb': 4352,
+            'ramFreedMb': 256,
           };
         }
         if (call.method == 'startDeepScan') {
@@ -235,13 +262,13 @@ void main() {
           Future.delayed(const Duration(milliseconds: 400), () {
             final payload = codec.encodeSuccessEnvelope({
               'type': 'complete',
-              'securityScore': 82,
+              'securityScore': 80,
               'durationMs': 1200,
               'appsScanned': 42,
               'filesScanned': 1500,
               'hasAllFilesAccess': true,
-              'hasUsageAccess': true,
-              'hasNotificationAccess': true,
+              'hasUsageAccess': false,
+              'hasNotificationAccess': false,
               'systemWarnings': [
                 {
                   'id': 'adb_enabled',
@@ -263,6 +290,28 @@ void main() {
                   'severity': 'HIGH',
                   'threatType': 'Stray APK',
                   'detail': 'Found in Download',
+                }
+              ],
+              'adTrackerFiles': [
+                {
+                  'name': '.cuid',
+                  'path': '/storage/emulated/0/.UTSystemConfig/.cuid',
+                  'fingerprint': 'adtrack:/storage/emulated/0/.UTSystemConfig/.cuid:512:100',
+                  'sizeBytes': 512,
+                  'category': 'Hidden Tracker',
+                  'folder': '.UTSystemConfig',
+                  'isHidden': true,
+                  'reason': 'Tracking identifier / ad-SDK telemetry file',
+                },
+                {
+                  'name': 'ad_config.json',
+                  'path': '/storage/emulated/0/adcache/ad_config.json',
+                  'fingerprint': 'adtrack:/storage/emulated/0/adcache/ad_config.json:1024:100',
+                  'sizeBytes': 1024,
+                  'category': 'Ad Cache Residual',
+                  'folder': 'adcache',
+                  'isHidden': false,
+                  'reason': 'Residual ad-network folder',
                 }
               ],
               'junkFiles': [
@@ -336,10 +385,15 @@ void main() {
         if (call.method == 'cleanMasterSweep') {
           return {
             'deletedJunkCount': 1,
+            'deletedAdTrackerCount': 2,
             'deletedFishyCount': 1,
             'deletedJunkPaths': ['/storage/emulated/0/cache.tmp'],
+            'deletedAdTrackerPaths': [
+              '/storage/emulated/0/.UTSystemConfig/.cuid',
+              '/storage/emulated/0/adcache/ad_config.json',
+            ],
             'deletedFishyPaths': ['/storage/emulated/0/Download/dropper.apk'],
-            'freedBytes': 6144,
+            'freedBytes': 7680,
             'killedBgCount': 1,
             'killedPackages': ['com.example.bgapp'],
             'protectedFgsPackages': <String>[],
@@ -382,7 +436,37 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 50));
 
+    // Pre-scan: Restricted Settings helper banner + RAM App Killer work directly!
+    expect(find.text('FIX ⋮'), findsOneWidget);
+    await tester.tap(find.text('FIX ⋮'));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('UNLOCK ANDROID RESTRICTED SETTING'), findsOneWidget);
+    expect(find.text('1. OPEN TOOLER APP INFO (⋮)'), findsOneWidget);
+    Navigator.of(tester.element(find.text('UNLOCK ANDROID RESTRICTED SETTING'))).pop();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Standalone RAM App Killer (pre-scan)
+    expect(find.text('RAM APP KILLER (1)'), findsOneWidget);
+    await Scrollable.ensureVisible(
+      tester.element(find.text('KILL RAM')),
+      alignment: 0.3,
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('KILL RAM'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(methodCalls.any((c) => c.method == 'killBackgroundApps'), isTrue);
+
+    // Dismiss snackbar before scan
+    final messenger = ScaffoldMessenger.of(tester.element(find.byType(Scaffold)));
+    messenger.removeCurrentSnackBar();
+    messenger.clearSnackBars();
+
     // Tap START REAL DEEP SCAN
+    await Scrollable.ensureVisible(
+      tester.element(find.text('START REAL DEEP SCAN')),
+      alignment: 0.2,
+    );
+    await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('START REAL DEEP SCAN'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -402,47 +486,86 @@ void main() {
     // After scan completes:
     // 1) Ready to Clean & Finish appears
     expect(find.text('READY TO CLEAN & FINISH'), findsOneWidget);
-    // 2) Security Risk Detection moved below telemetry and now visible
+    // 2) Security Risk Detection moved below telemetry and visible, while tabs stay COLLAPSED!
     expect(find.textContaining('SECURITY RISKS DETECTED'), findsOneWidget);
     final telemetryTop = tester.getTopLeft(find.text('REAL HARDWARE TELEMETRY')).dy;
     final riskTop = tester.getTopLeft(find.textContaining('SECURITY RISKS DETECTED')).dy;
     expect(riskTop, greaterThan(telemetryTop));
-    // 3) Recycle Bin & Trash Cleaner section strictly visible at the bottom
+    expect(find.text('Largest'), findsNothing);
+    // 3) Recycle Bin header visible, while CLEAN RECYCLE BIN stays COLLAPSED!
     expect(find.text('RECYCLE BIN & TRASH CLEANER'), findsOneWidget);
+    expect(find.textContaining('CLEAN RECYCLE BIN'), findsNothing);
 
     final mainScrollable = find.byType(Scrollable).first;
 
-    // 4) Switch to Largest tab & verify Select All + Permanent Delete controls exist
+    // 4) Open Issues / Scan Findings Hub via Hide/Unhide toggle, verify Ads & Trackers + Largest!
     await tester.scrollUntilVisible(
-      find.text('Largest'),
+      find.byKey(const ValueKey('toggle_scan_results_hub')),
       200,
       scrollable: mainScrollable,
     );
     await Scrollable.ensureVisible(
-      tester.element(find.text('Largest')),
+      tester.element(find.byKey(const ValueKey('toggle_scan_results_hub'))),
       alignment: 0.2,
+    );
+    await tester.tap(find.byKey(const ValueKey('toggle_scan_results_hub')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    // Verify Ads & Trackers tab shows hidden & unhidden tracking files
+    expect(find.text('Ads & Trackers'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('Ads & Trackers').last,
+      150,
+      scrollable: mainScrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.text('Ads & Trackers').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('.cuid'), findsOneWidget);
+    expect(find.text('HIDDEN'), findsOneWidget);
+    expect(find.text('ad_config.json'), findsOneWidget);
+
+    // Switch to Largest tab & verify Select All + Permanent Delete controls exist
+    await tester.scrollUntilVisible(
+      find.text('Largest'),
+      150,
+      scrollable: mainScrollable,
     );
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('Largest'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 220));
     expect(find.text('SELECT ALL'), findsWidgets);
-    await Scrollable.ensureVisible(
-      tester.element(find.text('SELECT ALL').first),
-      alignment: 0.3,
+    await tester.scrollUntilVisible(
+      find.text('SELECT ALL').first,
+      150,
+      scrollable: mainScrollable,
     );
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(find.text('SELECT ALL').first);
     await tester.pump();
     expect(find.textContaining('DELETE 1 SELECTED'), findsOneWidget);
 
-    // Wait for finish red wave pulse while tapping CLEAN & FINISH (4)
-    // 5) Tap CLEAN & FINISH (4) (1-click sweep) -> red waves active + sweet NOTHING ELSE TO CLEAN card
+    // Collapse Results Hub again cleanly via toggle before scrolling up
     await tester.scrollUntilVisible(
-      find.text('CLEAN & FINISH (4)'),
+      find.byKey(const ValueKey('toggle_scan_results_hub')),
+      -200,
+      scrollable: mainScrollable,
+    );
+    await tester.tap(find.byKey(const ValueKey('toggle_scan_results_hub')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.text('Largest'), findsNothing);
+
+    // 5) Tap CLEAN & FINISH (6) (1-click sweep) -> red waves active + sweet NOTHING ELSE TO CLEAN card
+    await tester.scrollUntilVisible(
+      find.text('CLEAN & FINISH (6)'),
       -300,
       scrollable: mainScrollable,
     );
-    await tester.tap(find.text('CLEAN & FINISH (4)'));
+    await tester.tap(find.text('CLEAN & FINISH (6)'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
@@ -456,21 +579,28 @@ void main() {
     expect(find.text('NOTHING ELSE TO CLEAN'), findsOneWidget);
     expect(methodCalls.any((c) => c.method == 'cleanMasterSweep'), isTrue);
 
-    // Dismiss floating SnackBar and position bottom Recycle Bin button clearly in view
-    final messenger = ScaffoldMessenger.of(tester.element(find.byType(Scaffold)));
+    // Dismiss floating SnackBar and open bottom Recycle Bin via its Hide/Unhide toggle
     messenger.removeCurrentSnackBar();
     messenger.clearSnackBars();
     await tester.pump(const Duration(milliseconds: 400));
 
-    // 6) Scroll to bottom Recycle Bin section & verify permanent trash clean
+    // 6) Scroll to bottom Recycle Bin toggle, expand it & verify permanent trash clean
     await tester.scrollUntilVisible(
-      find.textContaining('CLEAN RECYCLE BIN'),
+      find.byKey(const ValueKey('toggle_recycle_bin')),
       300,
       scrollable: mainScrollable,
     );
     await Scrollable.ensureVisible(
-      tester.element(find.textContaining('CLEAN RECYCLE BIN')),
-      alignment: 0.3,
+      tester.element(find.byKey(const ValueKey('toggle_recycle_bin'))),
+      alignment: 0.2,
+    );
+    await tester.tap(find.byKey(const ValueKey('toggle_recycle_bin')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.scrollUntilVisible(
+      find.textContaining('CLEAN RECYCLE BIN'),
+      150,
+      scrollable: mainScrollable,
     );
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.textContaining('CLEAN RECYCLE BIN'));
