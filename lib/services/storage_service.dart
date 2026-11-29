@@ -48,6 +48,7 @@ class StorageService {
   static const String keyLegacyDefaultAlarmsPurged =
       'tooler_legacy_default_alarms_purged_v1';
   static const String keyCustomAlarmSounds = 'tooler_custom_alarm_sounds';
+  static const String keyWorldClocks = 'tooler_world_clocks_v1';
 
   Future<bool> loadTamperProtection() async {
     final prefs = await SharedPreferences.getInstance();
@@ -450,6 +451,23 @@ class StorageService {
   Future<void> saveCustomAlarmSounds(List<Map<String, String>> sounds) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(keyCustomAlarmSounds, jsonEncode(sounds));
+  }
+
+  Future<List<Map<String, dynamic>>> loadWorldClocks() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonStr = prefs.getString(keyWorldClocks);
+    if (jsonStr == null || jsonStr.isEmpty) return [];
+    try {
+      final List<dynamic> list = jsonDecode(jsonStr);
+      return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveWorldClocks(List<Map<String, dynamic>> clocks) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyWorldClocks, jsonEncode(clocks));
   }
 
   Future<void> clearAllData() async {

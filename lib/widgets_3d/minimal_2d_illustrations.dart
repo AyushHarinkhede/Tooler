@@ -602,6 +602,10 @@ class _IllustrationPainter extends CustomPainter {
       case 'wifi':
         _drawSpeedTest(canvas, w, h, p, fillAccent);
         break;
+      case 'number':
+      case 'numerals':
+        _drawNumber(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1388,6 +1392,21 @@ class _IllustrationPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(Offset(w * 0.38, h * 0.80), Offset(w * 0.62, h * 0.80), wavePaint);
     canvas.drawLine(Offset(w * 0.44, h * 0.87), Offset(w * 0.56, h * 0.87), wavePaint);
+  }
+
+  void _drawNumber(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    final accentStroke = Paint()
+      ..color = fill.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+
+    // Clean stationery hash / numeral grid emblem (#)
+    canvas.drawLine(Offset(w * 0.39, h * 0.22), Offset(w * 0.33, h * 0.78), p);
+    canvas.drawLine(Offset(w * 0.65, h * 0.22), Offset(w * 0.59, h * 0.78), accentStroke);
+    canvas.drawLine(Offset(w * 0.22, h * 0.40), Offset(w * 0.78, h * 0.40), p);
+    canvas.drawLine(Offset(w * 0.20, h * 0.60), Offset(w * 0.76, h * 0.60), p);
+    canvas.drawCircle(Offset(w * 0.72, h * 0.24), w * 0.055, fill);
   }
 
   @override

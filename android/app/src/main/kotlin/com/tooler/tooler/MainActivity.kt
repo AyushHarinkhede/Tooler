@@ -30,6 +30,7 @@ import android.net.wifi.WifiInfo
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -553,6 +554,13 @@ open class MainActivity : FlutterActivity() {
                     try {
                         val data = getPowerTelemetryData()
                         result.success(data)
+                    } catch (e: Exception) {
+                        result.error("ERROR", e.message, null)
+                    }
+                }
+                "getClockBatteryState" -> {
+                    try {
+                        result.success(getClockBatteryStateData())
                     } catch (e: Exception) {
                         result.error("ERROR", e.message, null)
                     }
@@ -2362,6 +2370,37 @@ open class MainActivity : FlutterActivity() {
         return if (cleanModel.isNotEmpty()) cleanModel else modelUpper
     }
 
+    /** Returns true when Android Battery Saver or OEM power-save mode is active. */
+    private fun isDevicePowerSaveMode(): Boolean {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm != null && pm.isPowerSaveMode) return true
+        } catch (_: Exception) {}
+        return try {
+            Settings.System.getInt(contentResolver, "POWER_SAVE_MODE_OPEN", 0) == 1 ||
+                Settings.Global.getInt(contentResolver, "low_power", 0) == 1
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Fast lightweight telemetry for analog clock Sweep vs Quartz movement. */
+    private fun getClockBatteryStateData(): Map<String, Any> {
+        val batteryStatus = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: 50
+        val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val rawPct = if (scale > 0) ((level.toFloat() / scale.toFloat()) * 100f).toInt() else level
+        val pct = Math.max(0, Math.min(100, rawPct))
+        val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        return hashMapOf(
+            "percentage" to pct,
+            "isPowerSaveMode" to isDevicePowerSaveMode(),
+            "isCharging" to isCharging
+        )
+    }
+
     private fun getPowerTelemetryData(): Map<String, Any> {
         val data = HashMap<String, Any>()
 
@@ -2398,6 +2437,7 @@ open class MainActivity : FlutterActivity() {
         val isFull = status == BatteryManager.BATTERY_STATUS_FULL || percentage >= 100
         data["isCharging"] = isCharging
         data["isFull"] = isFull
+        data["isPowerSaveMode"] = isDevicePowerSaveMode()
 
         val plugged = batteryStatus?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
         val plugType = when (plugged) {

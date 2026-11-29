@@ -27,6 +27,7 @@ import 'fm_radio_screen.dart';
 import 'weather_screen.dart';
 import 'step_counter_screen.dart';
 import 'speed_test_screen.dart';
+import 'number_screen.dart';
 
 /// Direct Transparent Home Screen Floating Hover Page launched by Android Widgets.
 /// Floats directly on top of the user's phone Home Screen / Wallpaper without
@@ -181,9 +182,9 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
         );
       case 'alarm':
         return _PopupToolMeta(
-          title: 'Alarm',
-          subtitle: 'Reliable Wake-up & Custom Tones',
-          tag: 'Alerts',
+          title: 'Clock',
+          subtitle: 'World Time, Alarms & Custom Tones',
+          tag: 'Time & Wake',
           child: AlarmScreen(theme: t),
         );
       case 'stopwatch':
@@ -270,6 +271,13 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           subtitle: 'Live Weather, 14-Day Trend & AQI Mascot',
           tag: 'Weather',
           child: WeatherScreen(theme: t),
+        );
+      case 'number':
+        return _PopupToolMeta(
+          title: 'Number',
+          subtitle: 'Count Names, Roman, Binary & Forms',
+          tag: 'Numerals',
+          child: NumberScreen(theme: t),
         );
       default:
         return _PopupToolMeta(

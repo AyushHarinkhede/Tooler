@@ -1,10 +1,19 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tooler/screens/alarm_screen.dart';
 import 'package:tooler/screens/timer_screen.dart';
 import 'package:tooler/theme/stationery_theme.dart';
+
+Future<void> _settleUi(WidgetTester tester,
+    {Duration duration = const Duration(milliseconds: 360)}) async {
+  await tester.pump();
+  await tester.pump(duration);
+  await tester.pump(const Duration(milliseconds: 80));
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +22,10 @@ void main() {
     isDark: true,
     accent: ToolerAccent.rose,
   );
+
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -54,27 +67,27 @@ void main() {
 
     // 1. Tap Wake-Up Missions -> opens Hover Page
     await tester.tap(find.text('Wake-Up Missions'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Smooth Slide'), findsOneWidget);
     expect(find.text('Test'), findsWidgets);
     await tester.tap(find.byIcon(Icons.close_rounded).last);
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
 
     // 2. Tap Sleep Cycle -> opens Sleep Cycle Calculator Hover Page
     await tester.tap(find.text('Sleep Cycle'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Sleep Cycle Calculator'), findsOneWidget);
     expect(find.text('Recommended'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close_rounded).last);
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
 
     // 3. Tap Power Naps -> opens Quick Power Naps Hover Page
     await tester.tap(find.text('Power Naps'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Quick Power Naps'), findsOneWidget);
     expect(find.text('Power Boost'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close_rounded).last);
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -142,7 +155,7 @@ void main() {
 
     // 1. Open Add Alarm Hover Page (below clock) and add First Alarm
     await tester.tap(find.text('Add Alarm'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
 
     expect(find.text('New Alarm'), findsOneWidget);
     expect(find.byType(ListWheelScrollView), findsNWidgets(2));
@@ -153,9 +166,9 @@ void main() {
       tester.element(find.text('Classic Pulse').last),
       alignment: 0.4,
     );
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     await tester.tap(find.text('Classic Pulse').last);
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Crystal Chimes'), findsOneWidget);
     expect(find.text('Add Audio from Device'), findsOneWidget);
 
@@ -164,24 +177,24 @@ void main() {
       tester.element(find.text('Add Audio from Device')),
       alignment: 0.3,
     );
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     await tester.tap(find.text('Add Audio from Device'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
 
     expect(find.text('wake_track'), findsWidgets);
     expect(find.text('DEVICE'), findsOneWidget);
 
     // Save the first alarm
     await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
 
     expect(find.text('Active Alarms (1)'), findsOneWidget);
 
     // Add a second alarm via Sleep Cycle hover page
     await tester.tap(find.text('Sleep Cycle'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     await tester.tap(find.text('Recommended'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Active Alarms (2)'), findsOneWidget);
 
     // 2. Tap delete button on card -> shows confirmation warning popup -> Cancel keeps it, Delete removes it
@@ -192,12 +205,12 @@ void main() {
       tester.element(deleteButtons.last),
       alignment: 0.5,
     );
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     await tester.tap(deleteButtons.last);
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Delete Alarm?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Active Alarms (2)'), findsOneWidget);
 
     // 3. Swipe card horizontally -> shows red slide Delete & confirmation warning popup -> Delete removes it
@@ -209,9 +222,9 @@ void main() {
       tester.element(dismissibleFinder),
       alignment: 0.5,
     );
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     await tester.drag(dismissibleFinder, const Offset(-500.0, 0.0));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Delete Alarm?'), findsOneWidget);
     await tester.tap(
       find.descendant(
@@ -219,7 +232,7 @@ void main() {
         matching: find.text('Delete'),
       ),
     );
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Active Alarms (1)'), findsOneWidget);
 
     // 4. Open Edit Alarm hover card -> has Delete Alarm button at bottom
@@ -227,20 +240,20 @@ void main() {
       tester.element(find.text('Alarm').first),
       alignment: 0.3,
     );
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     await tester.tap(find.text('Alarm').first);
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Edit Alarm'), findsOneWidget);
     await Scrollable.ensureVisible(
       tester.element(find.text('Delete Alarm')),
       alignment: 0.5,
     );
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     await tester.tap(find.text('Delete Alarm'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Delete Alarm?'), findsOneWidget);
     await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
+    await _settleUi(tester);
     expect(find.text('Active Alarms (0)'), findsOneWidget);
 
     tester.binding.defaultBinaryMessenger
@@ -342,6 +355,98 @@ void main() {
     expect(find.text('Daily Disabled'), findsOneWidget);
     expect(find.text('Active Alarms (1)'), findsOneWidget);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  test(
+      'AnalogClockPainter uses continuous Sweep above 20% normal and integer 1Hz Quartz step when Quartz mode active',
+      () {
+    final tMid = DateTime(2026, 11, 30, 12, 0, 10, 500);
+    final sweepAngle = AnalogClockPainter.secondHandAngle(tMid, isQuartzMode: false);
+    final quartzAngle = AnalogClockPainter.secondHandAngle(tMid, isQuartzMode: true);
+
+    expect(sweepAngle, closeTo(10.5 * 6.0 * math.pi / 180.0, 1e-4));
+    expect(quartzAngle, closeTo(10.0 * 6.0 * math.pi / 180.0, 1e-6));
+    expect(sweepAngle, greaterThan(quartzAngle));
+  });
+
+  testWidgets(
+      'Clock switches Sweep vs Quartz via battery/power-saver telemetry and adds swipeable World Clocks via bordered + popup',
+      (WidgetTester tester) async {
+    const MethodChannel powerChannel =
+        MethodChannel('com.tooler.tooler/power_telemetry');
+    int mockPct = 75;
+    bool mockPowerSave = false;
+
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      powerChannel,
+      (MethodCall call) async {
+        if (call.method == 'getClockBatteryState') {
+          return {
+            'percentage': mockPct,
+            'isPowerSaveMode': mockPowerSave,
+            'isCharging': false,
+          };
+        }
+        return null;
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AlarmScreen(
+          theme: darkTheme,
+          nowProvider: () => DateTime(2026, 11, 30, 12, 0, 15, 500),
+        ),
+      ),
+    );
+    await _settleUi(tester);
+
+    AnalogClockPainter currentPainter() {
+      final cp = tester.widgetList<CustomPaint>(find.byType(CustomPaint))
+          .firstWhere((w) => w.painter is AnalogClockPainter);
+      return cp.painter! as AnalogClockPainter;
+    }
+
+    // 1. 75% & normal mode -> Sweep mode (isQuartzMode == false)
+    expect(find.text('Local Time'), findsOneWidget);
+    expect(currentPainter().isQuartzMode, isFalse);
+
+    // 2. Tap bordered '+' icon in upper clock card -> opens Add World Clock hover popup -> Search Tokyo -> add & slide to Tokyo
+    await tester.tap(find.byKey(const ValueKey('clock_add_world_btn_0')));
+    await _settleUi(tester);
+    expect(find.text('Add World Clock'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'Tokyo');
+    await _settleUi(tester, duration: const Duration(milliseconds: 120));
+    expect(find.text('Tokyo'), findsWidgets);
+    expect(find.textContaining('Japan'), findsWidgets);
+
+    await tester.tap(find.text('Tokyo').last);
+    await _settleUi(tester, duration: const Duration(milliseconds: 520));
+    expect(find.byKey(const ValueKey('clock_card_Asia/Tokyo')), findsOneWidget);
+
+    // Swipe right back to Local Time
+    await tester.drag(find.byType(PageView), const Offset(500.0, 0.0));
+    await _settleUi(tester, duration: const Duration(milliseconds: 520));
+    expect(find.byKey(const ValueKey('clock_card_local')), findsOneWidget);
+
+    // 3. Battery <= 20% triggers Quartz movement; Power Saver mode also triggers Quartz even at 85%
+    mockPct = 20;
+    mockPowerSave = false;
+    await tester.pump(const Duration(seconds: 5));
+    await _settleUi(tester, duration: const Duration(milliseconds: 120));
+    expect(currentPainter().isQuartzMode, isTrue);
+
+    mockPct = 85;
+    mockPowerSave = true;
+    await tester.pump(const Duration(seconds: 5));
+    await _settleUi(tester, duration: const Duration(milliseconds: 120));
+    expect(currentPainter().isQuartzMode, isTrue);
+
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(powerChannel, null);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });

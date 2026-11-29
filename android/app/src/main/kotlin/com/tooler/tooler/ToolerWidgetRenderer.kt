@@ -729,6 +729,12 @@ object ToolerWidgetRenderer {
                 star.close()
                 canvas.drawPath(star, accentFill)
             }
+            "number" -> {
+                canvas.drawLine(s * 0.40f, s * 0.25f, s * 0.34f, s * 0.75f, stroke)
+                canvas.drawLine(s * 0.64f, s * 0.25f, s * 0.58f, s * 0.75f, accentStroke)
+                canvas.drawLine(s * 0.24f, s * 0.41f, s * 0.76f, s * 0.41f, stroke)
+                canvas.drawLine(s * 0.22f, s * 0.59f, s * 0.74f, s * 0.59f, stroke)
+            }
             else -> {
                 canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.24f, accentFill)
             }

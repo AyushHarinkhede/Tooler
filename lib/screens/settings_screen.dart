@@ -1463,7 +1463,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     ),
                                   ),
                                   Text(
-                                    'Timers, Stopwatch, Alarm, Tasks, Tally, Weather & Steps',
+                                    'Timers, Stopwatch, Clock, Tasks, Tally, Weather & Steps',
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 11,
                                       color: theme.textSecondary,

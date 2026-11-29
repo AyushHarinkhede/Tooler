@@ -39,6 +39,7 @@ import 'step_counter_screen.dart';
 import 'weather_screen.dart';
 import 'settings_screen.dart';
 import 'speed_test_screen.dart';
+import 'number_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -87,6 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
     'security',
     'sizer',
     'counters',
+    'number',
     'tasks',
     'currency',
     'password',
@@ -386,25 +388,27 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       {
         'id': 'alarm',
-        'title': 'Alarm',
-        'subtitle': 'Missions, Sleep Cycles & Wake',
+        'title': 'Clock',
+        'subtitle': 'World Time, Alarms & Missions',
         'category': 'Time & Tasks',
-        'tag': 'Wake Up',
+        'tag': 'Time & Wake',
         'iconType': 'alarm',
         'isFeatured': true,
         'features': [
+          {'name': 'World Clock Carousel', 'desc': 'Search & swipe seamlessly across global city clocks with animated transitions'},
+          {'name': 'Adaptive Horology Second Hand', 'desc': 'Mechanical automatic sweep normally, switching to crisp quartz tick on low battery'},
           {'name': 'Interactive Wake Missions', 'desc': 'Math Challenge, Shake to Wake (accelerometer), Mind Memory Pattern & Smooth Slide'},
           {'name': 'Sleep Cycle Calculator', 'desc': 'Calculates optimal wake-up times based on 90-minute REM sleep cycles to prevent grogginess'},
           {'name': 'Quick Power Naps', 'desc': 'One-tap alarms for 15m Power Boost, 25m Focus Rest, 45m Recharge, and 90m Full REM'},
-          {'name': '2D Animated Hybrid Clock', 'desc': 'Smooth ticking analog clock face with digital readout and next-alarm countdown'},
           {'name': 'Loud High-Attention Ringtone & Haptics', 'desc': 'Urgent wake-up chime and continuous hardware vibration bypassing silent mode'},
           {'name': 'Custom Repeat & Snooze', 'desc': 'Daily, weekday, weekend recurrence with 5m/10m snooze options'},
         ],
         'keywords': [
-          'alarm', 'wake up', 'wake', 'clock', 'alarm clock', 'math alarm',
-          'shake to wake', 'memory pattern', 'sleep cycle', 'rem sleep', 'power nap',
-          'nap', 'sleep calculator', 'sunrise alarm', 'gentle wake', 'snooze', 'soona',
-          'uthna', 'ghanti', 'wake-up', 'missions', 'samay', 'ghadi',
+          'clock', 'world clock', 'world time', 'timezone', 'alarm', 'wake up', 'wake',
+          'alarm clock', 'math alarm', 'shake to wake', 'memory pattern', 'sleep cycle',
+          'rem sleep', 'power nap', 'nap', 'sleep calculator', 'sunrise alarm',
+          'gentle wake', 'snooze', 'soona', 'uthna', 'ghanti', 'wake-up', 'missions',
+          'samay', 'ghadi', 'sweep', 'quartz',
         ],
         'builder': (context) => AlarmScreen(theme: widget.theme),
       },
@@ -783,6 +787,29 @@ class _HomeScreenState extends State<HomeScreen> {
           'tornado', 'twister', 'disaster', 'atmosphere', 'hawa', 'badal', 'garaj',
         ],
         'builder': (context) => WeatherScreen(theme: widget.theme),
+      },
+      {
+        'id': 'number',
+        'title': 'Number',
+        'subtitle': 'Count Words, Roman, Binary & Properties',
+        'category': 'Calculate',
+        'tag': 'Numerals',
+        'iconType': 'number',
+        'isFeatured': true,
+        'features': [
+          {'name': 'Proper Count Names (Indian & International)', 'desc': 'Instant Ten, Hundred, Thousand, Lakh, Crore, Arab, Kharab & Million/Billion word readout'},
+          {'name': 'Roman Numeral Converter', 'desc': 'Standard Roman numerals plus vinculum overline notation for large numbers'},
+          {'name': 'Binary & Base Conversion', 'desc': 'Grouped Base-2 Binary, Octal, Hexadecimal, Base 36, Scientific Notation & Ordinals'},
+          {'name': 'Math & Cultural Forms', 'desc': 'Prime factorization, exact roots, digit sum, Hindi Devanagari, Morse code & Tally marks'},
+        ],
+        'keywords': [
+          'number', 'numbers', 'number system', 'count', 'count name', 'words', 'spelling',
+          'ten', 'hundred', 'thousand', 'lakh', 'crore', 'million', 'billion',
+          'roman', 'roman numeral', 'binary', 'hex', 'hexadecimal', 'octal',
+          'prime', 'factors', 'scientific notation', 'hindi', 'devanagari', 'morse',
+          'tally', 'ginti', 'ank', 'sankhya',
+        ],
+        'builder': (context) => NumberScreen(theme: widget.theme),
       },
     ];
   }

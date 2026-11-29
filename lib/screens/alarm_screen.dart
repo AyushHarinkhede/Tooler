@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -11,12 +13,15 @@ import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/notification_service.dart';
 import '../services/native_alert_service.dart';
+import '../services/world_clock_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_character.dart';
 
 /// ---------------------------------------------------------------------------
-/// TOOLER ALARM & SLEEP CYCLES SCREEN
+/// TOOLER CLOCK, WORLD TIME & ALARM SCREEN
 /// - Clean single-header flow (reuses Tooler outer shell header cleanly)
+/// - Swipeable multi-clock carousel (Local + Searchable World Clocks via `+`)
+/// - Adaptive horology second needle: Sweep when normal (>20%), Quartz on Low Power/<=20%
 /// - Dedicated Add Alarm button right beneath the live analog/digital clock
 /// - Compact Wake-Up Missions, Sleep Cycle & Power Naps buttons -> Hover Pages
 /// - Interactive animated scroll-wheel time picker inside Hover Edit/Add modal
@@ -207,16 +212,36 @@ class AlarmItem {
 
 class AlarmScreen extends StatefulWidget {
   final StationeryTheme theme;
-  const AlarmScreen({super.key, required this.theme});
+  final DateTime Function()? nowProvider;
+
+  const AlarmScreen({
+    super.key,
+    required this.theme,
+    this.nowProvider,
+  });
 
   @override
   State<AlarmScreen> createState() => _AlarmScreenState();
 }
 
-class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
+class _AlarmScreenState extends State<AlarmScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   Timer? _secondTimer;
   Timer? _alarmCheckTimer;
-  DateTime _now = DateTime.now();
+  Timer? _batteryPollTimer;
+  Ticker? _sweepTicker;
+  late DateTime _now;
+  late final ValueNotifier<DateTime> _clockTickNotifier;
+  final PageController _clockPageController = PageController(viewportFraction: 1.0);
+  int _currentClockPage = 0;
+  int _lastUiSecond = -1;
+
+  ClockBatteryState _batteryState = const ClockBatteryState(
+    percentage: 100,
+    isPowerSaveMode: false,
+    isCharging: false,
+  );
+  List<WorldClockCity> _worldClocks = [];
 
   List<AlarmItem> _alarms = [];
   List<Map<String, String>> _customSounds = [];
@@ -225,21 +250,77 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
   String? _lastTriggeredMinuteKey;
   AlertPermissionStatus? _alertPermStatus;
 
+  DateTime _currentNow() => widget.nowProvider?.call() ?? DateTime.now();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _secondTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() {
-          _now = DateTime.now();
-        });
-      }
-    });
+    _now = _currentNow();
+    _lastUiSecond = _now.second;
+    _clockTickNotifier = ValueNotifier<DateTime>(_now.toUtc());
+    WorldClockService().ensureTimeZonesInitialized();
+
+    _configureClockMotion();
+    _refreshClockBatteryState();
+    _batteryPollTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _refreshClockBatteryState(),
+    );
 
     _loadAlarms();
     _startAlarmChecker();
     _refreshAlertPermissions();
+  }
+
+  void _configureClockMotion() {
+    if (_batteryState.isQuartzMode) {
+      // Low Power / <=20% mode: halt VSync ticker and snap once per second (Quartz).
+      _sweepTicker?.stop();
+      if (_secondTimer == null || !_secondTimer!.isActive) {
+        _secondTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (!mounted) return;
+          final current = _currentNow();
+          _clockTickNotifier.value = current.toUtc();
+          if (current.second != _lastUiSecond) {
+            _lastUiSecond = current.second;
+            setState(() => _now = current);
+          }
+        });
+      }
+    } else {
+      // Normal (>20%, no Battery Saver): smooth continuous mechanical Sweep via VSync Ticker.
+      _secondTimer?.cancel();
+      _secondTimer = null;
+      _sweepTicker ??= createTicker((_) {
+        if (!mounted) return;
+        final current = _currentNow();
+        _clockTickNotifier.value = current.toUtc();
+        if (current.second != _lastUiSecond) {
+          _lastUiSecond = current.second;
+          setState(() => _now = current);
+        }
+      });
+      if (!_sweepTicker!.isActive) {
+        _sweepTicker!.start();
+      }
+    }
+  }
+
+  Future<void> _refreshClockBatteryState() async {
+    final next = await WorldClockService().fetchBatteryState();
+    if (!mounted) return;
+    final bool modeChanged = next.isQuartzMode != _batteryState.isQuartzMode;
+    final bool pctChanged = next.percentage != _batteryState.percentage ||
+        next.isPowerSaveMode != _batteryState.isPowerSaveMode;
+    if (pctChanged || modeChanged) {
+      setState(() {
+        _batteryState = next;
+      });
+      if (modeChanged) {
+        _configureClockMotion();
+      }
+    }
   }
 
   @override
@@ -247,6 +328,7 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _refreshAlertPermissions();
       _syncPendingNativeMutations();
+      _refreshClockBatteryState();
     }
   }
 
@@ -274,8 +356,12 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _sweepTicker?.dispose();
     _secondTimer?.cancel();
+    _batteryPollTimer?.cancel();
     _alarmCheckTimer?.cancel();
+    _clockPageController.dispose();
+    _clockTickNotifier.dispose();
     SoundService().stopAlarmPreview();
     super.dispose();
   }
@@ -283,12 +369,14 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
   Future<void> _loadAlarms() async {
     final saved = await StorageService().loadAlarms();
     final custom = await StorageService().loadCustomAlarmSounds();
+    final savedWorld = await StorageService().loadWorldClocks();
     if (!mounted) return;
 
     // Never auto-seed random or default alarms — start empty until user adds one.
     _alarms = saved.isNotEmpty
         ? saved.map((e) => AlarmItem.fromJson(e)).toList()
         : [];
+    _worldClocks = savedWorld.map((e) => WorldClockCity.fromJson(e)).toList();
 
     // Cancel any leftover legacy default notification IDs if present
     for (final legacyId in const ['default_1', 'default_2']) {
@@ -306,6 +394,77 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
     }
     _rescheduleAllNotifications();
     _syncPendingNativeMutations();
+  }
+
+  Future<void> _persistWorldClocks() async {
+    await StorageService()
+        .saveWorldClocks(_worldClocks.map((e) => e.toJson()).toList());
+  }
+
+  Future<void> _addOrFocusWorldClock(WorldClockCity city) async {
+    SoundService().playClick();
+    final existingIdx =
+        _worldClocks.indexWhere((c) => c.timeZoneId == city.timeZoneId);
+    int targetPage;
+    if (existingIdx >= 0) {
+      targetPage = existingIdx + 1;
+    } else {
+      setState(() {
+        _worldClocks.add(city);
+      });
+      await _persistWorldClocks();
+      targetPage = _worldClocks.length;
+    }
+
+    if (mounted && _clockPageController.hasClients) {
+      await _clockPageController.animateToPage(
+        targetPage,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+      );
+    } else if (mounted) {
+      setState(() => _currentClockPage = targetPage);
+    }
+  }
+
+  Future<void> _removeWorldClock(WorldClockCity city) async {
+    SoundService().playClick();
+    final idx = _worldClocks.indexWhere((c) => c.timeZoneId == city.timeZoneId);
+    if (idx < 0) return;
+
+    final int nextPage =
+        (_currentClockPage > idx ? _currentClockPage - 1 : _currentClockPage)
+            .clamp(0, math.max(0, _worldClocks.length - 1));
+
+    setState(() {
+      _worldClocks.removeAt(idx);
+      _currentClockPage = nextPage;
+    });
+    await _persistWorldClocks();
+
+    if (mounted && _clockPageController.hasClients) {
+      _clockPageController.animateToPage(
+        nextPage,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    _showQuickSnack('${city.city} clock removed');
+  }
+
+  void _showWorldClockPickerDialog() {
+    SoundService().playClick();
+    _showHoverPageDialog<void>(
+      builder: (ctx) => _WorldClockPickerHoverCard(
+        theme: widget.theme,
+        addedTimeZoneIds: _worldClocks.map((c) => c.timeZoneId).toSet(),
+        nowProvider: _currentNow,
+        onCitySelected: (city) {
+          Navigator.of(ctx).pop();
+          _addOrFocusWorldClock(city);
+        },
+      ),
+    );
   }
 
   /// Automatically removes any completed one-time ('Once') alarm whose target
@@ -1092,8 +1251,8 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. Live 2D Analog / Digital Clock Card (No duplicate inner header!)
-              _buildLiveClockCard(isDark),
+              // 1. Swipeable Live 2D Analog / Digital Clock Carousel (Local + World Clocks)
+              _buildClockCarousel(isDark),
 
               const SizedBox(height: 12),
 
@@ -1141,16 +1300,158 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildLiveClockCard(bool isDark) {
+  Widget _buildClockCarousel(bool isDark) {
     final theme = widget.theme;
-    final timeStr = DateFormat('hh:mm').format(_now);
-    final secStr = DateFormat('ss').format(_now);
-    final amPm = DateFormat('a').format(_now);
-    final dateStr = DateFormat('EEEE, d MMMM').format(_now);
+    final totalClocks = 1 + _worldClocks.length;
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 236,
+          child: PageView.builder(
+            controller: _clockPageController,
+            physics: const BouncingScrollPhysics(),
+            clipBehavior: Clip.none,
+            itemCount: totalClocks,
+            onPageChanged: (index) {
+              if (mounted) {
+                setState(() => _currentClockPage = index);
+              }
+            },
+            itemBuilder: (context, index) {
+              final WorldClockCity? worldCity =
+                  index == 0 ? null : _worldClocks[index - 1];
+              return AnimatedBuilder(
+                animation: _clockPageController,
+                builder: (ctx, _) {
+                  double page = _currentClockPage.toDouble();
+                  if (_clockPageController.hasClients &&
+                      _clockPageController.position.haveDimensions) {
+                    page = _clockPageController.page ?? _currentClockPage.toDouble();
+                  }
+                  final double pageOffset = (page - index).clamp(-1.0, 1.0);
+                  final double absOffset = pageOffset.abs();
+                  final double scale = 1.0 - (absOffset * 0.06);
+                  final double opacity = (1.0 - absOffset * 0.42).clamp(0.45, 1.0);
+                  final matrix = Matrix4.identity()
+                    ..setEntry(3, 2, 0.0012)
+                    ..rotateY(pageOffset * 0.08);
+
+                  return Opacity(
+                    opacity: opacity,
+                    child: Transform.scale(
+                      scale: scale,
+                      child: Transform(
+                        transform: matrix,
+                        alignment: Alignment.center,
+                        child: _buildSingleClockCard(
+                          index: index,
+                          isDark: isDark,
+                          worldCity: worldCity,
+                          dialParallaxX: pageOffset * -14.0,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        if (totalClocks > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              GestureDetector(
+                onTap: _currentClockPage > 0
+                    ? () => _clockPageController.previousPage(
+                          duration: const Duration(milliseconds: 360),
+                          curve: Curves.easeOutCubic,
+                        )
+                    : null,
+                child: Icon(
+                  Icons.chevron_left_rounded,
+                  size: 18,
+                  color: _currentClockPage > 0
+                      ? theme.textSecondary
+                      : theme.border,
+                ),
+              ),
+              const SizedBox(width: 6),
+              ...List.generate(totalClocks, (dotIdx) {
+                final bool isActive = dotIdx == _currentClockPage;
+                return GestureDetector(
+                  onTap: () {
+                    _clockPageController.animateToPage(
+                      dotIdx,
+                      duration: const Duration(milliseconds: 380),
+                      curve: Curves.easeOutCubic,
+                    );
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: isActive ? 22 : 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: isActive
+                          ? theme.primary
+                          : theme.border.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(width: 6),
+              GestureDetector(
+                onTap: _currentClockPage < totalClocks - 1
+                    ? () => _clockPageController.nextPage(
+                          duration: const Duration(milliseconds: 360),
+                          curve: Curves.easeOutCubic,
+                        )
+                    : null,
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: _currentClockPage < totalClocks - 1
+                      ? theme.textSecondary
+                      : theme.border,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSingleClockCard({
+    required int index,
+    required bool isDark,
+    required WorldClockCity? worldCity,
+    double dialParallaxX = 0.0,
+  }) {
+    final theme = widget.theme;
+    final utcNow = _now.toUtc();
+    final snapshot = WorldClockService().resolveTime(worldCity?.timeZoneId, utcNow);
+    final wall = snapshot.wallTime;
+    final timeStr = DateFormat('hh:mm').format(wall);
+    final secStr = DateFormat('ss').format(wall);
+    final amPm = DateFormat('a').format(wall);
+    final dateStr = DateFormat('EEEE, d MMMM').format(wall);
+
+    final bool isLocal = worldCity == null;
+    final String locationTitle = isLocal ? 'Local Time' : worldCity.city;
+    final String locationSub = isLocal
+        ? snapshot.utcOffsetLabel
+        : '${worldCity.country} • ${snapshot.relativeToLocalLabel}';
 
     return Container(
+      key: ValueKey(isLocal ? 'clock_card_local' : 'clock_card_${worldCity.timeZoneId}'),
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
         color: theme.cardBg,
         borderRadius: BorderRadius.circular(24),
@@ -1164,22 +1465,142 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
         ],
       ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          // Upper header inside watch card: location label + bordered '+' icon
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              SizedBox(
-                width: 86,
-                height: 86,
-                child: CustomPaint(
-                  painter: _AnalogClockPainter(
-                    now: _now,
-                    theme: theme,
-                    isDark: isDark,
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.lavenderBubble.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isLocal
+                                ? Icons.my_location_rounded
+                                : Icons.public_rounded,
+                            size: 13,
+                            color: theme.primary,
+                          ),
+                          const SizedBox(width: 5),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 118),
+                            child: Text(
+                              locationTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: theme.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        locationSub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!isLocal) ...[
+                const SizedBox(width: 6),
+                BouncyTap(
+                  key: ValueKey('clock_remove_world_${worldCity.timeZoneId}'),
+                  onTap: () => _removeWorldClock(worldCity),
+                  scaleFraction: 0.90,
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444).withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.35),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 16,
+                      color: Color(0xFFEF4444),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 6),
+              BouncyTap(
+                key: ValueKey('clock_add_world_btn_$index'),
+                onTap: _showWorldClockPickerDialog,
+                scaleFraction: 0.90,
+                child: Semantics(
+                  button: true,
+                  label: 'Add World Clock',
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: theme.lavenderBubble.withValues(alpha: isDark ? 0.55 : 0.78),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: theme.primary.withValues(alpha: 0.48),
+                        width: 1.4,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.add_rounded,
+                      size: 19,
+                      color: theme.primary,
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 20),
+            ],
+          ),
+
+          // Center Watch Dial + Digital Time Readout
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Transform.translate(
+                offset: Offset(dialParallaxX, 0),
+                child: SizedBox(
+                  width: 90,
+                  height: 90,
+                  child: CustomPaint(
+                    painter: AnalogClockPainter(
+                      utcNowListenable: _clockTickNotifier,
+                      timeZoneId: worldCity?.timeZoneId,
+                      theme: theme,
+                      isDark: isDark,
+                      isQuartzMode: _batteryState.isQuartzMode,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1192,7 +1613,7 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
                         Text(
                           timeStr,
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 36,
+                            fontSize: 35,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -1.4,
                             height: 1.0,
@@ -1219,9 +1640,11 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     Text(
                       dateStr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -1233,7 +1656,8 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+
+          // Bottom Info Pill (Next alarm on local, timezone summary on world clocks)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
@@ -1243,14 +1667,24 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.alarm_on_rounded, size: 15, color: theme.primary),
+                Icon(
+                  isLocal ? Icons.alarm_on_rounded : Icons.schedule_rounded,
+                  size: 15,
+                  color: theme.primary,
+                ),
                 const SizedBox(width: 6),
-                Text(
-                  _timeUntilNextAlarm(),
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: theme.text,
+                Flexible(
+                  child: Text(
+                    isLocal
+                        ? _timeUntilNextAlarm()
+                        : '${snapshot.utcOffsetLabel} • ${snapshot.zoneAbbr} • ${snapshot.dayRelationLabel}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: theme.text,
+                    ),
                   ),
                 ),
               ],
@@ -1706,21 +2140,42 @@ class _AlarmScreenState extends State<AlarmScreen> with WidgetsBindingObserver {
 }
 
 /// ---------------------------------------------------------------------------
-/// 2D CUSTOM PAINTER: LIVE ANALOG CLOCK
+/// 2D CUSTOM PAINTER: ADAPTIVE HOROLOGY ANALOG CLOCK
+/// - Normal (>20% battery & no Battery Saver): continuous automatic mechanical Sweep
+/// - Low Power / <=20% battery: discrete 1Hz Quartz ("tik tik") stepping motion
 /// ---------------------------------------------------------------------------
-class _AnalogClockPainter extends CustomPainter {
-  final DateTime now;
+class AnalogClockPainter extends CustomPainter {
+  final ValueListenable<DateTime> utcNowListenable;
+  final String? timeZoneId;
   final StationeryTheme theme;
   final bool isDark;
+  final bool isQuartzMode;
 
-  _AnalogClockPainter({
-    required this.now,
+  AnalogClockPainter({
+    required this.utcNowListenable,
+    this.timeZoneId,
     required this.theme,
     required this.isDark,
-  });
+    required this.isQuartzMode,
+  }) : super(repaint: utcNowListenable);
+
+  /// Computes exact second-hand angle in radians:
+  /// - Quartz mode: locks strictly to integer seconds (1Hz step)
+  /// - Sweep mode: smooth fractional seconds + sub-second automatic sweep
+  static double secondHandAngle(DateTime wallTime, {required bool isQuartzMode}) {
+    final double seconds = isQuartzMode
+        ? wallTime.second.toDouble()
+        : (wallTime.second +
+            wallTime.millisecond / 1000.0 +
+            wallTime.microsecond / 1000000.0);
+    return seconds * 6.0 * math.pi / 180.0;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
+    final wall = WorldClockService()
+        .resolveTime(timeZoneId, utcNowListenable.value)
+        .wallTime;
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
 
@@ -1735,24 +2190,35 @@ class _AnalogClockPainter extends CustomPainter {
       ..strokeWidth = 1.6;
     canvas.drawCircle(center, radius, ringPaint);
 
-    final tickPaint = Paint()
+    final minorTickPaint = Paint()
+      ..color = theme.textSecondary.withValues(alpha: 0.32)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 0.85;
+
+    final majorTickPaint = Paint()
       ..color = theme.textSecondary
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.4;
+      ..strokeWidth = 1.45;
 
-    for (int i = 0; i < 12; i++) {
-      final angle = (i * 30) * math.pi / 180;
-      final outerX = center.dx + (radius - 4) * math.sin(angle);
-      final outerY = center.dy - (radius - 4) * math.cos(angle);
-      final tickLen = (i % 3 == 0) ? 7.0 : 4.0;
-      final innerX = center.dx + (radius - 4 - tickLen) * math.sin(angle);
-      final innerY = center.dy - (radius - 4 - tickLen) * math.cos(angle);
-      canvas.drawLine(Offset(innerX, innerY), Offset(outerX, outerY), tickPaint);
+    for (int i = 0; i < 60; i++) {
+      final bool isHour = i % 5 == 0;
+      final angle = (i * 6) * math.pi / 180;
+      final outerX = center.dx + (radius - 3.5) * math.sin(angle);
+      final outerY = center.dy - (radius - 3.5) * math.cos(angle);
+      final tickLen = isHour ? ((i % 15 == 0) ? 7.0 : 4.5) : 2.0;
+      final innerX = center.dx + (radius - 3.5 - tickLen) * math.sin(angle);
+      final innerY = center.dy - (radius - 3.5 - tickLen) * math.cos(angle);
+      canvas.drawLine(
+        Offset(innerX, innerY),
+        Offset(outerX, outerY),
+        isHour ? majorTickPaint : minorTickPaint,
+      );
     }
 
     final hourAngle =
-        ((now.hour % 12) + now.minute / 60.0) * 30 * math.pi / 180;
+        ((wall.hour % 12) + wall.minute / 60.0) * 30 * math.pi / 180;
     final hourHandPaint = Paint()
       ..color = theme.text
       ..style = PaintingStyle.stroke
@@ -1767,7 +2233,9 @@ class _AnalogClockPainter extends CustomPainter {
       hourHandPaint,
     );
 
-    final minAngle = (now.minute + now.second / 60.0) * 6 * math.pi / 180;
+    final double minSeconds =
+        isQuartzMode ? wall.second.toDouble() : (wall.second + wall.millisecond / 1000.0);
+    final minAngle = (wall.minute + minSeconds / 60.0) * 6 * math.pi / 180;
     final minHandPaint = Paint()
       ..color = theme.text
       ..style = PaintingStyle.stroke
@@ -1782,21 +2250,21 @@ class _AnalogClockPainter extends CustomPainter {
       minHandPaint,
     );
 
-    final secAngle =
-        (now.second + now.millisecond / 1000.0) * 6 * math.pi / 180;
+    final secAngle = secondHandAngle(wall, isQuartzMode: isQuartzMode);
     final secHandPaint = Paint()
       ..color = theme.primary
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.4;
-    canvas.drawLine(
-      center,
-      Offset(
-        center.dx + radius * 0.78 * math.sin(secAngle),
-        center.dy - radius * 0.78 * math.cos(secAngle),
-      ),
-      secHandPaint,
+      ..strokeWidth = 1.45;
+    final tailStart = Offset(
+      center.dx - radius * 0.20 * math.sin(secAngle),
+      center.dy + radius * 0.20 * math.cos(secAngle),
     );
+    final tipEnd = Offset(
+      center.dx + radius * 0.78 * math.sin(secAngle),
+      center.dy - radius * 0.78 * math.cos(secAngle),
+    );
+    canvas.drawLine(tailStart, tipEnd, secHandPaint);
 
     canvas.drawCircle(
       center,
@@ -1808,7 +2276,305 @@ class _AnalogClockPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _AnalogClockPainter oldDelegate) => true;
+  bool shouldRepaint(covariant AnalogClockPainter oldDelegate) {
+    return oldDelegate.theme != theme ||
+        oldDelegate.isDark != isDark ||
+        oldDelegate.isQuartzMode != isQuartzMode ||
+        oldDelegate.timeZoneId != timeZoneId;
+  }
+}
+
+/// ---------------------------------------------------------------------------
+/// FLOATING HOVER WORLD CLOCK SEARCH & CITY SELECTOR
+/// ---------------------------------------------------------------------------
+class _WorldClockPickerHoverCard extends StatefulWidget {
+  final StationeryTheme theme;
+  final Set<String> addedTimeZoneIds;
+  final DateTime Function() nowProvider;
+  final ValueChanged<WorldClockCity> onCitySelected;
+
+  const _WorldClockPickerHoverCard({
+    required this.theme,
+    required this.addedTimeZoneIds,
+    required this.nowProvider,
+    required this.onCitySelected,
+  });
+
+  @override
+  State<_WorldClockPickerHoverCard> createState() =>
+      _WorldClockPickerHoverCardState();
+}
+
+class _WorldClockPickerHoverCardState extends State<_WorldClockPickerHoverCard> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _previewTimer;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _previewTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _previewTimer?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final isDark = theme.isDark;
+    final cities = WorldClockService().searchCities(_query);
+    final utcNow = widget.nowProvider().toUtc();
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: theme.cardBg,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: theme.border, width: 1.4),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: theme.lavenderBubble,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.public_rounded, color: theme.primary, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Add World Clock',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: theme.text,
+                      ),
+                    ),
+                    Text(
+                      'Search or pick a city timezone',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              BouncyTap(
+                onTap: () => Navigator.of(context).pop(),
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.close_rounded, color: theme.textSecondary, size: 18),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            decoration: BoxDecoration(
+              color: theme.bg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: theme.border, width: 1.2),
+            ),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _query = v),
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: theme.text,
+              ),
+              decoration: InputDecoration(
+                prefixIcon: Icon(Icons.search_rounded, size: 19, color: theme.primary),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        icon: Icon(Icons.clear_rounded, size: 18, color: theme.textSecondary),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                      )
+                    : null,
+                hintText: 'Search city, country or timezone...',
+                hintStyle: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  color: theme.textSecondary,
+                ),
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: cities.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.travel_explore_rounded,
+                            size: 32, color: theme.textSecondary),
+                        const SizedBox(height: 8),
+                        Text(
+                          'No matching city found',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: cities.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (ctx, idx) {
+                      final city = cities[idx];
+                      final snapshot =
+                          WorldClockService().resolveTime(city.timeZoneId, utcNow);
+                      final bool alreadyAdded =
+                          widget.addedTimeZoneIds.contains(city.timeZoneId);
+                      final liveTime = DateFormat('hh:mm a').format(snapshot.wallTime);
+
+                      return BouncyTap(
+                        onTap: () => widget.onCitySelected(city),
+                        scaleFraction: 0.98,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            color: alreadyAdded
+                                ? theme.lavenderBubble.withValues(alpha: 0.55)
+                                : theme.bg,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: alreadyAdded
+                                  ? theme.primary.withValues(alpha: 0.45)
+                                  : theme.border,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            city.city,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: theme.text,
+                                            ),
+                                          ),
+                                        ),
+                                        if (alreadyAdded) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: theme.primary
+                                                  .withValues(alpha: 0.16),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              'Added',
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: theme.primary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${city.country} • ${snapshot.utcOffsetLabel} • ${snapshot.relativeToLocalLabel}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                        color: theme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    liveTime,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: theme.primary,
+                                    ),
+                                  ),
+                                  Text(
+                                    snapshot.dayRelationLabel,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// ---------------------------------------------------------------------------

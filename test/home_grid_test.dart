@@ -72,21 +72,22 @@ void main() {
     expect(find.byIcon(Icons.favorite_rounded), findsNothing);
     expect(find.byIcon(Icons.favorite_outline_rounded), findsNothing);
 
-    // 2. Both top tools (Calculator, Calendar, Weather, Games) AND lower tools (Step Counter, Alarm)
+    // 2. Both top tools (Calculator, Calendar, Weather, Games) AND lower tools (Step Counter, Clock)
     // render side-by-side in the same 2-column grid
     final calcFinder = find.text('Calculator');
     final calFinder = find.text('Calendar');
     final weatherFinder = find.text('Weather');
     final gamesFinder = find.text('Games');
     final stepsFinder = find.text('Step Counter');
-    final alarmFinder = find.text('Alarm');
+    final clockFinder = find.text('Clock');
 
     expect(calcFinder, findsOneWidget);
     expect(calFinder, findsOneWidget);
     expect(weatherFinder, findsOneWidget);
     expect(gamesFinder, findsOneWidget);
     expect(stepsFinder, findsOneWidget);
-    expect(alarmFinder, findsOneWidget);
+    expect(clockFinder, findsOneWidget);
+    expect(find.text('Number'), findsOneWidget);
     expect(find.text('Noise Capture'), findsOneWidget);
     expect(find.text('NoiseCapture'), findsNothing);
 
@@ -94,13 +95,13 @@ void main() {
     final calBox = tester.getRect(find.byKey(const ValueKey('tool_card_calendar')));
     final weatherBox = tester.getRect(find.byKey(const ValueKey('tool_card_weather')));
     final stepsBox = tester.getRect(find.byKey(const ValueKey('tool_card_steps')));
-    final alarmBox = tester.getRect(find.byKey(const ValueKey('tool_card_alarm')));
+    final clockBox = tester.getRect(find.byKey(const ValueKey('tool_card_alarm')));
 
-    // Calculator & Calendar share row 0; Step Counter & Alarm share row 2 side-by-side
+    // Calculator & Calendar share row 0; Step Counter & Clock share row 2 side-by-side
     expect((calcBox.top - calBox.top).abs(), lessThan(1.0));
     expect(calBox.left, greaterThan(calcBox.left));
-    expect((stepsBox.top - alarmBox.top).abs(), lessThan(1.0));
-    expect(alarmBox.left, greaterThan(stepsBox.left));
+    expect((stepsBox.top - clockBox.top).abs(), lessThan(1.0));
+    expect(clockBox.left, greaterThan(stepsBox.left));
     expect(stepsBox.top, greaterThan(weatherBox.top));
 
     // 3. Long-press & drag Calculator onto Calendar's right slot (swapping row 0 left/right)
