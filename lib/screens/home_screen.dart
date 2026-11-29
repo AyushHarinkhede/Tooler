@@ -678,7 +678,7 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       {
         'id': 'recorder',
-        'title': 'NoiseCapture',
+        'title': 'Noise Capture',
         'subtitle': 'Live dB gauge, noise safety & audio capture',
         'category': 'Time & Tasks',
         'tag': 'Acoustic dB',

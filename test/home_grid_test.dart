@@ -87,6 +87,8 @@ void main() {
     expect(gamesFinder, findsOneWidget);
     expect(stepsFinder, findsOneWidget);
     expect(alarmFinder, findsOneWidget);
+    expect(find.text('Noise Capture'), findsOneWidget);
+    expect(find.text('NoiseCapture'), findsNothing);
 
     final calcBox = tester.getRect(find.byKey(const ValueKey('tool_card_calc')));
     final calBox = tester.getRect(find.byKey(const ValueKey('tool_card_calendar')));

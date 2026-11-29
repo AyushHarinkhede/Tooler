@@ -125,7 +125,7 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
         );
       case 'recorder':
         return _PopupToolMeta(
-          title: 'NoiseCapture',
+          title: 'Noise Capture',
           subtitle: 'Decibel Meter, Voice Recorder & Monitor',
           tag: 'Audio',
           child: SoundRecorderScreen(theme: t),
