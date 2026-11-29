@@ -735,6 +735,12 @@ object ToolerWidgetRenderer {
                 canvas.drawLine(s * 0.24f, s * 0.41f, s * 0.76f, s * 0.41f, stroke)
                 canvas.drawLine(s * 0.22f, s * 0.59f, s * 0.74f, s * 0.59f, stroke)
             }
+            "nfc" -> {
+                canvas.drawRoundRect(RectF(s * 0.20f, s * 0.28f, s * 0.80f, s * 0.72f), s * 0.08f, s * 0.08f, stroke)
+                canvas.drawCircle(s * 0.34f, s * 0.50f, s * 0.05f, accentFill)
+                canvas.drawArc(RectF(s * 0.24f, s * 0.36f, s * 0.52f, s * 0.64f), -45f, 90f, false, accentStroke)
+                canvas.drawArc(RectF(s * 0.28f, s * 0.30f, s * 0.66f, s * 0.70f), -45f, 90f, false, stroke)
+            }
             else -> {
                 canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.24f, accentFill)
             }

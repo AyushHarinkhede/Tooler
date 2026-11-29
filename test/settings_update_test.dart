@@ -15,6 +15,11 @@ void main() {
     accent: ToolerAccent.rose,
   );
 
+  const methodChannel = MethodChannel('com.tooler.tooler/app_updater');
+  const eventsChannel = EventChannel('com.tooler.tooler/app_updater_events');
+  const eventsMethodChannel =
+      MethodChannel('com.tooler.tooler/app_updater_events');
+
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
@@ -24,13 +29,32 @@ void main() {
     AppUpdateService().resetForTest();
   });
 
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, null);
+  });
+
+  Future<void> emitUpdaterEvent(
+      WidgetTester tester, Map<String, dynamic> event) async {
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+      eventsChannel.name,
+      const StandardMethodCodec().encodeSuccessEnvelope(event),
+      (_) {},
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+  }
+
   testWidgets(
       'SettingsScreen renders Update App right before Legal & Privacy with Update button and Warning Hover Page',
       (WidgetTester tester) async {
     bool startUpdateCalled = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.tooler.tooler/app_updater'),
+      methodChannel,
       (MethodCall call) async {
         if (call.method == 'startUpdate') {
           startUpdateCalled = true;
@@ -42,13 +66,6 @@ void main() {
         return null;
       },
     );
-    addTearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-        const MethodChannel('com.tooler.tooler/app_updater'),
-        null,
-      );
-    });
 
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -106,5 +123,157 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.textContaining('%'), findsOneWidget);
     expect(AppUpdateService().isBusy, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+      'Update App displays remote GitHub version & APK size, animates download progress bar with speed/ETA, verifies APK, and launches installer',
+      (WidgetTester tester) async {
+    bool cancelCalled = false;
+    bool installCalled = false;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'getCurrentVersionInfo':
+          return {
+            'versionName': '1.0.46',
+            'versionCode': 36002,
+            'canInstallPackages': true,
+          };
+        case 'checkForUpdate':
+          return {
+            'ok': true,
+            'currentVersionName': '1.0.46',
+            'currentVersionCode': 36002,
+            'remoteVersionName': '1.0.47',
+            'remoteVersionCode': 36003,
+            'totalBytes': 51585550, // ~49.2 MB
+            'commitSha': 'abc1234',
+            'sourceLabel': 'main/Tooler.apk',
+            'updateAvailable': true,
+          };
+        case 'startUpdate':
+          return true;
+        case 'cancelUpdate':
+          cancelCalled = true;
+          return true;
+        case 'launchPendingInstall':
+          installCalled = true;
+          return true;
+        case 'canInstallUnknownPackages':
+          return true;
+        default:
+          return null;
+      }
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final mainScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Update App'),
+      250,
+      scrollable: mainScrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+
+    // Version & APK Size fetched from GitHub repo metadata
+    expect(find.text('v1.0.46 → v1.0.47'), findsOneWidget);
+    expect(find.text('APK Size: 49.2 MB • #abc1234'), findsOneWidget);
+
+    // Warning dialog also displays remote version & APK size
+    await tester.ensureVisible(find.text('Update'));
+    await tester.tap(find.text('Update'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Latest v1.0.47  •  APK Size: 49.2 MB'), findsOneWidget);
+
+    await tester.tap(find.text('Download & Update'));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    // Animated progress dashboard + bar + percentage + APK size + speed/ETA
+    expect(
+      find.byKey(const ValueKey('update_linear_progress_bar')),
+      findsOneWidget,
+    );
+
+    await emitUpdaterEvent(tester, {
+      'status': 'downloading',
+      'progress': 0.64,
+      'receivedBytes': 33014752,
+      'totalBytes': 51585550,
+      'speedBytesPerSec': 4194304,
+      'etaSeconds': 4,
+      'message': 'Downloading Tooler.apk from GitHub...',
+    });
+
+    expect(find.text('Downloading Tooler.apk'), findsOneWidget);
+    expect(find.text('64%'), findsOneWidget);
+    expect(find.text('APK Size: 31.5 / 49.2 MB'), findsOneWidget);
+    expect(find.text('4.0 MB/s • ~4s left'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
+    expect(find.text('Download'), findsOneWidget);
+    expect(find.text('Verify'), findsOneWidget);
+    expect(find.text('Install'), findsOneWidget);
+
+    // Verifying stage event
+    await emitUpdaterEvent(tester, {
+      'status': 'verifying',
+      'progress': 1.0,
+      'receivedBytes': 51585550,
+      'totalBytes': 51585550,
+      'message': 'Verifying APK signature & package manifest...',
+    });
+    expect(find.text('Verifying APK Package'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+
+    // Ready stage shows Install Update & launches installer on tap
+    await emitUpdaterEvent(tester, {
+      'status': 'ready',
+      'progress': 1.0,
+      'receivedBytes': 51585550,
+      'totalBytes': 51585550,
+      'remoteVersionName': '1.0.47',
+      'message': 'Verified v1.0.47 • Launching Android Installer...',
+    });
+    expect(find.text('Install Update'), findsOneWidget);
+    expect(find.text('APK Size: 49.2 MB • #abc1234'), findsOneWidget);
+
+    await tester.tap(find.text('Install Update'));
+    await tester.pump();
+    expect(installCalled, isTrue);
+
+    // Test cancel button during downloading
+    await emitUpdaterEvent(tester, {
+      'status': 'downloading',
+      'progress': 0.25,
+      'receivedBytes': 12896387,
+      'totalBytes': 51585550,
+      'speedBytesPerSec': 2097152,
+      'etaSeconds': 18,
+      'message': 'Downloading Tooler.apk...',
+    });
+    await tester.tap(find.byKey(const ValueKey('update_cancel_btn')));
+    await tester.pump();
+    expect(cancelCalled, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

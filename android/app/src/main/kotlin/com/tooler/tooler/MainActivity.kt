@@ -64,6 +64,8 @@ open class MainActivity : FlutterActivity() {
     private val APP_UPDATER_CHANNEL = "com.tooler.tooler/app_updater"
     private val APP_UPDATER_EVENTS_CHANNEL = "com.tooler.tooler/app_updater_events"
     private val ALERTS_CHANNEL = "com.tooler.tooler/alerts"
+    private val NFC_CHANNEL = "com.tooler.tooler/nfc"
+    private val NFC_EVENTS_CHANNEL = "com.tooler.tooler/nfc_events"
 
     private var fmSpeakerOverride = false
 
@@ -72,7 +74,9 @@ open class MainActivity : FlutterActivity() {
     private var browserPrivacyEngine: ToolerBrowserPrivacyEngine? = null
     private var appUpdater: ToolerAppUpdater? = null
     private var networkHelper: ToolerNetworkHelper? = null
+    private var nfcEngine: ToolerNfcEngine? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
+    private var pendingNfcLaunchUri: String? = null
 
     // Home Screen Widget deep-link routing state
     protected var widgetMethodChannel: MethodChannel? = null
@@ -173,6 +177,13 @@ open class MainActivity : FlutterActivity() {
     }
 
     private fun captureWidgetIntent(intent: Intent?) {
+        val dataUri = intent?.data?.toString()
+        if (!dataUri.isNullOrEmpty() && dataUri.startsWith("tooler://nfc")) {
+            pendingNfcLaunchUri = dataUri
+            pendingWidgetToolId = "nfc"
+            widgetMethodChannel?.invokeMethod("onWidgetLaunch", "nfc")
+            return
+        }
         val toolId = intent?.getStringExtra(ToolerWidgetRenderer.EXTRA_WIDGET_TOOL_ID)
         if (!toolId.isNullOrEmpty()) {
             pendingWidgetToolId = toolId
@@ -307,6 +318,9 @@ open class MainActivity : FlutterActivity() {
         super.onResume()
         enableTrueFullScreenEdgeToEdge()
         enableHighRefreshRate()
+        try {
+            appUpdater?.onActivityResumed()
+        } catch (_: Throwable) {}
         if (ToolerStepService.hasActivityPermission(this)) {
             ToolerStepSyncJobService.schedule(this)
             try {
@@ -316,6 +330,13 @@ open class MainActivity : FlutterActivity() {
                 startService(stepIntent)
             } catch (_: Throwable) {}
         }
+    }
+
+    override fun onPause() {
+        try {
+            nfcEngine?.stopSession()
+        } catch (_: Throwable) {}
+        super.onPause()
     }
 
     override fun onStop() {
@@ -1774,6 +1795,11 @@ open class MainActivity : FlutterActivity() {
                 "getCurrentVersionInfo" -> {
                     result.success(updater.getCurrentVersionInfo())
                 }
+                "checkForUpdate" -> {
+                    updater.checkForUpdate { meta ->
+                        result.success(meta)
+                    }
+                }
                 "canInstallUnknownPackages" -> {
                     result.success(updater.canInstallUnknownPackages())
                 }
@@ -1784,9 +1810,58 @@ open class MainActivity : FlutterActivity() {
                     updater.startUpdateFromGithub()
                     result.success(true)
                 }
+                "cancelUpdate" -> {
+                    result.success(updater.cancelUpdate())
+                }
                 "launchPendingInstall" -> {
                     result.success(updater.launchPendingInstall())
                 }
+                else -> result.notImplemented()
+            }
+        }
+
+        // Native NFC Hardware Reader/Writer Engine
+        val nfc = ToolerNfcEngine(this)
+        nfcEngine = nfc
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, NFC_EVENTS_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    nfc.eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    nfc.eventSink = null
+                    nfc.stopSession()
+                }
+            }
+        )
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NFC_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getNfcStatus" -> result.success(nfc.getNfcStatus())
+                "openNfcSettings" -> result.success(nfc.openNfcSettings())
+                "consumePendingNfcLaunch" -> {
+                    val uri = pendingNfcLaunchUri
+                    pendingNfcLaunchUri = null
+                    result.success(uri)
+                }
+                "estimateNdefBytes" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val records = call.argument<List<Map<String, Any?>>>("records") ?: emptyList()
+                    result.success(nfc.estimatePayloadBytes(records))
+                }
+                "startSession" -> {
+                    val mode = call.argument<String>("mode") ?: "read"
+                    @Suppress("UNCHECKED_CAST")
+                    val records = call.argument<List<Map<String, Any?>>>("records") ?: emptyList()
+                    val password = call.argument<String>("password") ?: ""
+                    val oldPassword = call.argument<String>("oldPassword") ?: ""
+                    val commandHex = call.argument<String>("commandHex") ?: ""
+                    val dumpHex = call.argument<String>("dumpHex") ?: ""
+                    result.success(nfc.startSession(mode, records, password, oldPassword, commandHex, dumpHex))
+                }
+                "stopSession" -> result.success(nfc.stopSession())
                 else -> result.notImplemented()
             }
         }

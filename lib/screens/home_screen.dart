@@ -40,6 +40,7 @@ import 'weather_screen.dart';
 import 'settings_screen.dart';
 import 'speed_test_screen.dart';
 import 'number_screen.dart';
+import 'nfc_reader_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -89,6 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
     'sizer',
     'counters',
     'number',
+    'nfc',
     'tasks',
     'currency',
     'password',
@@ -810,6 +812,27 @@ class _HomeScreenState extends State<HomeScreen> {
           'tally', 'ginti', 'ank', 'sankhya',
         ],
         'builder': (context) => NumberScreen(theme: widget.theme),
+      },
+      {
+        'id': 'nfc',
+        'title': 'NFC Reader',
+        'subtitle': 'Read, Write, Clone, Memory HEX & Tasks',
+        'category': 'Hardware',
+        'tag': 'Hardware',
+        'iconType': 'nfc',
+        'isFeatured': true,
+        'features': [
+          {'name': 'Full Tag Hardware Reader', 'desc': 'Reads ISO 14443-A/B, NTAG213/215/216, UID, ATQA, SAK, Memory Pages & NDEF Records'},
+          {'name': 'Universal NDEF Writer', 'desc': 'Write URLs, Text, Wi-Fi auto-join (WFA), Business Cards (vCard), Phone, SMS, Email & Apps'},
+          {'name': 'Tag Tools & Raw Memory HEX', 'desc': 'Copy Tag, Copy to Infinity, Erase, Lock Read-Only, NTAG Password, Raw HEX Dump & APDU'},
+          {'name': 'NFC Task Automations', 'desc': 'Conditional scan counter routines, URL triggers, clipboard & tooler:// task launcher tags'},
+        ],
+        'keywords': [
+          'nfc', 'nfc reader', 'nfc writer', 'rfid', 'tag', 'ndef', 'ntag', 'ntag213',
+          'ntag215', 'business card', 'vcard', 'wifi tag', 'clone', 'copy tag', 'hex',
+          'memory dump', 'apdu', 'password lock', 'contactless', 'smart card', 'task tag',
+        ],
+        'builder': (context) => NfcReaderScreen(theme: widget.theme),
       },
     ];
   }

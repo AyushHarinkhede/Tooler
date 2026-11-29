@@ -28,6 +28,7 @@ import 'weather_screen.dart';
 import 'step_counter_screen.dart';
 import 'speed_test_screen.dart';
 import 'number_screen.dart';
+import 'nfc_reader_screen.dart';
 
 /// Direct Transparent Home Screen Floating Hover Page launched by Android Widgets.
 /// Floats directly on top of the user's phone Home Screen / Wallpaper without
@@ -278,6 +279,13 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           subtitle: 'Count Names, Roman, Binary & Forms',
           tag: 'Numerals',
           child: NumberScreen(theme: t),
+        );
+      case 'nfc':
+        return _PopupToolMeta(
+          title: 'NFC Reader',
+          subtitle: 'Read, Write, Clone & Automate Tags',
+          tag: 'Hardware',
+          child: NfcReaderScreen(theme: t),
         );
       default:
         return _PopupToolMeta(

@@ -49,6 +49,9 @@ class StorageService {
       'tooler_legacy_default_alarms_purged_v1';
   static const String keyCustomAlarmSounds = 'tooler_custom_alarm_sounds';
   static const String keyWorldClocks = 'tooler_world_clocks_v1';
+  static const String keyNfcHistory = 'tooler_nfc_history_v1';
+  static const String keyNfcSavedMessages = 'tooler_nfc_saved_messages_v1';
+  static const String keyNfcTasks = 'tooler_nfc_tasks_v1';
 
   Future<bool> loadTamperProtection() async {
     final prefs = await SharedPreferences.getInstance();
@@ -469,6 +472,36 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(keyWorldClocks, jsonEncode(clocks));
   }
+
+  Future<List<Map<String, dynamic>>> _loadJsonMapList(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonStr = prefs.getString(key);
+    if (jsonStr == null || jsonStr.isEmpty) return [];
+    try {
+      final List<dynamic> list = jsonDecode(jsonStr);
+      return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _saveJsonMapList(String key, List<Map<String, dynamic>> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, jsonEncode(items));
+  }
+
+  Future<List<Map<String, dynamic>>> loadNfcHistory() => _loadJsonMapList(keyNfcHistory);
+  Future<void> saveNfcHistory(List<Map<String, dynamic>> items) =>
+      _saveJsonMapList(keyNfcHistory, items);
+
+  Future<List<Map<String, dynamic>>> loadNfcSavedMessages() =>
+      _loadJsonMapList(keyNfcSavedMessages);
+  Future<void> saveNfcSavedMessages(List<Map<String, dynamic>> items) =>
+      _saveJsonMapList(keyNfcSavedMessages, items);
+
+  Future<List<Map<String, dynamic>>> loadNfcTasks() => _loadJsonMapList(keyNfcTasks);
+  Future<void> saveNfcTasks(List<Map<String, dynamic>> items) =>
+      _saveJsonMapList(keyNfcTasks, items);
 
   Future<void> clearAllData() async {
     final prefs = await SharedPreferences.getInstance();

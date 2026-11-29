@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -56,6 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _updateService.ensureListening();
+    _updateService.checkForUpdate();
     _isDark = widget.theme.isDark;
     _accent = widget.theme.accentPalette;
     _useMaterialYou = widget.theme.useMaterialYou;
@@ -612,6 +614,50 @@ class _SettingsScreenState extends State<SettingsScreen>
                         ],
                       ),
                       const SizedBox(height: 14),
+                      if (_updateService.totalBytes > 0 ||
+                          _updateService.remoteVersionName.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.primary.withValues(alpha: 0.09),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: theme.primary.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.inventory_2_outlined,
+                                size: 16,
+                                color: theme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  [
+                                    if (_updateService.remoteVersionName.isNotEmpty)
+                                      'Latest v${_updateService.remoteVersionName}',
+                                    if (_updateService.totalBytes > 0)
+                                      'APK Size: ${_updateService.formatTotalApkSize()}',
+                                  ].join('  •  '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.text,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       _buildUpdateWarningRow(
                         theme,
                         icon: Icons.cloud_download_rounded,
@@ -760,208 +806,326 @@ class _SettingsScreenState extends State<SettingsScreen>
         builder: (context, _) {
           final status = _updateService.status;
           final isBusy = _updateService.isBusy;
-          final percent = _updateService.percent;
-          final bytesText = _updateService.formatBytesProgress();
-
           final bool isReadyToInstall = status == AppUpdateStatus.ready ||
               status == AppUpdateStatus.installing ||
               status == AppUpdateStatus.needsPermission;
           final bool isError = status == AppUpdateStatus.error;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: BouncyTap(
-                      onTap: () {
-                        if (isBusy) return;
-                        if (isReadyToInstall) {
-                          SoundService().playClick();
-                          _updateService.launchPendingInstall();
-                        } else {
-                          _showUpdateWarningHoverPage();
-                        }
-                      },
-                      scaleFraction: isBusy ? 1.0 : 0.97,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: isError
-                                ? Colors.red.withValues(alpha: 0.12)
-                                : theme.primary.withValues(
-                                    alpha: isBusy ? 0.14 : 1.0,
-                                  ),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isError
-                                  ? Colors.red.withValues(alpha: 0.5)
-                                  : theme.primary,
-                              width: 1.3,
-                            ),
-                          ),
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              if (isBusy)
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: FractionallySizedBox(
-                                    widthFactor: _updateService.progress
-                                        .clamp(0.04, 1.0),
-                                    heightFactor: 1.0,
-                                    child: Container(
-                                      color:
-                                          theme.primary.withValues(alpha: 0.85),
-                                    ),
-                                  ),
-                                ),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 16),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    if (isBusy) ...[
-                                      SizedBox(
-                                        width: 20,
-                                        height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.3,
-                                          value: status ==
-                                                  AppUpdateStatus.downloading
-                                              ? _updateService.progress
-                                                  .clamp(0.05, 1.0)
-                                              : null,
-                                          color: Colors.white,
-                                          backgroundColor: Colors.white
-                                              .withValues(alpha: 0.25),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 9),
-                                      Icon(
-                                        status == AppUpdateStatus.replacing
-                                            ? Icons.cleaning_services_rounded
-                                            : Icons.downloading_rounded,
-                                        size: 19,
-                                        color: Colors.white,
-                                      ),
-                                      const SizedBox(width: 9),
-                                      Flexible(
-                                        child: Text(
-                                          bytesText.isNotEmpty
-                                              ? '$percent%  •  $bytesText'
-                                              : '$percent%',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: GoogleFonts.jetBrainsMono(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                    ] else if (isReadyToInstall) ...[
-                                      const Icon(
-                                        Icons.install_mobile_rounded,
-                                        size: 20,
-                                        color: Colors.white,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        status ==
-                                                AppUpdateStatus.needsPermission
-                                            ? 'Allow & Install'
-                                            : 'Install Update',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ] else if (isError) ...[
-                                      const Icon(
-                                        Icons.refresh_rounded,
-                                        size: 20,
-                                        color: Colors.red,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'Update',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.red,
-                                        ),
-                                      ),
-                                    ] else ...[
-                                      const Icon(
-                                        Icons.system_update_rounded,
-                                        size: 20,
-                                        color: Colors.white,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'Update',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+          final totalSize = _updateService.formatTotalApkSize();
+          final versionLabel = _updateService.remoteVersionName.isNotEmpty
+              ? 'v${_updateService.currentVersionName} → v${_updateService.remoteVersionName}'
+              : 'Installed v${_updateService.currentVersionName}';
+
+          return AnimatedSize(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!isBusy) ...[
+                  _buildUpdateMetaStrip(
+                    theme,
+                    versionLabel: versionLabel,
+                    totalSize: totalSize,
+                    isReadyToInstall: isReadyToInstall,
                   ),
-                  if (isReadyToInstall) ...[
-                    const SizedBox(width: 10),
-                    BouncyTap(
-                      onTap: () {
-                        SoundService().playClick();
-                        _showUpdateWarningHoverPage();
-                      },
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: theme.bg,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: theme.border, width: 1.2),
-                        ),
-                        child: Icon(
-                          Icons.refresh_rounded,
-                          size: 22,
-                          color: theme.text,
-                        ),
-                      ),
-                    ),
-                  ],
+                  const SizedBox(height: 12),
                 ],
-              ),
-              if ((isError || status == AppUpdateStatus.needsPermission) &&
-                  _updateService.message.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: isBusy
+                      ? _UpdateProgressDashboard(
+                          key: const ValueKey('update_progress_dashboard'),
+                          theme: theme,
+                          service: _updateService,
+                          onCancel: () {
+                            SoundService().playClick();
+                            _updateService.cancelUpdate();
+                          },
+                        )
+                      : _buildUpdateActionRow(
+                          theme,
+                          status: status,
+                          isReadyToInstall: isReadyToInstall,
+                          isError: isError,
+                        ),
+                ),
+                if ((isError ||
+                        status == AppUpdateStatus.needsPermission ||
+                        status == AppUpdateStatus.ready ||
+                        status == AppUpdateStatus.installing) &&
+                    _updateService.message.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _buildUpdateStatusNote(
+                    theme,
+                    status: status,
+                    isError: isError,
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildUpdateMetaStrip(
+    StationeryTheme theme, {
+    required String versionLabel,
+    required String totalSize,
+    required bool isReadyToInstall,
+  }) {
+    final bool hasNew = _updateService.updateAvailable;
+    final Color chipColor = hasNew
+        ? theme.primary
+        : (isReadyToInstall ? const Color(0xFF10B981) : theme.textSecondary);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: theme.bg,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: theme.border, width: 1.0),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: chipColor,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  _updateService.message,
+                  versionLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11.5,
+                    fontSize: 12.2,
+                    fontWeight: FontWeight.w700,
+                    color: theme.text,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  _updateService.isCheckingRemote
+                      ? 'Checking github.com/AyushHarinkhede/Tooler...'
+                      : totalSize.isNotEmpty
+                          ? 'APK Size: $totalSize${_updateService.commitSha.isNotEmpty ? " • #${_updateService.commitSha}" : ""}'
+                          : 'GitHub Main • Tap sync to check APK size',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w600,
-                    color: isError ? Colors.red : theme.primary,
+                    color: theme.textSecondary,
                   ),
                 ),
               ],
-            ],
-          );
-        },
+            ),
+          ),
+          const SizedBox(width: 6),
+          BouncyTap(
+            key: const ValueKey('update_check_btn'),
+            onTap: _updateService.isCheckingRemote
+                ? null
+                : () {
+                    SoundService().playClick();
+                    _updateService.checkForUpdate();
+                  },
+            child: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: theme.cardBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: theme.border),
+              ),
+              child: _updateService.isCheckingRemote
+                  ? SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: theme.primary,
+                      ),
+                    )
+                  : Icon(
+                      Icons.sync_rounded,
+                      size: 16,
+                      color: theme.primary,
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUpdateActionRow(
+    StationeryTheme theme, {
+    required AppUpdateStatus status,
+    required bool isReadyToInstall,
+    required bool isError,
+  }) {
+    return Row(
+      key: ValueKey('update_action_${status.name}'),
+      children: [
+        Expanded(
+          child: BouncyTap(
+            onTap: () {
+              if (isReadyToInstall) {
+                SoundService().playClick();
+                _updateService.launchPendingInstall();
+              } else {
+                _showUpdateWarningHoverPage();
+              }
+            },
+            scaleFraction: 0.97,
+            child: Container(
+              height: 50,
+              decoration: BoxDecoration(
+                gradient: isError
+                    ? null
+                    : LinearGradient(
+                        colors: isReadyToInstall
+                            ? const [Color(0xFF059669), Color(0xFF10B981)]
+                            : [
+                                theme.primary,
+                                theme.primary.withValues(alpha: 0.85),
+                              ],
+                      ),
+                color: isError ? Colors.red.withValues(alpha: 0.12) : null,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(
+                  color: isError
+                      ? Colors.red.withValues(alpha: 0.5)
+                      : (isReadyToInstall
+                          ? const Color(0xFF10B981)
+                          : theme.primary),
+                  width: 1.2,
+                ),
+                boxShadow: isError
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: (isReadyToInstall
+                                  ? const Color(0xFF10B981)
+                                  : theme.primary)
+                              .withValues(alpha: 0.24),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    isReadyToInstall
+                        ? Icons.install_mobile_rounded
+                        : (isError
+                            ? Icons.refresh_rounded
+                            : Icons.system_update_rounded),
+                    size: 19,
+                    color: isError ? Colors.red : Colors.white,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      isReadyToInstall
+                          ? (status == AppUpdateStatus.needsPermission
+                              ? 'Allow & Install'
+                              : 'Install Update')
+                          : 'Update',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: isError ? Colors.red : Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (isReadyToInstall) ...[
+          const SizedBox(width: 10),
+          BouncyTap(
+            onTap: () {
+              SoundService().playClick();
+              _showUpdateWarningHoverPage();
+            },
+            child: Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                color: theme.bg,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: theme.border, width: 1.2),
+              ),
+              child: Icon(
+                Icons.refresh_rounded,
+                size: 21,
+                color: theme.text,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildUpdateStatusNote(
+    StationeryTheme theme, {
+    required AppUpdateStatus status,
+    required bool isError,
+  }) {
+    final Color noteColor = isError
+        ? Colors.red
+        : (status == AppUpdateStatus.needsPermission
+            ? const Color(0xFFF59E0B)
+            : const Color(0xFF10B981));
+    final IconData icon = isError
+        ? Icons.error_outline_rounded
+        : (status == AppUpdateStatus.needsPermission
+            ? Icons.admin_panel_settings_outlined
+            : Icons.verified_rounded);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+      decoration: BoxDecoration(
+        color: noteColor.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: noteColor.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: noteColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _updateService.message,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: theme.text,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2090,4 +2254,488 @@ class _AnimatedColorPaletteSliderState
       ],
     );
   }
+}
+
+/// ---------------------------------------------------------------------------
+/// MATURE ANIMATED GITHUB APK UPDATE DASHBOARD & SHIMMER PROGRESS PAINTER
+/// ---------------------------------------------------------------------------
+class _UpdateProgressDashboard extends StatefulWidget {
+  final StationeryTheme theme;
+  final AppUpdateService service;
+  final VoidCallback onCancel;
+
+  const _UpdateProgressDashboard({
+    super.key,
+    required this.theme,
+    required this.service,
+    required this.onCancel,
+  });
+
+  @override
+  State<_UpdateProgressDashboard> createState() =>
+      _UpdateProgressDashboardState();
+}
+
+class _UpdateProgressDashboardState extends State<_UpdateProgressDashboard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _sweepCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _sweepCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _sweepCtrl.dispose();
+    super.dispose();
+  }
+
+  int _stageIndex(AppUpdateStatus status) {
+    switch (status) {
+      case AppUpdateStatus.checking:
+        return 0;
+      case AppUpdateStatus.downloading:
+        return 1;
+      case AppUpdateStatus.verifying:
+      case AppUpdateStatus.replacing:
+        return 2;
+      case AppUpdateStatus.ready:
+      case AppUpdateStatus.installing:
+        return 3;
+      default:
+        return 0;
+    }
+  }
+
+  String _stageTitle(AppUpdateStatus status) {
+    switch (status) {
+      case AppUpdateStatus.checking:
+        return 'Connecting to GitHub...';
+      case AppUpdateStatus.downloading:
+        return 'Downloading Tooler.apk';
+      case AppUpdateStatus.verifying:
+        return 'Verifying APK Package';
+      case AppUpdateStatus.replacing:
+        return 'Preparing Clean Update';
+      default:
+        return 'Updating Tooler...';
+    }
+  }
+
+  IconData _stageIcon(AppUpdateStatus status) {
+    switch (status) {
+      case AppUpdateStatus.checking:
+        return Icons.cloud_sync_rounded;
+      case AppUpdateStatus.downloading:
+        return Icons.downloading_rounded;
+      case AppUpdateStatus.verifying:
+        return Icons.verified_user_rounded;
+      case AppUpdateStatus.replacing:
+        return Icons.cleaning_services_rounded;
+      default:
+        return Icons.system_update_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final service = widget.service;
+    final status = service.status;
+    final percent = service.percent;
+    final bytesText = service.formatBytesProgress();
+    final totalApkText = service.formatTotalApkSize();
+    final speedEta = service.formatSpeedAndEta();
+    final activeStage = _stageIndex(status);
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([service, _sweepCtrl]),
+      builder: (context, _) {
+        final double pulse =
+            0.5 + 0.5 * math.sin(_sweepCtrl.value * math.pi * 2.0);
+        final double barValue = status == AppUpdateStatus.downloading
+            ? service.progress.clamp(0.02, 1.0)
+            : (status == AppUpdateStatus.verifying ||
+                    status == AppUpdateStatus.replacing
+                ? 1.0
+                : 0.08);
+
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: theme.bg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: theme.primary.withValues(alpha: 0.35 + 0.2 * pulse),
+              width: 1.3,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: theme.primary.withValues(alpha: 0.08 + 0.07 * pulse),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 1. Header with animated halo + single CircularProgressIndicator + Cancel
+              Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 34 + 6 * pulse,
+                          height: 34 + 6 * pulse,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: theme.primary
+                                .withValues(alpha: 0.12 + 0.08 * (1 - pulse)),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 32,
+                          height: 32,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.6,
+                            value: status == AppUpdateStatus.downloading
+                                ? service.progress.clamp(0.03, 1.0)
+                                : null,
+                            color: theme.primary,
+                            backgroundColor:
+                                theme.primary.withValues(alpha: 0.18),
+                          ),
+                        ),
+                        Icon(
+                          _stageIcon(status),
+                          size: 16,
+                          color: theme.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _stageTitle(status),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: theme.text,
+                          ),
+                        ),
+                        Text(
+                          service.message.isNotEmpty
+                              ? service.message
+                              : service.sourceLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (status == AppUpdateStatus.checking ||
+                      status == AppUpdateStatus.downloading)
+                    IconButton(
+                      key: const ValueKey('update_cancel_btn'),
+                      onPressed: widget.onCancel,
+                      tooltip: 'Cancel download',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+
+              const SizedBox(height: 12),
+
+              // 2. Live Percentage, APK Size & Speed/ETA Telemetry
+              Row(
+                key: const ValueKey('update_telemetry_row'),
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '$percent%',
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 23,
+                      fontWeight: FontWeight.w800,
+                      color: theme.primary,
+                      height: 1.0,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          bytesText.isNotEmpty
+                              ? 'APK Size: $bytesText'
+                              : (totalApkText.isNotEmpty
+                                  ? 'APK Size: $totalApkText'
+                                  : 'Resolving APK Size...'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
+                          ),
+                        ),
+                        if (speedEta.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            speedEta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 9),
+
+              // 3. Smooth Animated Shimmer Loading Bar
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0.0, end: barValue),
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (context, smoothProgress, _) {
+                  return SizedBox(
+                    key: const ValueKey('update_linear_progress_bar'),
+                    height: 12,
+                    width: double.infinity,
+                    child: CustomPaint(
+                      painter: _UpdateShimmerBarPainter(
+                        progress: smoothProgress,
+                        shimmerPhase: _sweepCtrl.value,
+                        indeterminate: status == AppUpdateStatus.checking,
+                        primaryColor: theme.primary,
+                        trackColor: theme.border.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 12),
+
+              // 4. 4-Step Mature Pipeline Stepper
+              _buildPipelineStepper(theme, activeStage),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPipelineStepper(StationeryTheme theme, int activeStage) {
+    const labels = ['Connect', 'Download', 'Verify', 'Install'];
+    return Row(
+      children: List.generate(labels.length, (i) {
+        final bool done = i < activeStage;
+        final bool active = i == activeStage;
+        final Color dotColor = (done || active)
+            ? theme.primary
+            : theme.textSecondary.withValues(alpha: 0.35);
+
+        return Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 2,
+                      color: i == 0
+                          ? Colors.transparent
+                          : (i <= activeStage
+                              ? theme.primary.withValues(alpha: 0.65)
+                              : theme.border),
+                    ),
+                  ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: active ? 18 : 15,
+                    height: active ? 18 : 15,
+                    decoration: BoxDecoration(
+                      color: done
+                          ? theme.primary
+                          : (active
+                              ? theme.primary.withValues(alpha: 0.16)
+                              : Colors.transparent),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: dotColor, width: 1.5),
+                    ),
+                    child: done
+                        ? const Icon(Icons.check_rounded,
+                            size: 10, color: Colors.white)
+                        : (active
+                            ? Center(
+                                child: Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: theme.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              )
+                            : null),
+                  ),
+                  Expanded(
+                    child: Container(
+                      height: 2,
+                      color: i == labels.length - 1
+                          ? Colors.transparent
+                          : (i < activeStage
+                              ? theme.primary.withValues(alpha: 0.65)
+                              : theme.border),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                labels[i],
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 9.5,
+                  fontWeight:
+                      active || done ? FontWeight.w800 : FontWeight.w600,
+                  color: active || done ? theme.text : theme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+  }
+}
+
+class _UpdateShimmerBarPainter extends CustomPainter {
+  final double progress;
+  final double shimmerPhase;
+  final bool indeterminate;
+  final Color primaryColor;
+  final Color trackColor;
+
+  const _UpdateShimmerBarPainter({
+    required this.progress,
+    required this.shimmerPhase,
+    required this.indeterminate,
+    required this.primaryColor,
+    required this.trackColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = Radius.circular(size.height / 2);
+    final trackRect = Offset.zero & size;
+    final trackRRect = RRect.fromRectAndRadius(trackRect, radius);
+
+    canvas.drawRRect(trackRRect, Paint()..color = trackColor);
+    canvas.save();
+    canvas.clipRRect(trackRRect);
+
+    final double barLeft;
+    final double barRight;
+    if (indeterminate) {
+      final span = size.width * 0.34;
+      final start = (shimmerPhase * (size.width + span)) - span;
+      barLeft = start.clamp(0.0, size.width);
+      barRight = (start + span).clamp(0.0, size.width);
+    } else {
+      barLeft = 0.0;
+      barRight = (size.width * progress.clamp(0.0, 1.0));
+    }
+
+    if (barRight > barLeft) {
+      final fillRect = Rect.fromLTRB(barLeft, 0.0, barRight, size.height);
+      final fillPaint = Paint()
+        ..shader = LinearGradient(
+          colors: [
+            primaryColor.withValues(alpha: 0.82),
+            primaryColor,
+          ],
+        ).createShader(fillRect);
+      canvas.drawRRect(RRect.fromRectAndRadius(fillRect, radius), fillPaint);
+
+      // Moving diagonal highlight glint
+      final sweepW = size.width * 0.28;
+      final sweepX = ((shimmerPhase * (size.width + sweepW)) - sweepW)
+          .clamp(barLeft - sweepW, barRight);
+      if (sweepX < barRight) {
+        final glintRect = Rect.fromLTWH(sweepX, 0.0, sweepW, size.height);
+        final visibleGlint = glintRect.intersect(fillRect);
+        if (visibleGlint.width > 0) {
+          final glintPaint = Paint()
+            ..shader = LinearGradient(
+              begin: const Alignment(-0.8, -1.0),
+              end: const Alignment(0.8, 1.0),
+              colors: [
+                Colors.white.withValues(alpha: 0.0),
+                Colors.white.withValues(alpha: 0.36),
+                Colors.white.withValues(alpha: 0.0),
+              ],
+            ).createShader(glintRect);
+          canvas.drawRect(visibleGlint, glintPaint);
+        }
+      }
+
+      // Soft tip highlight
+      if (!indeterminate && barRight > 8) {
+        canvas.drawCircle(
+          Offset(barRight - 3.5, size.height / 2),
+          2.6,
+          Paint()..color = Colors.white.withValues(alpha: 0.75),
+        );
+      }
+    }
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _UpdateShimmerBarPainter old) =>
+      old.progress != progress ||
+      old.shimmerPhase != shimmerPhase ||
+      old.indeterminate != indeterminate ||
+      old.primaryColor != primaryColor ||
+      old.trackColor != trackColor;
 }

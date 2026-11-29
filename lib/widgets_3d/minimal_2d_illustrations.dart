@@ -606,6 +606,10 @@ class _IllustrationPainter extends CustomPainter {
       case 'numerals':
         _drawNumber(canvas, w, h, p, fillAccent);
         break;
+      case 'nfc':
+      case 'nfc_reader':
+        _drawNfc(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1407,6 +1411,35 @@ class _IllustrationPainter extends CustomPainter {
     canvas.drawLine(Offset(w * 0.22, h * 0.40), Offset(w * 0.78, h * 0.40), p);
     canvas.drawLine(Offset(w * 0.20, h * 0.60), Offset(w * 0.76, h * 0.60), p);
     canvas.drawCircle(Offset(w * 0.72, h * 0.24), w * 0.055, fill);
+  }
+
+  void _drawNfc(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    final cardRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.16, h * 0.24, w * 0.68, h * 0.52),
+      Radius.circular(w * 0.10),
+    );
+    canvas.drawRRect(cardRect, p);
+
+    final wavePaint = Paint()
+      ..color = fill.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+
+    // Chip dot inside left of card
+    canvas.drawCircle(Offset(w * 0.31, h * 0.50), w * 0.055, fill);
+
+    // Three curved contactless NFC signal arcs
+    for (int i = 0; i < 3; i++) {
+      final rad = w * (0.14 + i * 0.09);
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset(w * 0.34, h * 0.50), radius: rad),
+        -math.pi * 0.26,
+        math.pi * 0.52,
+        false,
+        i == 1 ? wavePaint : p,
+      );
+    }
   }
 
   @override

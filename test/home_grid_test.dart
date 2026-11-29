@@ -88,6 +88,7 @@ void main() {
     expect(stepsFinder, findsOneWidget);
     expect(clockFinder, findsOneWidget);
     expect(find.text('Number'), findsOneWidget);
+    expect(find.text('NFC Reader'), findsOneWidget);
     expect(find.text('Noise Capture'), findsOneWidget);
     expect(find.text('NoiseCapture'), findsNothing);
 
