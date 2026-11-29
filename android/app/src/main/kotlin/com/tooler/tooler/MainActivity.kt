@@ -69,6 +69,8 @@ open class MainActivity : FlutterActivity() {
     private val DEVICE_TEST_CHANNEL = "com.tooler.tooler/device_test"
     private val DEVICE_TEST_EVENTS_CHANNEL = "com.tooler.tooler/device_test_events"
     private val SOS_CHANNEL = "com.tooler.tooler/sos"
+    private val QR_CHANNEL = "com.tooler.tooler/qr"
+    private val QR_EVENTS_CHANNEL = "com.tooler.tooler/qr_events"
 
     private var fmSpeakerOverride = false
 
@@ -80,6 +82,7 @@ open class MainActivity : FlutterActivity() {
     private var nfcEngine: ToolerNfcEngine? = null
     private var deviceTestEngine: ToolerDeviceTestEngine? = null
     private var sosEngine: ToolerSosEngine? = null
+    private var qrEngine: ToolerQrEngine? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingNfcLaunchUri: String? = null
 
@@ -236,11 +239,17 @@ open class MainActivity : FlutterActivity() {
         } else if (requestCode == 9055) {
             val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
             deviceTestEngine?.handleCameraPermissionResult(granted)
+        } else {
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            qrEngine?.handlePermissionResult(requestCode, granted)
         }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (qrEngine?.handleActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
         if (requestCode == 9042) {
             val resCallback = pendingTrashDeleteResult
             val base = pendingTrashBaseData ?: emptyMap()
@@ -2000,6 +2009,96 @@ open class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Native Camera2 + ZXing QR Scanner, Gallery Decoder & High-Res PNG Export
+        val qr = ToolerQrEngine(this, flutterEngine.renderer)
+        qrEngine = qr
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, QR_EVENTS_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    qr.eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    qr.eventSink = null
+                }
+            }
+        )
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, QR_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startScanner" -> {
+                    val facing = call.argument<String>("facing") ?: "back"
+                    val torch = call.argument<Boolean>("torch") ?: false
+                    qr.startScanner(facing, torch) { info ->
+                        result.success(info)
+                    }
+                }
+                "stopScanner" -> {
+                    qr.stopScanner()
+                    result.success(true)
+                }
+                "setScannerPaused" -> {
+                    val paused = call.argument<Boolean>("paused") ?: false
+                    qr.setScannerPaused(paused)
+                    result.success(true)
+                }
+                "resetDedupeCooldown" -> {
+                    qr.resetDedupeCooldown()
+                    result.success(true)
+                }
+                "setTorch" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    result.success(qr.setTorch(enabled))
+                }
+                "setZoom" -> {
+                    val zoom = (call.argument<Number>("zoom")?.toFloat() ?: 1.0f)
+                    result.success(qr.setZoom(zoom).toDouble())
+                }
+                "scanGalleryImage" -> {
+                    qr.launchGalleryScanPicker { info ->
+                        result.success(info)
+                    }
+                }
+                "pickLogoImage" -> {
+                    qr.launchLogoPicker { info ->
+                        result.success(info)
+                    }
+                }
+                "shareQrPng" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val fileName = call.argument<String>("fileName") ?: "Tooler_QR.png"
+                    if (bytes == null) {
+                        result.success(mapOf("ok" to false, "error" to "Empty PNG bytes"))
+                    } else {
+                        result.success(qr.shareQrPng(bytes, fileName))
+                    }
+                }
+                "saveQrToAppStorage" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val fileName = call.argument<String>("fileName") ?: "Tooler_QR.png"
+                    if (bytes == null) {
+                        result.success(mapOf("ok" to false, "error" to "Empty PNG bytes"))
+                    } else {
+                        result.success(qr.saveQrToAppStorage(bytes, fileName))
+                    }
+                }
+                "saveQrToGallery" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val fileName = call.argument<String>("fileName") ?: "Tooler_QR.png"
+                    if (bytes == null) {
+                        result.success(mapOf("ok" to false, "error" to "Empty PNG bytes"))
+                    } else {
+                        thread(name = "ToolerQrGallerySave", isDaemon = true) {
+                            val saved = qr.saveQrToGallery(bytes, fileName)
+                            runOnUiThread { result.success(saved) }
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private data class HardwareSpec(
@@ -3285,6 +3384,9 @@ open class MainActivity : FlutterActivity() {
         stopNativeAlarm()
         try {
             sosEngine?.stopAllSosOutputs()
+        } catch (_: Exception) {}
+        try {
+            qrEngine?.stopScanner()
         } catch (_: Exception) {}
         try {
             alarmSoundPool?.release()

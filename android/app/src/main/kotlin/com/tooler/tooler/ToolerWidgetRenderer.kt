@@ -770,6 +770,14 @@ object ToolerWidgetRenderer {
                 canvas.drawLine(s * 0.43f, s * 0.24f, s * 0.43f, s * 0.76f, stroke)
                 canvas.drawLine(s * 0.63f, s * 0.24f, s * 0.63f, s * 0.76f, stroke)
             }
+            "qr_scan" -> {
+                canvas.drawRoundRect(RectF(s * 0.22f, s * 0.22f, s * 0.44f, s * 0.44f), s * 0.05f, s * 0.05f, stroke)
+                canvas.drawRoundRect(RectF(s * 0.56f, s * 0.22f, s * 0.78f, s * 0.44f), s * 0.05f, s * 0.05f, stroke)
+                canvas.drawRoundRect(RectF(s * 0.22f, s * 0.56f, s * 0.44f, s * 0.78f), s * 0.05f, s * 0.05f, stroke)
+                canvas.drawRect(RectF(s * 0.58f, s * 0.58f, s * 0.67f, s * 0.67f), accentFill)
+                canvas.drawRect(RectF(s * 0.69f, s * 0.69f, s * 0.78f, s * 0.78f), stroke)
+                canvas.drawLine(s * 0.16f, s * 0.50f, s * 0.84f, s * 0.50f, accentStroke)
+            }
             else -> {
                 canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.24f, accentFill)
             }

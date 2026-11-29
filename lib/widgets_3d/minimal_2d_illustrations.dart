@@ -619,6 +619,9 @@ class _IllustrationPainter extends CustomPainter {
       case 'table':
         _drawTable(canvas, w, h, p, fillAccent);
         break;
+      case 'qr_scan':
+        _drawQrScan(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1531,6 +1534,55 @@ class _IllustrationPainter extends CustomPainter {
     canvas.drawLine(Offset(w * 0.18, h * 0.59), Offset(w * 0.82, h * 0.59), p);
     canvas.drawLine(Offset(w * 0.42, h * 0.22), Offset(w * 0.42, h * 0.78), p);
     canvas.drawLine(Offset(w * 0.63, h * 0.22), Offset(w * 0.63, h * 0.78), p);
+  }
+
+  void _drawQrScan(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    // 3 Corner QR Finder Squares
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.20, h * 0.20, w * 0.24, h * 0.24),
+        Radius.circular(w * 0.05),
+      ),
+      p,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.56, h * 0.20, w * 0.24, h * 0.24),
+        Radius.circular(w * 0.05),
+      ),
+      p,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.20, h * 0.56, w * 0.24, h * 0.24),
+        Radius.circular(w * 0.05),
+      ),
+      p,
+    );
+
+    // Bottom-right data matrix blocks
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.57, h * 0.57, w * 0.11, h * 0.11),
+        Radius.circular(w * 0.025),
+      ),
+      fill,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.70, h * 0.70, w * 0.10, h * 0.10),
+        Radius.circular(w * 0.025),
+      ),
+      p,
+    );
+
+    // Horizontal holographic laser scan bar
+    final laser = Paint()
+      ..color = fill.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(w * 0.14, h * 0.50), Offset(w * 0.86, h * 0.50), laser);
   }
 
   @override

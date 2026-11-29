@@ -45,6 +45,7 @@ import 'nfc_reader_screen.dart';
 import 'device_test_screen.dart';
 import 'sos_screen.dart';
 import 'table_screen.dart';
+import 'qr_scan_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -98,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
     'device_test',
     'sos',
     'table',
+    'qr_scan',
     'tasks',
     'currency',
     'password',
@@ -911,6 +913,27 @@ class _HomeScreenState extends State<HomeScreen> {
           'biology', 'blood group', 'vitamins', 'dna', 'trig table', 'squares', 'cubes',
         ],
         'builder': (context) => TableScreen(theme: widget.theme),
+      },
+      {
+        'id': 'qr_scan',
+        'title': 'QR Scan',
+        'subtitle': 'API Scanner, Browser Push & Free QR Studio',
+        'category': 'Utilities',
+        'tag': 'Scanner',
+        'iconType': 'qr_scan',
+        'isFeatured': true,
+        'features': [
+          {'name': 'Animated Laser Scanner + Internet API', 'desc': 'Hardware Camera2 + ZXing decoder with redirect resolution & OpenFoodFacts lookup'},
+          {'name': 'Direct Browser Push & Universal Payloads', 'desc': 'Instantly moves scanned websites, UPI, Wi-Fi, contacts & events into action'},
+          {'name': 'QR Generator (Link, Text, Wi-Fi, Contact, UPI, Event)', 'desc': 'Full payload creation with Share, Save, Gallery Export & Copy Text actions'},
+          {'name': 'Free Custom QR Style Studio', 'desc': 'Custom colours, dot shapes, center logo/image & 4K high-resolution PNG unlocked free'},
+        ],
+        'keywords': [
+          'qr', 'qr scan', 'qr code', 'scanner', 'barcode', 'qr generator',
+          'make qr', 'create qr', 'wifi qr', 'upi qr', 'vcard', 'link qr',
+          'browser push', 'api scanner', 'custom logo qr', 'free style',
+        ],
+        'builder': (context) => QrScanScreen(theme: widget.theme),
       },
     ];
   }

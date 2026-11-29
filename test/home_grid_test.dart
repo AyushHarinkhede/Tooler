@@ -109,6 +109,7 @@ void main() {
     expect(find.text('Device Test'), findsOneWidget);
     expect(find.text('SOS'), findsOneWidget);
     expect(find.text('Table'), findsOneWidget);
+    expect(find.text('QR Scan'), findsOneWidget);
     expect(find.text('Noise Capture'), findsOneWidget);
     expect(find.text('NoiseCapture'), findsNothing);
 

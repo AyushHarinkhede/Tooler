@@ -2,5 +2,7 @@
 <paths>
     <external-files-path name="updates" path="updates/" />
     <files-path name="internal_updates" path="updates/" />
+    <files-path name="saved_qr" path="saved_qr/" />
+    <cache-path name="shared_qr" path="shared_qr/" />
     <external-path name="external_downloads" path="Download/" />
 </paths>

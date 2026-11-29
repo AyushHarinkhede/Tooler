@@ -32,6 +32,7 @@ import 'nfc_reader_screen.dart';
 import 'device_test_screen.dart';
 import 'sos_screen.dart';
 import 'table_screen.dart';
+import 'qr_scan_screen.dart';
 
 /// Direct Transparent Home Screen Floating Hover Page launched by Android Widgets.
 /// Floats directly on top of the user's phone Home Screen / Wallpaper without
@@ -310,6 +311,13 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           subtitle: 'Multiply 1–1L, Periodic 118, Roman, Binary, Greek & Science',
           tag: 'Reference',
           child: TableScreen(theme: t),
+        );
+      case 'qr_scan':
+        return _PopupToolMeta(
+          title: 'QR Scan',
+          subtitle: 'Live API QR Scanner, Direct Browser Push & Free Studio Generator',
+          tag: 'Scanner',
+          child: QrScanScreen(theme: t),
         );
       default:
         return _PopupToolMeta(

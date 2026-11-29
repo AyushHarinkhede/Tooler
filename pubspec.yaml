@@ -23,6 +23,7 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_local_notifications: ^18.0.1
   timezone: ^0.10.0
+  qr: ^4.0.1
 
 dev_dependencies:
   flutter_test:

@@ -30,7 +30,12 @@ import '../widgets_3d/tooler_character.dart';
 /// ---------------------------------------------------------------------------
 class BrowserScreen extends StatefulWidget {
   final StationeryTheme theme;
-  const BrowserScreen({super.key, required this.theme});
+  final String? initialUrl;
+  const BrowserScreen({
+    super.key,
+    required this.theme,
+    this.initialUrl,
+  });
 
   @override
   State<BrowserScreen> createState() => _BrowserScreenState();
@@ -100,6 +105,14 @@ class _BrowserScreenState extends State<BrowserScreen> {
     _initWebViewController();
     _subscribeDownloadEvents();
     _initPrivacyEngines();
+    final bootUrl = widget.initialUrl?.trim();
+    if (bootUrl != null && bootUrl.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _performSearchOrNavigate(bootUrl);
+        }
+      });
+    }
   }
 
   Future<void> _initPrivacyEngines() async {
