@@ -6,6 +6,7 @@ import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_hover_sheet.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 
 const String kRulerPinSvg = '''
 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -940,7 +941,7 @@ class _SizerScreenState extends State<SizerScreen> {
                 children: [
                   Expanded(
                     child: _buildModernSizeCard(
-                      flag: "🇺🇸",
+                      flag: "US",
                       region: "US / Canada",
                       size: sizes['US']!,
                       standard: "Scale 3 - 15",
@@ -949,7 +950,7 @@ class _SizerScreenState extends State<SizerScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _buildModernSizeCard(
-                      flag: "🇮🇳",
+                      flag: "IN",
                       region: "India / JP",
                       size: sizes['JP']!,
                       standard: "Scale 4 - 31",
@@ -962,7 +963,7 @@ class _SizerScreenState extends State<SizerScreen> {
                 children: [
                   Expanded(
                     child: _buildModernSizeCard(
-                      flag: "🇬🇧",
+                      flag: "GB",
                       region: "UK / AU",
                       size: sizes['UK']!,
                       standard: "Letters F - Z",
@@ -971,7 +972,7 @@ class _SizerScreenState extends State<SizerScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _buildModernSizeCard(
-                      flag: "🇪🇺",
+                      flag: "EU",
                       region: "Europe (EU)",
                       size: sizes['EU']!,
                       standard: "Circum. mm",
@@ -1011,7 +1012,7 @@ class _SizerScreenState extends State<SizerScreen> {
         children: [
           Row(
             children: [
-              Text(flag, style: const TextStyle(fontSize: 13)),
+              CountryFlagSvg(code: flag, width: 18, height: 12),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
@@ -1963,13 +1964,26 @@ class _SizerScreenState extends State<SizerScreen> {
                               width: 1.2,
                             ),
                           ),
-                          child: Text(
-                            isCommon ? "$w mm ★" : "$w mm",
-                            style: widget.theme.fontMono(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: isSel ? Colors.white : widget.theme.text,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                "$w mm",
+                                style: widget.theme.fontMono(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: isSel ? Colors.white : widget.theme.text,
+                                ),
+                              ),
+                              if (isCommon) ...[
+                                const SizedBox(width: 4),
+                                ToolerSvgIcon(
+                                  kind: ToolerSvgKind.star,
+                                  size: 11,
+                                  color: isSel ? Colors.white : widget.theme.primary,
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -3010,8 +3024,14 @@ class _InfiniteTapeRulerPainter extends CustomPainter {
 
     // 1. Draw Metric Scale on Left Edge (mm, cm, m)
     if (minY <= 40) {
+      final arrowPath = Path()
+        ..moveTo(6, 11.5)
+        ..lineTo(11, 8.0)
+        ..lineTo(11, 15.0)
+        ..close();
+      canvas.drawPath(arrowPath, Paint()..color = const Color(0xFF27AE60));
       tp.text = const TextSpan(
-        text: '◀ CM / MM',
+        text: 'CM / MM',
         style: TextStyle(
           color: Color(0xFF27AE60),
           fontSize: 9.0,
@@ -3020,7 +3040,7 @@ class _InfiniteTapeRulerPainter extends CustomPainter {
         ),
       );
       tp.layout();
-      tp.paint(canvas, const Offset(6, 6));
+      tp.paint(canvas, const Offset(14, 6));
     }
 
     for (int mm = startMm; mm <= endMm; mm++) {
@@ -3095,8 +3115,14 @@ class _InfiniteTapeRulerPainter extends CustomPainter {
     final int endSixteenth = (maxInch * 16).ceil().clamp(0, totalSixteenths);
 
     if (minY <= 40) {
+      final arrowPath = Path()
+        ..moveTo(w - 6, 11.5)
+        ..lineTo(w - 11, 8.0)
+        ..lineTo(w - 11, 15.0)
+        ..close();
+      canvas.drawPath(arrowPath, Paint()..color = const Color(0xFF0984E3));
       tp.text = const TextSpan(
-        text: 'INCHES ▶',
+        text: 'INCHES',
         style: TextStyle(
           color: Color(0xFF0984E3),
           fontSize: 9.0,
@@ -3105,7 +3131,7 @@ class _InfiniteTapeRulerPainter extends CustomPainter {
         ),
       );
       tp.layout();
-      tp.paint(canvas, Offset(w - 6 - tp.width, 6));
+      tp.paint(canvas, Offset(w - 14 - tp.width, 6));
     }
 
     for (int s = startSixteenth; s <= endSixteenth; s++) {

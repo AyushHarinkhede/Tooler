@@ -1,0 +1,232 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+/// UI-matched stationery vector icon variants replacing legacy emoji glyphs.
+enum ToolerSvgKind {
+  faceCool,
+  faceDizzy,
+  faceHappy,
+  faceFocus,
+  crown,
+  century,
+  sparkle,
+  medal,
+  pin,
+  hourglass,
+  checkCircle,
+  arrowLeft,
+  arrowRight,
+  arrowUp,
+  arrowDown,
+  skipNext,
+  heart,
+  star,
+  trophy,
+}
+
+/// Crisp vector SVG icon widget tinted dynamically to match Tooler's active theme.
+class ToolerSvgIcon extends StatelessWidget {
+  final ToolerSvgKind kind;
+  final double size;
+  final Color color;
+
+  const ToolerSvgIcon({
+    super.key,
+    required this.kind,
+    this.size = 16,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.string(
+      _rawSvgFor(kind),
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
+
+  static String _rawSvgFor(ToolerSvgKind kind) {
+    switch (kind) {
+      case ToolerSvgKind.faceCool:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M5.5 9.5h5v2.5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2V9.5z" fill="currentColor"/><path d="M13.5 9.5h5v2.5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2V9.5z" fill="currentColor"/><path d="M10.5 10.5h3"/><path d="M8.5 16c1.2 1.3 5.8 1.3 7 0"/></svg>''';
+      case ToolerSvgKind.faceDizzy:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 8.5l2.5 2.5m0-2.5L7.5 11"/><path d="M14 8.5l2.5 2.5m0-2.5L14 11"/><path d="M8.5 16.5c1.5-1.5 5.5-1.5 7 0"/></svg>''';
+      case ToolerSvgKind.faceHappy:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/><path d="M8 14.5c1.2 1.8 6.8 1.8 8 0"/></svg>''';
+      case ToolerSvgKind.faceFocus:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M7 7.5h3.5M14 15.5h-4"/></svg>''';
+      case ToolerSvgKind.crown:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4z"/><path d="M4 21h16"/></svg>''';
+      case ToolerSvgKind.century:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M6.5 9.5v5M10.5 9.5a2 2.5 0 1 0 0 5a2 2.5 0 1 0 0-5zM16.5 9.5a2 2.5 0 1 0 0 5a2 2.5 0 1 0 0-5z"/></svg>''';
+      case ToolerSvgKind.sparkle:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>''';
+      case ToolerSvgKind.medal:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="6"/><path d="M8.5 3h7L13 8.5h-2z"/></svg>''';
+      case ToolerSvgKind.pin:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.2-6-10.5a6 6 0 1 1 12 0C18 15.8 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg>''';
+      case ToolerSvgKind.hourglass:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7.5 3v4.5L12 12l4.5-4.5V3M7.5 21v-4.5L12 12l4.5 4.5V21"/></svg>''';
+      case ToolerSvgKind.checkCircle:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M8.5 12.2l2.4 2.4 4.8-5.2"/></svg>''';
+      case ToolerSvgKind.arrowLeft:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6-6l-6 6 6 6"/></svg>''';
+      case ToolerSvgKind.arrowRight:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6l6 6-6 6"/></svg>''';
+      case ToolerSvgKind.arrowUp:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6l6-6 6 6"/></svg>''';
+      case ToolerSvgKind.arrowDown:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6l6 6 6-6"/></svg>''';
+      case ToolerSvgKind.skipNext:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 7-10 7V5z" fill="currentColor"/><path d="M19 5v14"/></svg>''';
+      case ToolerSvgKind.heart:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.2C7 16.4 3.5 13.1 3.5 8.8A4.8 4.8 0 0 1 12 6a4.8 4.8 0 0 1 8.5 2.8c0 4.3-3.5 7.6-8.5 11.4z" fill="currentColor"/></svg>''';
+      case ToolerSvgKind.star:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z" fill="currentColor"/></svg>''';
+      case ToolerSvgKind.trophy:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v5M8 20h8"/></svg>''';
+    }
+  }
+}
+
+/// Crisp vector country/region SVG flag widget replacing Unicode flag emojis.
+class CountryFlagSvg extends StatelessWidget {
+  final String code;
+  final double width;
+  final double height;
+  final double borderRadius;
+
+  const CountryFlagSvg({
+    super.key,
+    required this.code,
+    this.width = 20,
+    this.height = 14,
+    this.borderRadius = 3.5,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final norm = code.trim().toUpperCase().split('_').first;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: SvgPicture.string(
+        svgForCountry(norm),
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+      ),
+    );
+  }
+
+  static String _h3(String c1, String c2, String c3) =>
+      '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="7" fill="$c1"/><rect y="6.6" width="30" height="7" fill="$c2"/><rect y="13.3" width="30" height="6.7" fill="$c3"/></svg>''';
+
+  static String _v3(String c1, String c2, String c3) =>
+      '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="10.2" height="20" fill="$c1"/><rect x="10" width="10.2" height="20" fill="$c2"/><rect x="20" width="10" height="20" fill="$c3"/></svg>''';
+
+  static String _h2(String c1, String c2) =>
+      '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="10" fill="$c1"/><rect y="10" width="30" height="10" fill="$c2"/></svg>''';
+
+  static String _nordic(String bg, String cross, [String? inner]) =>
+      '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="$bg"/><rect x="8" width="5" height="20" fill="$cross"/><rect y="7.5" width="30" height="5" fill="$cross"/>${inner != null ? '<rect x="9.3" width="2.4" height="20" fill="$inner"/><rect y="8.8" width="30" height="2.4" fill="$inner"/>' : ''}</svg>''';
+
+  static String svgForCountry(String iso) {
+    switch (iso) {
+      case 'IN':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="6.7" fill="#FF9933"/><rect y="6.7" width="30" height="6.7" fill="#FFFFFF"/><rect y="13.3" width="30" height="6.7" fill="#138808"/><circle cx="15" cy="10" r="2.4" fill="none" stroke="#000080" stroke-width="0.9"/><circle cx="15" cy="10" r="0.6" fill="#000080"/></svg>''';
+      case 'US':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#B22234"/><rect y="2.8" width="30" height="2.6" fill="#FFFFFF"/><rect y="8.2" width="30" height="2.6" fill="#FFFFFF"/><rect y="13.6" width="30" height="2.6" fill="#FFFFFF"/><rect width="13.5" height="10.8" fill="#3C3B6E"/><circle cx="3.5" cy="3" r="0.8" fill="#FFFFFF"/><circle cx="7" cy="3" r="0.8" fill="#FFFFFF"/><circle cx="10.5" cy="3" r="0.8" fill="#FFFFFF"/><circle cx="5.2" cy="5.5" r="0.8" fill="#FFFFFF"/><circle cx="8.8" cy="5.5" r="0.8" fill="#FFFFFF"/><circle cx="3.5" cy="8" r="0.8" fill="#FFFFFF"/><circle cx="7" cy="8" r="0.8" fill="#FFFFFF"/><circle cx="10.5" cy="8" r="0.8" fill="#FFFFFF"/></svg>''';
+      case 'GB':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#012169"/><path d="M0 0L30 20M30 0L0 20" stroke="#FFFFFF" stroke-width="3.6"/><path d="M0 0L30 20M30 0L0 20" stroke="#C8102E" stroke-width="1.8"/><rect x="12.2" width="5.6" height="20" fill="#FFFFFF"/><rect y="7.2" width="30" height="5.6" fill="#FFFFFF"/><rect x="13.2" width="3.6" height="20" fill="#C8102E"/><rect y="8.2" width="30" height="3.6" fill="#C8102E"/></svg>''';
+      case 'EU':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#003399"/><circle cx="15" cy="4.2" r="0.9" fill="#FFCC00"/><circle cx="19" cy="5.7" r="0.9" fill="#FFCC00"/><circle cx="20.6" cy="10" r="0.9" fill="#FFCC00"/><circle cx="19" cy="14.3" r="0.9" fill="#FFCC00"/><circle cx="15" cy="15.8" r="0.9" fill="#FFCC00"/><circle cx="11" cy="14.3" r="0.9" fill="#FFCC00"/><circle cx="9.4" cy="10" r="0.9" fill="#FFCC00"/><circle cx="11" cy="5.7" r="0.9" fill="#FFCC00"/></svg>''';
+      case 'CA':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#FF0000"/><rect x="7.5" width="15" height="20" fill="#FFFFFF"/><path d="M15 4.2l1.2 3.2 2.5-.6-.8 2.4 1.8.8-2.4 1.2.4 2.2-2.7-1v3.2h-.1-1v-3.2l-2.6 1 .4-2.2-2.4-1.2 1.8-.8-.8-2.4 2.5.6z" fill="#FF0000"/></svg>''';
+      case 'AU':
+      case 'NZ':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#00008B"/><rect width="13.5" height="10" fill="#012169"/><rect x="5.5" width="2.5" height="10" fill="#FFFFFF"/><rect y="3.8" width="13.5" height="2.4" fill="#FFFFFF"/><rect x="6" width="1.5" height="10" fill="#C8102E"/><rect y="4.3" width="13.5" height="1.4" fill="#C8102E"/><circle cx="22" cy="5" r="1.2" fill="#FFFFFF"/><circle cx="25.5" cy="9" r="1.1" fill="#FFFFFF"/><circle cx="21" cy="11.5" r="1.1" fill="#FFFFFF"/><circle cx="23" cy="15.5" r="1.2" fill="#FFFFFF"/></svg>''';
+      case 'JP':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#FFFFFF"/><circle cx="15" cy="10" r="5.5" fill="#BC002D"/></svg>''';
+      case 'KR':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#FFFFFF"/><path d="M15 5a5 5 0 0 1 0 10a2.5 2.5 0 0 0 0-5a2.5 2.5 0 0 1 0-5z" fill="#CD2E3A"/><path d="M15 15a5 5 0 0 1 0-10a2.5 2.5 0 0 1 0 5a2.5 2.5 0 0 0 0 5z" fill="#0047A0"/><rect x="4" y="4" width="3.5" height="1.2" fill="#111111"/><rect x="22.5" y="14.8" width="3.5" height="1.2" fill="#111111"/></svg>''';
+      case 'SG':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="10" fill="#EF3340"/><rect y="10" width="30" height="10" fill="#FFFFFF"/><circle cx="7.5" cy="5" r="3" fill="#FFFFFF"/><circle cx="8.8" cy="5" r="2.5" fill="#EF3340"/></svg>''';
+      case 'BD':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#006A4E"/><circle cx="13.5" cy="10" r="5.2" fill="#F42A41"/></svg>''';
+      case 'NP':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#003893"/><path d="M5 1.5L22 9.5H12L23 18.5H5z" fill="#DC143C" stroke="#FFFFFF" stroke-width="1.2"/></svg>''';
+      case 'LK':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#FFBE29"/><rect x="1.5" y="1.5" width="4.5" height="17" fill="#00534E"/><rect x="6" y="1.5" width="4.5" height="17" fill="#EB7400"/><rect x="12" y="2" width="16" height="16" fill="#8D153A"/></svg>''';
+      case 'AE':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect x="7" width="23" height="6.7" fill="#00732F"/><rect x="7" y="6.7" width="23" height="6.7" fill="#FFFFFF"/><rect x="7" y="13.3" width="23" height="6.7" fill="#000000"/><rect width="7.5" height="20" fill="#FF0000"/></svg>''';
+      case 'SA':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#006C35"/><rect x="7" y="12.5" width="16" height="1.6" fill="#FFFFFF"/><rect x="9" y="6.5" width="12" height="3" rx="1" fill="#FFFFFF"/></svg>''';
+      case 'QA':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#8D1B3D"/><path d="M0 0h9l3 2.5-3 2.5 3 2.5-3 2.5 3 2.5-3 2.5 3 2.5-3 2.5H0z" fill="#FFFFFF"/></svg>''';
+      case 'TR':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#E30A17"/><circle cx="11.5" cy="10" r="4.5" fill="#FFFFFF"/><circle cx="12.8" cy="10" r="3.6" fill="#E30A17"/><circle cx="18.2" cy="10" r="1.5" fill="#FFFFFF"/></svg>''';
+      case 'EG':
+        return _h3('#CE1126', '#FFFFFF', '#000000');
+      case 'DE':
+        return _h3('#000000', '#DD0000', '#FFCE00');
+      case 'AT':
+        return _h3('#ED2939', '#FFFFFF', '#ED2939');
+      case 'NL':
+        return _h3('#AE1C28', '#FFFFFF', '#21468B');
+      case 'RU':
+        return _h3('#FFFFFF', '#0039A6', '#D52B1E');
+      case 'AR':
+        return _h3('#74ACDF', '#FFFFFF', '#74ACDF');
+      case 'CO':
+        return _h3('#FCD116', '#003893', '#CE1126');
+      case 'TH':
+        return _h3('#A51931', '#FFFFFF', '#2D2A4A');
+      case 'ID':
+        return _h2('#FF0000', '#FFFFFF');
+      case 'PL':
+        return _h2('#FFFFFF', '#DC143C');
+      case 'FR':
+        return _v3('#0055A4', '#FFFFFF', '#EF4135');
+      case 'IT':
+        return _v3('#009246', '#FFFFFF', '#CE2B37');
+      case 'IE':
+        return _v3('#169B62', '#FFFFFF', '#FF883E');
+      case 'MX':
+        return _v3('#006847', '#FFFFFF', '#CE1126');
+      case 'NG':
+        return _v3('#008751', '#FFFFFF', '#008751');
+      case 'ES':
+        return _h3('#AA151B', '#F1BF00', '#AA151B');
+      case 'CH':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#FF0000"/><rect x="13" y="4" width="4" height="12" fill="#FFFFFF"/><rect x="9" y="8" width="12" height="4" fill="#FFFFFF"/></svg>''';
+      case 'SE':
+        return _nordic('#006AA7', '#FECC02');
+      case 'NO':
+        return _nordic('#BA0C2F', '#FFFFFF', '#00205B');
+      case 'GR':
+        return _h3('#0D5EAF', '#FFFFFF', '#0D5EAF');
+      case 'MY':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#CC0001"/><rect y="3.5" width="30" height="3" fill="#FFFFFF"/><rect y="9.5" width="30" height="3" fill="#FFFFFF"/><rect y="15.5" width="30" height="3" fill="#FFFFFF"/><rect width="14" height="11" fill="#010066"/><circle cx="7" cy="5.5" r="3" fill="#FFCC00"/><circle cx="8.2" cy="5.5" r="2.4" fill="#010066"/></svg>''';
+      case 'PH':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="10" fill="#0038A8"/><rect y="10" width="30" height="10" fill="#CE1126"/><path d="M0 0L13 10L0 20z" fill="#FFFFFF"/><circle cx="4.8" cy="10" r="2.2" fill="#FCD116"/></svg>''';
+      case 'VN':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#DA251D"/><path d="M15 4.2l1.6 4.4h4.6l-3.7 2.7 1.4 4.4L15 13l-3.9 2.7 1.4-4.4-3.7-2.7h4.6z" fill="#FFFF00"/></svg>''';
+      case 'BR':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#009C3B"/><path d="M15 2.5L26.5 10L15 17.5L3.5 10z" fill="#FFDF00"/><circle cx="15" cy="10" r="3.8" fill="#002776"/></svg>''';
+      case 'CL':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="10" fill="#FFFFFF"/><rect y="10" width="30" height="10" fill="#D52B1E"/><rect width="11" height="10" fill="#0039A6"/><circle cx="5.5" cy="5" r="2.1" fill="#FFFFFF"/></svg>''';
+      case 'ZA':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="10" fill="#E03C31"/><rect y="10" width="30" height="10" fill="#001489"/><path d="M0 2L14 10L0 18z" fill="#007749"/><path d="M0 5L8 10L0 15z" fill="#000000"/></svg>''';
+      case 'KE':
+        return _h3('#000000', '#BB0000', '#006600');
+      case 'MA':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#C1272D"/><circle cx="15" cy="10" r="3.6" fill="none" stroke="#006233" stroke-width="1.3"/></svg>''';
+      case 'GH':
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="6.7" fill="#CF0921"/><rect y="6.7" width="30" height="6.7" fill="#FCD116"/><rect y="13.3" width="30" height="6.7" fill="#006B3F"/><circle cx="15" cy="10" r="2" fill="#000000"/></svg>''';
+      default:
+        return '''<svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg"><rect width="30" height="20" fill="#334155"/><circle cx="15" cy="10" r="6" fill="none" stroke="#94A3B8" stroke-width="1.4"/><line x1="9" y1="10" x2="21" y2="10" stroke="#94A3B8" stroke-width="1.2"/></svg>''';
+    }
+  }
+}

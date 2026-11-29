@@ -14,6 +14,7 @@ import '../theme/stationery_theme.dart';
 import '../services/sound_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/globe_3d_radio_widget.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER PRO FM & GLOBAL 3D RADIO STUDIO (STREAMLINED ULTRA-EDITION)
@@ -830,7 +831,7 @@ class _FmRadioScreenState extends State<FmRadioScreen>
           _statusBannerText = 'WEAK SIGNAL';
         });
         _showToast(
-          'Station taking long to buffer — tap Next ⏭ for another station',
+          'Station taking long to buffer — tap Next for another station',
           color: Colors.amber.shade800,
         );
       }
@@ -865,7 +866,7 @@ class _FmRadioScreenState extends State<FmRadioScreen>
           _statusBannerText = 'OFFLINE';
         });
         _showToast(
-          'Stream offline — tap Next ⏭ for another station',
+          'Stream offline — tap Next for another station',
           color: Colors.amber.shade800,
         );
       }
@@ -1266,7 +1267,7 @@ class _FmRadioScreenState extends State<FmRadioScreen>
                         theme,
                         emptyHint: _searchQuery.isNotEmpty
                             ? 'No favorite matches ""'
-                            : 'Tap ♥ on any radio station to keep it in Favorites',
+                            : 'Tap the Heart icon on any radio station to keep it in Favorites',
                       ),
                     if (_activeTab == 3) _buildRecordingsTab(theme),
                   ],
@@ -1711,7 +1712,7 @@ class _FmRadioScreenState extends State<FmRadioScreen>
             const SizedBox(height: 12),
           ],
 
-          // E. Deck Controls: [♥ Fav] [⏮ Prev] [PLAY/STOP] [⏭ Next] [● REC]
+          // E. Deck Controls: [Fav] [Prev] [PLAY/STOP] [Next] [REC]
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
@@ -1988,13 +1989,24 @@ class _FmRadioScreenState extends State<FmRadioScreen>
                           border: Border.all(
                               color: sel ? theme.primary : theme.border),
                         ),
-                        child: Text(
-                          '${hub.flag} ${hub.name}',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: sel ? Colors.white : theme.text,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CountryFlagSvg(
+                              code: hub.code,
+                              width: 16,
+                              height: 11,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              hub.name,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: sel ? Colors.white : theme.text,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     );

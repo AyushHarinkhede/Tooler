@@ -166,7 +166,7 @@ class ToolerAlertService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (alertType == "timer") "⏱️ Time's Up!" else "⏰ $label"
+        val title = if (alertType == "timer") "Time's Up!" else label
         val body = if (alertType == "timer") {
             "Timer ($label) finished • Tap to stop"
         } else {

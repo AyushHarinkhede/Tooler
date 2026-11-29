@@ -108,6 +108,7 @@ void main() {
     expect(find.text('NFC Reader'), findsOneWidget);
     expect(find.text('Device Test'), findsOneWidget);
     expect(find.text('SOS'), findsOneWidget);
+    expect(find.text('Table'), findsOneWidget);
     expect(find.text('Noise Capture'), findsOneWidget);
     expect(find.text('NoiseCapture'), findsNothing);
 

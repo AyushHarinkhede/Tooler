@@ -616,6 +616,9 @@ class _IllustrationPainter extends CustomPainter {
       case 'sos':
         _drawSos(canvas, w, h, p, fillAccent);
         break;
+      case 'table':
+        _drawTable(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1508,6 +1511,26 @@ class _IllustrationPainter extends CustomPainter {
     canvas.drawLine(Offset(w * 0.76, h * 0.26), Offset(w * 0.69, h * 0.33), beam);
     canvas.drawLine(Offset(w * 0.16, h * 0.46), Offset(w * 0.24, h * 0.48), beam);
     canvas.drawLine(Offset(w * 0.84, h * 0.46), Offset(w * 0.76, h * 0.48), beam);
+  }
+
+  void _drawTable(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    final outer = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.18, h * 0.22, w * 0.64, h * 0.56),
+      Radius.circular(w * 0.09),
+    );
+    // Accent tinted header strip inside table
+    final headerRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.19, h * 0.23, w * 0.62, h * 0.16),
+      Radius.circular(w * 0.06),
+    );
+    canvas.drawRRect(headerRect, fill);
+    canvas.drawRRect(outer, p);
+
+    // Horizontal & vertical table grid lines
+    canvas.drawLine(Offset(w * 0.18, h * 0.40), Offset(w * 0.82, h * 0.40), p);
+    canvas.drawLine(Offset(w * 0.18, h * 0.59), Offset(w * 0.82, h * 0.59), p);
+    canvas.drawLine(Offset(w * 0.42, h * 0.22), Offset(w * 0.42, h * 0.78), p);
+    canvas.drawLine(Offset(w * 0.63, h * 0.22), Offset(w * 0.63, h * 0.78), p);
   }
 
   @override

@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/stationery_theme.dart';
 import '../services/sound_service.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 
 /// ---------------------------------------------------------------------------
 /// MINESWEEPER PRO — Classic Strategic Minefield Puzzle
@@ -39,7 +40,7 @@ class _MinesweeperGameState extends State<MinesweeperGame> {
   bool _isFirstTap = true;
   bool _isGameOver = false;
   bool _isGameWon = false;
-  bool _flagMode = false; // Toggle between Dig ⛏️ and Flag 🚩
+  bool _flagMode = false; // Toggle between Dig and Flag
   int _elapsedSec = 0;
   int _bestTime = 999;
   Timer? _timer;
@@ -311,11 +312,20 @@ class _MinesweeperGameState extends State<MinesweeperGame> {
                     shape: BoxShape.circle,
                     border: Border.all(color: theme.border, width: 1.4),
                   ),
-                  child: Text(
-                    _isGameWon
-                        ? '😎'
-                        : (_isGameOver ? '😵' : (_isFirstTap ? '🙂' : '🧐')),
-                    style: const TextStyle(fontSize: 22),
+                  child: ToolerSvgIcon(
+                    kind: _isGameWon
+                        ? ToolerSvgKind.faceCool
+                        : (_isGameOver
+                            ? ToolerSvgKind.faceDizzy
+                            : (_isFirstTap
+                                ? ToolerSvgKind.faceHappy
+                                : ToolerSvgKind.faceFocus)),
+                    size: 24,
+                    color: _isGameWon
+                        ? const Color(0xFF10B981)
+                        : (_isGameOver
+                            ? const Color(0xFFEF4444)
+                            : theme.primary),
                   ),
                 ),
               ),

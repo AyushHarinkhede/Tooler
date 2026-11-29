@@ -204,7 +204,7 @@ class ToolerCounterWidgetProvider : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 val is108 = (value == 108)
-                val title = if (is108) "📿 Sacred 108 Chants Completed: $name!" else "🎯 Milestone: $name ($value counts)"
+                val title = if (is108) "Sacred 108 Chants Completed: $name!" else "Milestone: $name ($value counts)"
                 val body = "You just crossed $value counts on $name. Tap to view counter."
 
                 val builder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {

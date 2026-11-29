@@ -332,7 +332,7 @@ class ToolerStepService : Service(), SensorEventListener {
                         }
                         val notif = builder
                             .setSmallIcon(R.drawable.ic_step_notification)
-                            .setContentTitle("🏆 Daily Step Goal Achieved! 🎉")
+                            .setContentTitle("Daily Step Goal Achieved!")
                             .setContentText("Incredible effort! You hit your goal of $goal steps today ($liveDistanceKm km, $calories kcal burned). Keep up the great streak!")
                             .setAutoCancel(true)
                             .setContentIntent(pi)
@@ -356,7 +356,7 @@ class ToolerStepService : Service(), SensorEventListener {
                         }
                         val notif = builder
                             .setSmallIcon(R.drawable.ic_step_notification)
-                            .setContentTitle("👟 Step Milestone: $currentMilestone Steps!")
+                            .setContentTitle("Step Milestone: $currentMilestone Steps!")
                             .setContentText("You've covered $liveDistanceKm km and burned $calories kcal today.")
                             .setAutoCancel(true)
                             .setContentIntent(pi)
@@ -381,7 +381,7 @@ class ToolerStepService : Service(), SensorEventListener {
                     }
                     val notif = builder
                         .setSmallIcon(R.drawable.ic_step_notification)
-                        .setContentTitle("🚶 6-Hour Step Progress")
+                        .setContentTitle("6-Hour Step Progress")
                         .setContentText("Active progress: $liveTodaySteps steps ($liveDistanceKm km · $calories kcal). Stay energized!")
                         .setAutoCancel(true)
                         .setContentIntent(pi)

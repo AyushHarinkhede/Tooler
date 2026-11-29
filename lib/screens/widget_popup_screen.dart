@@ -31,6 +31,7 @@ import 'number_screen.dart';
 import 'nfc_reader_screen.dart';
 import 'device_test_screen.dart';
 import 'sos_screen.dart';
+import 'table_screen.dart';
 
 /// Direct Transparent Home Screen Floating Hover Page launched by Android Widgets.
 /// Floats directly on top of the user's phone Home Screen / Wallpaper without
@@ -302,6 +303,13 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           subtitle: 'Hold Siren, Morse Flash, Cyber Cell & Emergency Numbers',
           tag: 'Safety',
           child: SosScreen(theme: t),
+        );
+      case 'table':
+        return _PopupToolMeta(
+          title: 'Table',
+          subtitle: 'Multiply 1–1L, Periodic 118, Roman, Binary, Greek & Science',
+          tag: 'Reference',
+          child: TableScreen(theme: t),
         );
       default:
         return _PopupToolMeta(

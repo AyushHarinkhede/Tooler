@@ -10,6 +10,7 @@ import '../services/sound_service.dart';
 import '../services/notification_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_character.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER CALENDAR & OBSERVANCES SCREEN
@@ -778,11 +779,11 @@ class _CalendarScreenState extends State<CalendarScreen> with SingleTickerProvid
     final target = DateTime(targetDate.year, targetDate.month, targetDate.day);
     final diff = target.difference(today).inDays;
 
-    if (diff == 0) return 'Today 📍';
-    if (diff == 1) return 'Tomorrow ⏳';
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Tomorrow';
     if (diff == -1) return 'Yesterday';
     if (diff > 1) {
-      if (diff < 30) return 'In $diff days ⏳';
+      if (diff < 30) return 'In $diff days';
       final months = (diff / 30).round();
       return 'In $months mo';
     } else {
@@ -807,14 +808,14 @@ class _CalendarScreenState extends State<CalendarScreen> with SingleTickerProvid
     final events = _getEventsForDate(_selectedDate);
 
     final buffer = StringBuffer();
-    buffer.writeln('📅 $formattedDate');
+    buffer.writeln(formattedDate);
     buffer.writeln(_getYearAndWeekString(_selectedDate));
     if (intlDay != null) {
-      buffer.writeln('✨ Event: ${intlDay.title}');
-      buffer.writeln('ℹ️ ${intlDay.description}');
+      buffer.writeln('Event: ${intlDay.title}');
+      buffer.writeln('Details: ${intlDay.description}');
     }
     if (events.isNotEmpty) {
-      buffer.writeln('📝 Personal Reminders (${events.length}):');
+      buffer.writeln('Personal Reminders (${events.length}):');
       for (final e in events) {
         final timeStr = DateFormat('hh:mm a').format(DateTime(2026, 1, 1, e.reminderHour, e.reminderMinute));
         buffer.writeln('• [${e.tag}] ${e.title} at $timeStr${e.note.isNotEmpty ? " (${e.note})" : ""}');
@@ -1461,13 +1462,35 @@ class _CalendarScreenState extends State<CalendarScreen> with SingleTickerProvid
                             color: theme.primary.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: Text(
-                            relativeBadge,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: theme.primary,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (relativeBadge == 'Today') ...[
+                                ToolerSvgIcon(
+                                  kind: ToolerSvgKind.pin,
+                                  size: 11,
+                                  color: theme.primary,
+                                ),
+                                const SizedBox(width: 4),
+                              ] else if (relativeBadge == 'Tomorrow' ||
+                                  (relativeBadge.startsWith('In ') &&
+                                      relativeBadge.endsWith('days'))) ...[
+                                ToolerSvgIcon(
+                                  kind: ToolerSvgKind.hourglass,
+                                  size: 11,
+                                  color: theme.primary,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Text(
+                                relativeBadge,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: theme.primary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 6),

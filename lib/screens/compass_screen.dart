@@ -9,6 +9,7 @@ import '../services/sound_service.dart';
 import '../services/sensor_service.dart';
 import '../widgets_3d/stationery_3d_modal.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 
 enum CompassDisplayMode {
   compass,
@@ -513,17 +514,36 @@ class _CompassScreenState extends State<CompassScreen>
                   width: 1.5,
                 ),
               ),
-              child: Text(
-                isBalanced
-                    ? "PERFECT LEVEL ✅"
-                    : (roll.abs() > pitch.abs()
-                        ? (roll < 0 ? "TILT LEFT ◀" : "TILT RIGHT ▶")
-                        : (pitch < 0 ? "TILT BACK ▼" : "TILT FRONT ▲")),
-                style: widget.theme.fontDisplay(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: isBalanced ? Colors.white : widget.theme.primary,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    isBalanced
+                        ? "PERFECT LEVEL"
+                        : (roll.abs() > pitch.abs()
+                            ? (roll < 0 ? "TILT LEFT" : "TILT RIGHT")
+                            : (pitch < 0 ? "TILT BACK" : "TILT FRONT")),
+                    style: widget.theme.fontDisplay(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: isBalanced ? Colors.white : widget.theme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  ToolerSvgIcon(
+                    kind: isBalanced
+                        ? ToolerSvgKind.checkCircle
+                        : (roll.abs() > pitch.abs()
+                            ? (roll < 0
+                                ? ToolerSvgKind.arrowLeft
+                                : ToolerSvgKind.arrowRight)
+                            : (pitch < 0
+                                ? ToolerSvgKind.arrowDown
+                                : ToolerSvgKind.arrowUp)),
+                    size: 13,
+                    color: isBalanced ? Colors.white : widget.theme.primary,
+                  ),
+                ],
               ),
             ),
           ],

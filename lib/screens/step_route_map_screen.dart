@@ -16,9 +16,9 @@ import '../widgets_3d/bouncy_tap.dart';
 /// - Google Maps (OLED Dark Mode, Road Light & Hybrid Satellite)
 /// - Live GPS location centering with pulsing real-time beacon
 /// - Accurate Color-coded Polyline:
-///     * 🟢 Emerald Green: Walking (With Steps)
-///     * 🔵 Cyan Blue: Running / Jogging (With Steps)
-///     * 🔴 Red/Orange Dashed: Vehicle / Transit (WITHOUT Steps)
+///     * Emerald Green: Walking (With Steps)
+///     * Cyan Blue: Running / Jogging (With Steps)
+///     * Red/Orange Dashed: Vehicle / Transit (WITHOUT Steps)
 /// - Interactive Waypoint Dots along the route with instant speed & step diagnostics
 /// - Real-Time Replay Engine (Play/Pause) & "Recenter to My Location" FAB
 /// ---------------------------------------------------------------------------
@@ -428,7 +428,7 @@ class _StepRouteMapScreenState extends State<StepRouteMapScreen> {
           iconAnchor: [11, 11]
         });
         liveMarker = L.marker(pos, { icon: liveIcon, zIndexOffset: 1000 }).addTo(map);
-        liveMarker.bindPopup('<strong>📍 You Are Here (Live)</strong><br>Accurate GPS Fix');
+        liveMarker.bindPopup('<div style="display:flex;align-items:center;gap:5px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2.2" fill="#EF4444"/></svg><strong>You Are Here (Live)</strong></div>Accurate GPS Fix');
       } else {
         liveMarker.setLatLng(pos);
       }
@@ -494,10 +494,10 @@ class _StepRouteMapScreenState extends State<StepRouteMapScreen> {
       }).addTo(map);
 
       const badgeHtml = isDrive 
-        ? '<div class="popup-badge-veh">🚗 DRIVE</div>'
+        ? '<div class="popup-badge-veh" style="display:inline-flex;align-items:center;gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg>DRIVE</div>'
         : (isRun
-            ? '<div class="popup-badge-run">🏃 RUN</div>'
-            : '<div class="popup-badge-walk">👣 WALK</div>');
+            ? '<div class="popup-badge-run" style="display:inline-flex;align-items:center;gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="5" r="2"/><path d="M9 11l3-2 3 2 3 1"/><path d="M12 9l-2 6 4 2 2 4"/><path d="M10 15l-4 4"/></svg>RUN</div>'
+            : '<div class="popup-badge-walk" style="display:inline-flex;align-items:center;gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="5" r="2"/><path d="M13 9v5l3 6"/><path d="M13 11l-3 3-2 6"/><path d="M10 10l3-1 3 3"/></svg>WALK</div>');
 
       const popupContent = 
         '<div style="min-width: 155px; font-family:-apple-system, sans-serif; padding: 2px;">' +
@@ -567,10 +567,10 @@ class _StepRouteMapScreenState extends State<StepRouteMapScreen> {
         }).addTo(map);
 
         const badgeHtml = isVeh 
-          ? '<div class="popup-badge-veh">🚗 DRIVE</div>'
+          ? '<div class="popup-badge-veh" style="display:inline-flex;align-items:center;gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14v-5l-2-5H7l-2 5v5z"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></svg>DRIVE</div>'
           : (isRun
-              ? '<div class="popup-badge-run">🏃 RUN</div>'
-              : '<div class="popup-badge-walk">👣 WALK</div>');
+              ? '<div class="popup-badge-run" style="display:inline-flex;align-items:center;gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="5" r="2"/><path d="M9 11l3-2 3 2 3 1"/><path d="M12 9l-2 6 4 2 2 4"/><path d="M10 15l-4 4"/></svg>RUN</div>'
+              : '<div class="popup-badge-walk" style="display:inline-flex;align-items:center;gap:4px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="5" r="2"/><path d="M13 9v5l3 6"/><path d="M13 11l-3 3-2 6"/><path d="M10 10l3-1 3 3"/></svg>WALK</div>');
 
         const popupContent = 
           '<div style="min-width: 155px; font-family:-apple-system, sans-serif; padding: 2px;">' +

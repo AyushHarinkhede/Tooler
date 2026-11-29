@@ -224,7 +224,7 @@ class NotificationService {
       try {
         await _notifications.zonedSchedule(
           timerNotificationId,
-          "⏱️ Time's Up!",
+          "Time's Up!",
           "Your $label countdown timer has completed.",
           scheduledTz,
           details,
@@ -236,7 +236,7 @@ class NotificationService {
         // Fallback to inexact if system rejects exact schedule mode
         await _notifications.zonedSchedule(
           timerNotificationId,
-          "⏱️ Time's Up!",
+          "Time's Up!",
           "Your $label countdown timer has completed.",
           scheduledTz,
           details,
@@ -288,7 +288,7 @@ class NotificationService {
     try {
       await _notifications.show(
         timerNotificationId,
-        "⏱️ Time's Up!",
+        "Time's Up!",
         "Your $label countdown has completed.",
         details,
       );
@@ -328,7 +328,7 @@ class NotificationService {
     try {
       await _notifications.show(
         stopwatchNotificationId,
-        "⏱️ Stopwatch Active in Background",
+        "Stopwatch Active in Background",
         "Elapsed: $timeStr • Tap to return to Tooler",
         details,
       );
@@ -386,7 +386,7 @@ class NotificationService {
       try {
         await _notifications.zonedSchedule(
           taskId,
-          "📌 Task Due: $taskTitle",
+          "Task Due: $taskTitle",
           "Due right now. Tap to view and mark complete in Tooler.",
           scheduledTz,
           details,
@@ -397,7 +397,7 @@ class NotificationService {
       } catch (_) {
         await _notifications.zonedSchedule(
           taskId,
-          "📌 Task Due: $taskTitle",
+          "Task Due: $taskTitle",
           "Due right now. Tap to view and mark complete in Tooler.",
           scheduledTz,
           details,
@@ -584,10 +584,10 @@ class NotificationService {
 
     final bool isGoal = targetGoal != null && value >= targetGoal;
     final String title = isGoal
-        ? "🎯 Goal Reached: $counterName!"
+        ? "Goal Reached: $counterName!"
         : (value == 108
-            ? "📿 Sacred 108 Chants Completed: $counterName!"
-            : "📿 Milestone: $counterName ($value counts)");
+            ? "Sacred 108 Chants Completed: $counterName!"
+            : "Milestone: $counterName ($value counts)");
     final String body = isGoal
         ? "Congratulations! You completed your target goal of $targetGoal counts."
         : "You just crossed $value counts on $counterName! Tap to view counter.";
@@ -644,7 +644,7 @@ class NotificationService {
     // Strictly 1 weather notification at the start of the day
     if (lastDate == todayStr) return;
 
-    final String title = "🌤️ Good Morning! Today's Weather in $city";
+    final String title = "Good Morning! Today's Weather in $city";
     final String summary = "${tempC.round()}°C · $condition • AQI $aqi ($aqiStatus)";
     final String extended = tempMin != null && tempMax != null
         ? "Today: ${tempMin.round()}°C to ${tempMax.round()}°C · $condition\nAir Quality Index: AQI $aqi ($aqiStatus).\nHave a productive and wonderful day!"
@@ -703,7 +703,7 @@ class NotificationService {
     final lastGoalDate = prefs.getString('tooler_step_goal_notif_date');
     if (lastGoalDate == todayStr) return; // Strictly once per day on achieving goal
 
-    const String title = "🏆 Daily Step Goal Achieved! 🎉";
+    const String title = "Daily Step Goal Achieved!";
     final String body =
         "Incredible effort! You reached your goal of $goal steps today ($distanceKm km, $calories kcal burned). Keep up the great streak!";
 
@@ -749,7 +749,7 @@ class NotificationService {
     if (!await isEnabled) return;
     await init();
 
-    final String title = "👟 Step Milestone: $milestoneSteps Steps!";
+    final String title = "Step Milestone: $milestoneSteps Steps!";
     final String body =
         "You've covered $distanceKm km and burned $calories kcal today. Great momentum!";
 
@@ -789,7 +789,7 @@ class NotificationService {
     if (!await isEnabled) return;
     await init();
 
-    const String title = "🚶 6-Hour Step Check-in";
+    const String title = "6-Hour Step Check-in";
     final String body =
         "Today's active progress: $steps steps ($distanceKm km · $calories kcal). Stay active and energized!";
 

@@ -11,6 +11,7 @@ import '../services/pedometer_sensor_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/smooth_radial_gauge.dart';
 import '../widgets_3d/tooler_hover_sheet.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 import 'step_route_map_screen.dart';
 
 /// ---------------------------------------------------------------------------
@@ -239,16 +240,41 @@ class _StepCounterScreenState extends State<StepCounterScreen> {
 
           // Goal Completion Percentage Tag
           Center(
-            child: Text(
-              '${(progress * 100).toInt()}% of daily goal · ${(goal - todaySteps) > 0 ? "${NumberFormat('#,###').format(goal - todaySteps)} steps to go" : "Goal reached! 🎉"}',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: progress >= 1.0
-                    ? const Color(0xFF10B981)
-                    : theme.textSecondary,
-              ),
-            ),
+            child: (goal - todaySteps) > 0
+                ? Text(
+                    '${(progress * 100).toInt()}% of daily goal · ${NumberFormat('#,###').format(goal - todaySteps)} steps to go',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: progress >= 1.0
+                          ? const Color(0xFF10B981)
+                          : theme.textSecondary,
+                    ),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '${(progress * 100).toInt()}% of daily goal · Goal reached!',
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: progress >= 1.0
+                                ? const Color(0xFF10B981)
+                                : theme.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      const ToolerSvgIcon(
+                        kind: ToolerSvgKind.trophy,
+                        size: 13,
+                        color: Color(0xFF10B981),
+                      ),
+                    ],
+                  ),
           ),
 
           const SizedBox(height: 14),

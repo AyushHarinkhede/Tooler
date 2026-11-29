@@ -5,6 +5,7 @@ import '../theme/stationery_theme.dart';
 import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 
 class AgeCalculatorScreen extends StatefulWidget {
   final StationeryTheme theme;
@@ -277,21 +278,52 @@ class _AgeCalculatorScreenState extends State<AgeCalculatorScreen> {
                           border: isSel ? Border.all(color: widget.theme.primary, width: 1.5) : null,
                         ),
                         alignment: Alignment.center,
-                        child: Text(
-                          ageVal >= 150
-                              ? '$ageVal Years (Immortal 👑)'
-                              : ageVal == 100
-                                  ? '100 Years (Full Century 💯)'
-                                  : ageVal == 50
-                                      ? '50 Years (Half Century ✨)'
-                                      : ageVal == 25
-                                          ? '25 Years (Quarter Century 🥈)'
-                                          : '$ageVal Years Old',
-                          style: widget.theme.fontDisplay(
-                            fontSize: isSel ? 18 : 15,
-                            fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
-                            color: isSel ? widget.theme.primary : widget.theme.text,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                ageVal >= 150
+                                    ? '$ageVal Years (Immortal)'
+                                    : ageVal == 100
+                                        ? '100 Years (Full Century)'
+                                        : ageVal == 50
+                                            ? '50 Years (Half Century)'
+                                            : ageVal == 25
+                                                ? '25 Years (Quarter Century)'
+                                                : '$ageVal Years Old',
+                                overflow: TextOverflow.ellipsis,
+                                style: widget.theme.fontDisplay(
+                                  fontSize: isSel ? 18 : 15,
+                                  fontWeight: isSel
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
+                                  color: isSel
+                                      ? widget.theme.primary
+                                      : widget.theme.text,
+                                ),
+                              ),
+                            ),
+                            if (ageVal >= 150 ||
+                                ageVal == 100 ||
+                                ageVal == 50 ||
+                                ageVal == 25) ...[
+                              const SizedBox(width: 6),
+                              ToolerSvgIcon(
+                                kind: ageVal >= 150
+                                    ? ToolerSvgKind.crown
+                                    : ageVal == 100
+                                        ? ToolerSvgKind.century
+                                        : ageVal == 50
+                                            ? ToolerSvgKind.sparkle
+                                            : ToolerSvgKind.medal,
+                                size: isSel ? 18 : 16,
+                                color: isSel
+                                    ? widget.theme.primary
+                                    : widget.theme.accent,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     );

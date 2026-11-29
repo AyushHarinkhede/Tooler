@@ -44,6 +44,7 @@ import 'number_screen.dart';
 import 'nfc_reader_screen.dart';
 import 'device_test_screen.dart';
 import 'sos_screen.dart';
+import 'table_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -96,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
     'nfc',
     'device_test',
     'sos',
+    'table',
     'tasks',
     'currency',
     'password',
@@ -886,6 +888,29 @@ class _HomeScreenState extends State<HomeScreen> {
           'safety', 'bacchao', 'madad', 'women helpline', 'child helpline',
         ],
         'builder': (context) => SosScreen(theme: widget.theme),
+      },
+      {
+        'id': 'table',
+        'title': 'Table',
+        'subtitle': 'Multiply 1–1L, Periodic 118, Roman, Binary, Greek & Science',
+        'category': 'Calculate',
+        'tag': 'Reference',
+        'iconType': 'table',
+        'isFeatured': true,
+        'features': [
+          {'name': 'Multiplication Tables (1 to 1,00,000)', 'desc': 'Type any digit or pick suggestions for instant clean Material list tables'},
+          {'name': 'Interactive 118 Periodic Table + Blocks', 'desc': 'Side-swipe chart with s/p/d/f block filters, category highlights & Bohr electron shells'},
+          {'name': 'Roman, Binary, Greek & Even/Odd Tables', 'desc': 'Alpha-Beta-Gamma-Delta letters, Binary bases, Logic Gates & Parity pairs up to 1 Lakh'},
+          {'name': 'Math, Physics & Biology Reference', 'desc': 'Squares/Cubes, Trig, Primes, CODATA Constants, EM Spectrum, Blood Groups & Vitamins'},
+        ],
+        'keywords': [
+          'table', 'tables', 'pahada', 'multiplication', 'multiply', '1 lakh', '100000',
+          'periodic table', 'chemistry', 'elements', 's block', 'p block', 'd block', 'f block',
+          'electron shell', 'bohr', 'roman table', 'binary table', 'greek', 'alpha', 'beta',
+          'gamma', 'delta', 'omega', 'even odd', 'math table', 'physics constants',
+          'biology', 'blood group', 'vitamins', 'dna', 'trig table', 'squares', 'cubes',
+        ],
+        'builder': (context) => TableScreen(theme: widget.theme),
       },
     ];
   }

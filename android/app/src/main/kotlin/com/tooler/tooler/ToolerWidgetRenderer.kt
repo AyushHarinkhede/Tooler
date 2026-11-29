@@ -762,6 +762,14 @@ object ToolerWidgetRenderer {
                 canvas.drawLine(s * 0.24f, s * 0.28f, s * 0.31f, s * 0.35f, accentStroke)
                 canvas.drawLine(s * 0.76f, s * 0.28f, s * 0.69f, s * 0.35f, accentStroke)
             }
+            "table" -> {
+                canvas.drawRoundRect(RectF(s * 0.20f, s * 0.24f, s * 0.80f, s * 0.76f), s * 0.08f, s * 0.08f, stroke)
+                canvas.drawRoundRect(RectF(s * 0.21f, s * 0.25f, s * 0.79f, s * 0.39f), s * 0.05f, s * 0.05f, accentFill)
+                canvas.drawLine(s * 0.20f, s * 0.40f, s * 0.80f, s * 0.40f, stroke)
+                canvas.drawLine(s * 0.20f, s * 0.58f, s * 0.80f, s * 0.58f, stroke)
+                canvas.drawLine(s * 0.43f, s * 0.24f, s * 0.43f, s * 0.76f, stroke)
+                canvas.drawLine(s * 0.63f, s * 0.24f, s * 0.63f, s * 0.76f, stroke)
+            }
             else -> {
                 canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.24f, accentFill)
             }

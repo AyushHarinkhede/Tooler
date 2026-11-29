@@ -178,7 +178,7 @@ class ToolerAlertActivity : Activity(), SensorEventListener {
 
         // Top badge pill
         val badge = TextView(this).apply {
-            text = if (isTimer) "⏱  TOOLER TIMER" else "⏰  TOOLER ALARM"
+            text = if (isTimer) "TOOLER TIMER" else "TOOLER ALARM"
             textSize = 12f
             typeface = Typeface.MONOSPACE
             setTypeface(typeface, Typeface.BOLD)
