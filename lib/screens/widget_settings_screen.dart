@@ -10,6 +10,7 @@ import '../services/widget_service.dart';
 import '../services/pedometer_sensor_service.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/tooler_clock_widget_preview.dart';
 import 'tasks_screen.dart';
 
 class WidgetSettingsScreen extends StatefulWidget {
@@ -25,9 +26,13 @@ class WidgetSettingsScreen extends StatefulWidget {
 }
 
 class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
-  String _selectedRatio = '4x1'; // '4x1', 'tasks', 'steps', '2x2', or '1x1'
+  String _selectedRatio = '4x1'; // '4x1', 'clock', 'tasks', 'steps', '2x2', or '1x1'
   String _colorMode = 'app';     // 'app' or 'system'
   String _favToolId = 'calc';
+  String _clockStyle = 'circular'; // 'circular' or 'digital'
+  bool _clockShowDate = true;
+  bool _clockShowWeather = true;
+  bool _clockShowSteps = true;
   WidgetSystemColors? _systemColors;
   bool _isPinning = false;
 
@@ -93,6 +98,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         _selectedRatio = WidgetService().selectedRatio;
         _colorMode = WidgetService().colorMode;
         _favToolId = WidgetService().favToolId;
+        _clockStyle = WidgetService().clockStyle;
+        _clockShowDate = WidgetService().clockShowDate;
+        _clockShowWeather = WidgetService().clockShowWeather;
+        _clockShowSteps = WidgetService().clockShowSteps;
         _systemColors = sys;
         _userCounters = counters;
         _userTasks = tasks;
@@ -256,6 +265,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     String? ratio,
     String? colorMode,
     String? favToolId,
+    String? clockStyle,
+    bool? clockShowDate,
+    bool? clockShowWeather,
+    bool? clockShowSteps,
   }) async {
     SoundService().playClick();
     HapticFeedback.selectionClick();
@@ -263,12 +276,20 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       if (ratio != null) _selectedRatio = ratio;
       if (colorMode != null) _colorMode = colorMode;
       if (favToolId != null) _favToolId = favToolId;
+      if (clockStyle != null) _clockStyle = clockStyle;
+      if (clockShowDate != null) _clockShowDate = clockShowDate;
+      if (clockShowWeather != null) _clockShowWeather = clockShowWeather;
+      if (clockShowSteps != null) _clockShowSteps = clockShowSteps;
     });
     await WidgetService().saveConfig(
       theme: widget.theme,
       selectedRatio: _selectedRatio,
       colorMode: _colorMode,
       favToolId: _favToolId,
+      clockStyle: _clockStyle,
+      clockShowDate: _clockShowDate,
+      clockShowWeather: _clockShowWeather,
+      clockShowSteps: _clockShowSteps,
     );
   }
 
@@ -290,13 +311,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
             ok
                 ? (_selectedRatio == '4x1'
                     ? 'Tap "Add" to place Tooler 4×1 Quick Bar on Home Screen!'
-                    : (_selectedRatio == 'tasks'
-                        ? 'Tap "Add" to place Resizable Tasks Widget on Home Screen!'
-                        : (_selectedRatio == 'steps'
-                            ? 'Tap "Add" to place Tooler 3×2 Step Counter on Home Screen!'
-                            : (_selectedRatio == '2x2'
-                                ? 'Tap "Add" to place Tooler 2×2 Tally Counter on Home Screen!'
-                                : 'Tap "Add" to place your 1×1 Icon Shortcut on Home Screen!'))))
+                    : (_selectedRatio == 'clock'
+                        ? 'Tap "Add" to place Tooler Clock Widget on Home Screen!'
+                        : (_selectedRatio == 'tasks'
+                            ? 'Tap "Add" to place Resizable Tasks Widget on Home Screen!'
+                            : (_selectedRatio == 'steps'
+                                ? 'Tap "Add" to place Tooler 3×2 Step Counter on Home Screen!'
+                                : (_selectedRatio == '2x2'
+                                    ? 'Tap "Add" to place Tooler 2×2 Tally Counter on Home Screen!'
+                                    : 'Tap "Add" to place your 1×1 Icon Shortcut on Home Screen!')))))
                 : 'Long-press your phone Home Screen → Widgets → Tooler to place it.',
             style: GoogleFonts.plusJakartaSans(
               color: Colors.white,
@@ -382,34 +405,49 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'LIVE PREVIEW',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
-                          color: theme.textSecondary,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: theme.cardBg.withValues(alpha: 0.85),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: theme.border),
-                        ),
+                      Expanded(
                         child: Text(
-                          _selectedRatio == '4x1'
-                              ? '4 × 1 Bar'
-                              : (_selectedRatio == 'tasks'
-                                  ? 'Tasks & Notes'
-                                  : (_selectedRatio == 'steps'
-                                      ? 'Steps 3×2'
-                                      : (_selectedRatio == '2x2' ? 'Tally 2×2' : '1 × 1 Icon'))),
+                          'LIVE PREVIEW',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: theme.primary,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: theme.cardBg.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: theme.border),
+                          ),
+                          child: Text(
+                            _selectedRatio == '4x1'
+                                ? '4 × 1 Bar'
+                                : (_selectedRatio == 'clock'
+                                    ? (_clockStyle == 'circular'
+                                        ? 'Clock • Circular'
+                                        : 'Clock • Number')
+                                    : (_selectedRatio == 'tasks'
+                                        ? 'Tasks & Notes'
+                                        : (_selectedRatio == 'steps'
+                                            ? 'Steps 3×2'
+                                            : (_selectedRatio == '2x2'
+                                                ? 'Tally 2×2'
+                                                : '1 × 1 Icon')))),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.primary,
+                            ),
                           ),
                         ),
                       ),
@@ -472,6 +510,19 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           ),
                         ],
                       ),
+                    )
+                  else if (_selectedRatio == 'clock')
+                    ToolerClockWidgetPreview(
+                      clockStyle: _clockStyle,
+                      showDate: _clockShowDate,
+                      showWeather: _clockShowWeather,
+                      showSteps: _clockShowSteps,
+                      cardBg: previewCardBg,
+                      bubbleBg: previewBubble,
+                      primary: previewPrimary,
+                      ink: previewInk,
+                      border: previewBorder,
+                      isDark: previewIsDark,
                     )
                   else if (_selectedRatio == 'tasks')
                     _buildPreviewTasksWidget(
@@ -774,13 +825,17 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   Text(
                     _selectedRatio == '4x1'
                         ? 'Calculator · Calendar · Weather · All Tools'
-                        : (_selectedRatio == 'tasks'
-                            ? 'Resizable Tasks & Notes Widget · Complete tasks & add new ones directly from Home Screen'
-                            : (_selectedRatio == 'steps'
-                                ? 'Step Counter · Steps, Distance, Avg Speed & Calories with live hardware telemetry'
-                                : (_selectedRatio == '2x2'
-                                    ? 'Interactive Tally Counter · Tap + / - directly from phone Home Screen'
-                                    : 'Icon-only shortcut · Opens ${selectedSection['title']} hover page'))),
+                        : (_selectedRatio == 'clock'
+                            ? (_clockStyle == 'circular'
+                                ? 'Pure Full Circular Analog Clock · Real-time theme dial'
+                                : 'Number Clock · Toggle Day & Date, Weather & Steps below')
+                            : (_selectedRatio == 'tasks'
+                                ? 'Resizable Tasks & Notes Widget · Complete tasks & add new ones directly from Home Screen'
+                                : (_selectedRatio == 'steps'
+                                    ? 'Step Counter · Steps, Distance, Avg Speed & Calories with live hardware telemetry'
+                                    : (_selectedRatio == '2x2'
+                                        ? 'Interactive Tally Counter · Tap + / - directly from phone Home Screen'
+                                        : 'Icon-only shortcut · Opens ${selectedSection['title']} hover page')))),
                     textAlign: TextAlign.center,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11.5,
@@ -851,6 +906,16 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     children: [
                       Expanded(
                         child: _buildChoiceTile(
+                          label: 'Clock',
+                          subtitle: 'Circular or Number',
+                          icon: Icons.access_time_filled_rounded,
+                          isSelected: _selectedRatio == 'clock',
+                          onTap: () => _updateConfig(ratio: 'clock'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _buildChoiceTile(
                           label: '1 × 1 Icon',
                           subtitle: 'Quick Shortcut',
                           icon: Icons.crop_square_rounded,
@@ -893,6 +958,26 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                 ],
               ),
             ),
+
+            // 4. Clock Widget Style & Telemetry Toggles (for Clock Widget)
+            if (_selectedRatio == 'clock') ...[
+              const SizedBox(height: 14),
+              _buildSectionCard(
+                title: 'Clock Widget Layout & Data',
+                child: ToolerClockWidgetControls(
+                  theme: theme,
+                  clockStyle: _clockStyle,
+                  showDate: _clockShowDate,
+                  showWeather: _clockShowWeather,
+                  showSteps: _clockShowSteps,
+                  onStyleChanged: (v) => _updateConfig(clockStyle: v),
+                  onShowDateChanged: (v) => _updateConfig(clockShowDate: v),
+                  onShowWeatherChanged: (v) =>
+                      _updateConfig(clockShowWeather: v),
+                  onShowStepsChanged: (v) => _updateConfig(clockShowSteps: v),
+                ),
+              ),
+            ],
 
             // 4a. Linked Tally Counter Picker (for 2x2 Widget)
             if (_selectedRatio == '2x2') ...[
@@ -1091,13 +1176,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                 label: Text(
                   _selectedRatio == '4x1'
                       ? 'Add 4×1 Widget to Home Screen'
-                      : (_selectedRatio == 'tasks'
-                          ? 'Add Tasks Widget to Home Screen'
-                          : (_selectedRatio == 'steps'
-                              ? 'Add 3×2 Step Counter to Home Screen'
-                              : (_selectedRatio == '2x2'
-                                  ? 'Add 2×2 Counter Widget to Home Screen'
-                                  : 'Add 1×1 Widget to Home Screen'))),
+                      : (_selectedRatio == 'clock'
+                          ? 'Add Clock Widget to Home Screen'
+                          : (_selectedRatio == 'tasks'
+                              ? 'Add Tasks Widget to Home Screen'
+                              : (_selectedRatio == 'steps'
+                                  ? 'Add 3×2 Step Counter to Home Screen'
+                                  : (_selectedRatio == '2x2'
+                                      ? 'Add 2×2 Counter Widget to Home Screen'
+                                      : 'Add 1×1 Widget to Home Screen')))),
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,

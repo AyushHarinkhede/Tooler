@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -31,6 +32,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -71,6 +73,8 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
     private var bgPath = ""
     private var uiStyle = "google" // google | apple | samsung | tooler
     private var accentHex = "#3B82F6"
+    private var themeMode = "auto" // auto | light | dark
+    private var appIsDark = false
     private var isPreview = false
 
     private enum class CallPhase { INCOMING, CONNECTED, ENDED }
@@ -141,6 +145,28 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         }
     }
 
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+            when (phase) {
+                CallPhase.INCOMING -> declineCall()
+                CallPhase.CONNECTED -> {
+                    if (!isPreview && callId.isNotBlank()) {
+                        ToolerCloneEngine.recordStatusUpdate(
+                            this@ToolerFakeCallActivity,
+                            "call",
+                            callId,
+                            "ended",
+                            formatDuration(callSeconds)
+                        )
+                    }
+                    terminateCompletely(skipEndedFlash = true)
+                }
+                CallPhase.ENDED -> terminateCompletely(skipEndedFlash = true)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -184,11 +210,15 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         }
 
         val filter = IntentFilter(ToolerCloneReceiver.ACTION_CLOSE_CALL_UI)
+        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(closeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(screenOffReceiver, screenFilter, Context.RECEIVER_EXPORTED)
         } else {
             @Suppress("DEPRECATION")
             registerReceiver(closeReceiver, filter)
+            @Suppress("DEPRECATION")
+            registerReceiver(screenOffReceiver, screenFilter)
         }
 
         if (intent.getBooleanExtra(ToolerCloneEngine.EXTRA_AUTO_ANSWER, false)) {
@@ -250,20 +280,36 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         bgPath = i.getStringExtra(ToolerCloneEngine.EXTRA_BG_PATH) ?: ""
         uiStyle = (i.getStringExtra(ToolerCloneEngine.EXTRA_UI_STYLE) ?: "google").lowercase(Locale.US)
         accentHex = i.getStringExtra(ToolerCloneEngine.EXTRA_ACCENT_HEX) ?: "#3B82F6"
+        themeMode = (i.getStringExtra(ToolerCloneEngine.EXTRA_THEME_MODE) ?: "auto").lowercase(Locale.US)
+        appIsDark = i.getBooleanExtra(ToolerCloneEngine.EXTRA_APP_IS_DARK, false)
         isPreview = i.getBooleanExtra(ToolerCloneEngine.EXTRA_IS_PREVIEW, false)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
     private fun dpF(v: Float): Float = v * resources.displayMetrics.density
 
-    private fun isLightToolerSurface(): Boolean {
-        if (uiStyle != "tooler" || bgPath.isNotBlank()) return false
+    private fun isLightCallSurface(): Boolean {
+        if (bgPath.isNotBlank()) return false
+        return when (themeMode) {
+            "light" -> true
+            "dark" -> false
+            else -> !isAppOrSystemDark()
+        }
+    }
+
+    private fun isAppOrSystemDark(): Boolean {
+        if (intent?.hasExtra(ToolerCloneEngine.EXTRA_APP_IS_DARK) == true) {
+            return appIsDark
+        }
         return try {
             val sp = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            val mode = sp.getString("flutter.theme_mode", "classicDoodle") ?: "classicDoodle"
-            mode != "blueprintChalkboard"
+            val mode = sp.getString("flutter.theme_mode", "") ?: ""
+            if (mode == "blueprintChalkboard") return true
+            if (mode == "classicDoodle") return false
+            val nightMask = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            nightMask == Configuration.UI_MODE_NIGHT_YES
         } catch (_: Exception) {
-            true
+            false
         }
     }
 
@@ -622,11 +668,11 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         statusSubView = null
         dtmfInputView = null
 
-        val lightTooler = isLightToolerSurface()
-        updateSystemBarsIcons(lightIcons = !lightTooler)
+        val lightSurface = isLightCallSurface()
+        updateSystemBarsIcons(lightIcons = !lightSurface)
 
-        // 1. Background Layer (Custom BG Image OR Style Signature Backdrop)
-        contentContainer.addView(buildBackdropView(lightTooler), FrameLayout.LayoutParams(-1, -1))
+        // 1. Background Layer (Custom BG Image OR Light/Dark Style Signature Backdrop)
+        contentContainer.addView(buildBackdropView(lightSurface), FrameLayout.LayoutParams(-1, -1))
 
         // 2. Main Foreground Layout per Phase & Style
         val topPad = maxOf(topInsetPx, dp(28))
@@ -634,24 +680,24 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
 
         when (phase) {
             CallPhase.ENDED -> {
-                contentContainer.addView(buildEndedView(lightTooler, topPad, botPad), FrameLayout.LayoutParams(-1, -1))
+                contentContainer.addView(buildEndedView(lightSurface, topPad, botPad), FrameLayout.LayoutParams(-1, -1))
             }
             CallPhase.INCOMING -> {
                 val v = when (uiStyle) {
-                    "apple" -> buildAppleIncomingView(topPad, botPad)
-                    "samsung" -> buildSamsungIncomingView(topPad, botPad)
-                    "tooler" -> buildToolerIncomingView(lightTooler, topPad, botPad)
-                    else -> buildGoogleIncomingView(topPad, botPad)
+                    "apple" -> buildAppleIncomingView(lightSurface, topPad, botPad)
+                    "samsung" -> buildSamsungIncomingView(lightSurface, topPad, botPad)
+                    "tooler" -> buildToolerIncomingView(lightSurface, topPad, botPad)
+                    else -> buildGoogleIncomingView(lightSurface, topPad, botPad)
                 }
                 contentContainer.addView(v, FrameLayout.LayoutParams(-1, -1))
             }
             CallPhase.CONNECTED -> {
                 val v = when {
-                    isKeypadOpen -> buildKeypadOverlayView(lightTooler, topPad, botPad)
-                    uiStyle == "apple" -> buildAppleConnectedView(topPad, botPad)
-                    uiStyle == "samsung" -> buildSamsungConnectedView(topPad, botPad)
-                    uiStyle == "tooler" -> buildToolerConnectedView(lightTooler, topPad, botPad)
-                    else -> buildGoogleConnectedView(topPad, botPad)
+                    isKeypadOpen -> buildKeypadOverlayView(lightSurface, topPad, botPad)
+                    uiStyle == "apple" -> buildAppleConnectedView(lightSurface, topPad, botPad)
+                    uiStyle == "samsung" -> buildSamsungConnectedView(lightSurface, topPad, botPad)
+                    uiStyle == "tooler" -> buildToolerConnectedView(lightSurface, topPad, botPad)
+                    else -> buildGoogleConnectedView(lightSurface, topPad, botPad)
                 }
                 contentContainer.addView(v, FrameLayout.LayoutParams(-1, -1))
             }
@@ -667,7 +713,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         }
     }
 
-    private fun buildBackdropView(lightTooler: Boolean): View {
+    private fun buildBackdropView(lightSurface: Boolean): View {
         val container = FrameLayout(this)
         val hasBg = bgPath.isNotBlank() && File(bgPath).exists()
         if (hasBg) {
@@ -702,17 +748,33 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         }
 
         val gradColors = when (uiStyle) {
-            "apple" -> intArrayOf(
-                Color.parseColor("#24273F"),
-                Color.parseColor("#131522"),
-                Color.parseColor("#0A0B10")
-            )
-            "samsung" -> intArrayOf(
-                Color.parseColor("#0A293B"),
-                Color.parseColor("#123952"),
-                Color.parseColor("#08131E")
-            )
-            "tooler" -> if (lightTooler) {
+            "apple" -> if (lightSurface) {
+                intArrayOf(
+                    Color.parseColor("#F5F5FA"),
+                    Color.parseColor("#ECECF3"),
+                    Color.parseColor("#E3E4EC")
+                )
+            } else {
+                intArrayOf(
+                    Color.parseColor("#1D1E26"),
+                    Color.parseColor("#14151B"),
+                    Color.parseColor("#0B0B0F")
+                )
+            }
+            "samsung" -> if (lightSurface) {
+                intArrayOf(
+                    Color.parseColor("#F4F7FC"),
+                    Color.parseColor("#E9EFFB"),
+                    Color.parseColor("#DCE6F7")
+                )
+            } else {
+                intArrayOf(
+                    Color.parseColor("#0A293B"),
+                    Color.parseColor("#123952"),
+                    Color.parseColor("#08131E")
+                )
+            }
+            "tooler" -> if (lightSurface) {
                 intArrayOf(
                     Color.parseColor("#FFFDF7"),
                     Color.parseColor("#F6F1E5"),
@@ -725,17 +787,27 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
                     Color.parseColor("#090A10")
                 )
             }
-            else -> intArrayOf(
-                Color.parseColor("#192233"),
-                Color.parseColor("#111724"),
-                Color.parseColor("#090C12")
-            )
+            else -> if (lightSurface) {
+                // Google Dialer Material 3 Expressive Light (matches Image 5)
+                intArrayOf(
+                    Color.parseColor("#F8F9FE"),
+                    Color.parseColor("#F3F6FC"),
+                    Color.parseColor("#EDF2FA")
+                )
+            } else {
+                // Google Dialer Material 3 Expressive Dark (matches Image 6)
+                intArrayOf(
+                    Color.parseColor("#1E1A18"),
+                    Color.parseColor("#171412"),
+                    Color.parseColor("#110E0D")
+                )
+            }
         }
         container.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, gradColors)
 
         if (uiStyle == "tooler") {
             val gridView = View(this).apply {
-                background = NotebookGridDrawable(lightTooler)
+                background = NotebookGridDrawable(lightSurface)
             }
             container.addView(gridView, FrameLayout.LayoutParams(-1, -1))
         }
@@ -817,212 +889,298 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         return holder
     }
 
+    private fun createGoogleExpressiveAvatar(sizeDp: Int, lightSurface: Boolean): ImageView {
+        val sizePx = dp(sizeDp)
+        val tintCol = if (lightSurface) Color.parseColor("#C2D4EA") else Color.parseColor("#574E49")
+        val bmp = ToolerCloneEngine.loadGoogleExpressiveScallopedBitmap(
+            dpPath, callerName, accentHex, sizePx * 2, tintCol
+        )
+        return ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+            setImageBitmap(bmp)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+    }
+
     // =========================================================================
-    // 1. GOOGLE DIALER UI (DEFAULT)
+    // 1. GOOGLE DIALER UI (MATERIAL 3 EXPRESSIVE - LIGHT & DARK)
     // =========================================================================
 
-    private fun buildGoogleIncomingView(topPad: Int, botPad: Int): View {
+    private fun buildGoogleIncomingView(lightSurface: Boolean, topPad: Int, botPad: Int): View {
+        val textCol = if (lightSurface) Color.parseColor("#1F1F1F") else Color.parseColor("#F4EFEA")
+        val subCol = if (lightSurface) Color.parseColor("#5F6368") else Color.parseColor("#BFB6B0")
+        val pillTrackBg = if (lightSurface) Color.parseColor("#E3E8F2") else Color.parseColor("#2E2826")
+        val chipBg = if (lightSurface) Color.parseColor("#FFFFFF") else Color.parseColor("#2E2826")
+        val chipStroke = if (lightSurface) Color.parseColor("#E2E6F0") else Color.parseColor("#3E3734")
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), topPad + dp(18), dp(24), botPad + dp(20))
+            setPadding(dp(24), topPad + dp(34), dp(24), botPad + dp(20))
         }
 
-        // Top badge row
-        val statusRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        statusRow.addView(TextView(this).apply {
-            text = "Incoming call"
-            textSize = 14f
-            setTextColor(Color.parseColor("#CBD5E1"))
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        })
-        statusRow.addView(pillBadge("HD", Color.parseColor("#2A3B52"), Color.parseColor("#93C5FD")).apply {
-            (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = dp(8)
-        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
-        root.addView(statusRow)
-
-        root.addView(Space(dp(36)))
-
-        // Pulsing DP Avatar
-        root.addView(createHaloAvatar(118, Color.parseColor("#60A5FA")))
-
-        root.addView(Space(dp(22)))
-
-        // Caller Name
+        // Caller Name & Number at Top (matches Images 5 & 6)
         root.addView(TextView(this).apply {
             text = callerName
             textSize = 31f
-            setTextColor(Color.WHITE)
+            setTextColor(textCol)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         })
-
-        // Number + Subtitle
         root.addView(TextView(this).apply {
-            text = "$callerSubtitle  $callerNumber"
-            textSize = 15f
-            setTextColor(Color.parseColor("#CBD5E1"))
+            text = "$callerSubtitle • $callerNumber"
+            textSize = 14.5f
+            setTextColor(subCol)
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, 0)
         })
+
+        root.addView(Space(dp(40)))
+
+        // Material 3 Expressive 10-Lobe Scalloped Avatar
+        root.addView(createGoogleExpressiveAvatar(160, lightSurface))
 
         if (!statusBannerText.isNullOrBlank()) {
             root.addView(TextView(this).apply {
                 text = statusBannerText
                 textSize = 12.5f
-                setTextColor(Color.parseColor("#A7F3D0"))
+                setTextColor(if (lightSurface) Color.parseColor("#146C2E") else Color.parseColor("#A7F3D0"))
                 gravity = Gravity.CENTER
                 setPadding(dp(14), dp(8), dp(14), dp(8))
-                background = roundedShape(Color.parseColor("#3310B981"), 16)
-            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+                background = roundedShape(
+                    if (lightSurface) Color.parseColor("#DCFCE7") else Color.parseColor("#3310B981"),
+                    16
+                )
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(18) })
         }
 
-        // Push bottom controls cleanly
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        // Google Dialer utility chips: Screen call + Message
+        // Quick Pills ("Urgent?" & "Message" — matches Images 5 & 6)
         val chipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        chipRow.addView(buildGoogleMiniChip("Screen call", ToolerCallIconDrawable.Kind.ALARM) {
-            statusBannerText = "Call Screen: \"Hi, please state your name and reason\""
+        chipRow.addView(buildGoogleMiniChip("Urgent?", ToolerCallIconDrawable.Kind.ALARM, chipBg, chipStroke, textCol) {
+            statusBannerText = "Marked as Urgent call"
             renderCurrentPhase()
         })
-        chipRow.addView(View(this), LinearLayout.LayoutParams(dp(12), 1))
-        chipRow.addView(buildGoogleMiniChip("Message", ToolerCallIconDrawable.Kind.MESSAGE) {
+        chipRow.addView(View(this), LinearLayout.LayoutParams(dp(10), 1))
+        chipRow.addView(buildGoogleMiniChip("Message", ToolerCallIconDrawable.Kind.MESSAGE, chipBg, chipStroke, textCol) {
             showQuickReplyModal()
         })
-        root.addView(chipRow, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(28) })
+        root.addView(chipRow, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(20) })
 
-        // Answer & Decline Material 3 Pill Row (Tap OR Swipe up Answer!)
-        val btnRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        btnRow.addView(buildPillAction(
-            label = "Decline",
-            bgColor = Color.parseColor("#EA4335"),
-            iconKind = ToolerCallIconDrawable.Kind.PHONE_HANGUP,
-            swipeUpToTrigger = false
-        ) { declineCall() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(18) })
-
-        btnRow.addView(buildPillAction(
-            label = "Answer",
-            bgColor = Color.parseColor("#34A853"),
-            iconKind = ToolerCallIconDrawable.Kind.PHONE_ANSWER,
-            swipeUpToTrigger = true
-        ) { answerCall() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(18) })
-
-        root.addView(btnRow, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(10)
+        // Material 3 Expressive Horizontal Pill Slider (Decline <-- [Phone Thumb] --> Answer)
+        root.addView(buildGoogleExpressiveSlider(pillTrackBg, textCol), LinearLayout.LayoutParams(-1, dp(76)).apply {
+            bottomMargin = dp(12)
         })
 
         return root
     }
 
-    private fun buildGoogleConnectedView(topPad: Int, botPad: Int): View {
+    private fun buildGoogleExpressiveSlider(trackColor: Int, labelColor: Int): FrameLayout {
+        val track = FrameLayout(this).apply {
+            background = roundedShape(trackColor, 38)
+            clipChildren = true
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(24), 0, dp(24), 0)
+        }
+        val declineTv = TextView(this).apply {
+            text = "Decline"
+            textSize = 15.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(labelColor)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setOnClickListener { declineCall() }
+        }
+        val answerTv = TextView(this).apply {
+            text = "Answer"
+            textSize = 15.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(labelColor)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setOnClickListener { answerCall() }
+        }
+        row.addView(declineTv, LinearLayout.LayoutParams(0, -1, 1f))
+        row.addView(answerTv, LinearLayout.LayoutParams(0, -1, 1f))
+        track.addView(row, FrameLayout.LayoutParams(-1, -1))
+
+        val thumbW = dp(86)
+        val thumbH = dp(58)
+        val thumb = FrameLayout(this).apply {
+            background = roundedShape(Color.WHITE, 29)
+            elevation = dpF(4f)
+        }
+        thumb.addView(ImageView(this).apply {
+            setImageDrawable(ToolerCallIconDrawable(ToolerCallIconDrawable.Kind.PHONE_ANSWER, Color.parseColor("#146C2E")))
+        }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        track.addView(thumb, FrameLayout.LayoutParams(thumbW, thumbH, Gravity.CENTER))
+
+        val gentlePulse = ObjectAnimator.ofPropertyValuesHolder(
+            thumb,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, 1.0f, 1.05f),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.0f, 1.05f)
+        ).apply {
+            duration = 950L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            start()
+        }
+        pulseAnimators.add(gentlePulse)
+
+        var startX = 0f
+        thumb.setOnTouchListener { v, ev ->
+            val maxOffset = ((track.width - thumbW) / 2f - dpF(8f)).coerceAtLeast(dpF(56f))
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = ev.rawX
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (ev.rawX - startX).coerceIn(-maxOffset, maxOffset)
+                    v.translationX = dx
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val dx = ev.rawX - startX
+                    when {
+                        dx > maxOffset * 0.45f -> answerCall()
+                        dx < -maxOffset * 0.45f -> declineCall()
+                        abs(dx) < dpF(10f) -> answerCall() // crisp single tap answers directly
+                        else -> v.animate().translationX(0f).setDuration(180).start()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        return track
+    }
+
+    private fun buildGoogleConnectedView(lightSurface: Boolean, topPad: Int, botPad: Int): View {
+        val textCol = if (lightSurface) Color.parseColor("#1F1F1F") else Color.parseColor("#F4EFEA")
+        val subCol = if (lightSurface) Color.parseColor("#5F6368") else Color.parseColor("#BFB6B0")
+        val dockColor = if (lightSurface) Color.parseColor("#E9EEF6") else Color.parseColor("#23201F")
+        val tileNormalBg = if (lightSurface) Color.parseColor("#FFFFFF") else Color.parseColor("#1B1918")
+        val tileActiveBg = if (lightSurface) Color.parseColor("#0B57D0") else Color.WHITE
+        val tileActiveFg = if (lightSurface) Color.WHITE else Color.parseColor("#111111")
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22), topPad + dp(14), dp(22), botPad + dp(20))
+            setPadding(0, topPad + dp(18), 0, 0)
         }
 
-        // Top Live Call Status & Recording Pill
+        // Top Live Timer + Rec badge
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(dp(22), 0, dp(22), 0)
         }
         val timerTv = TextView(this).apply {
-            text = if (isOnHold) "On hold · ${formatDuration(callSeconds)}" else formatDuration(callSeconds)
-            textSize = 14f
-            setTextColor(if (isOnHold) Color.parseColor("#FBBF24") else Color.parseColor("#86EFAC"))
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            background = roundedShape(Color.parseColor("#2AFFFFFF"), 20)
+            text = if (isOnHold) "On hold · ${formatDuration(callSeconds)}" else "Calling...  ${formatDuration(callSeconds)}"
+            textSize = 14.5f
+            setTextColor(if (isOnHold) Color.parseColor("#D97706") else subCol)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         timerTextView = timerTv
         topRow.addView(timerTv)
 
         val recTv = TextView(this).apply {
             text = "● REC ${formatDuration(recSeconds)}"
-            textSize = 12f
+            textSize = 11.5f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = roundedShape(Color.parseColor("#DC2626"), 20)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = roundedShape(Color.parseColor("#DC2626"), 16)
             visibility = if (isRecording) View.VISIBLE else View.GONE
         }
         recBadgeView = recTv
-        topRow.addView(recTv, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+        topRow.addView(recTv, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
         root.addView(topRow)
 
-        root.addView(Space(dp(22)))
-
-        // Avatar + Caller info
-        root.addView(createAvatarView(88, Color.argb(120, 255, 255, 255), 2))
-        root.addView(Space(dp(14)))
+        root.addView(Space(dp(8)))
         root.addView(TextView(this).apply {
             text = callerName
-            textSize = 27f
-            setTextColor(Color.WHITE)
+            textSize = 29f
+            setTextColor(textCol)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(24), 0, dp(24), 0)
         })
         root.addView(TextView(this).apply {
-            text = if (isSecondLineActive) "$callerNumber  •  2nd Line: $secondLineLabel" else "$callerSubtitle  $callerNumber"
+            text = if (isSecondLineActive) "$callerNumber • 2nd Line: $secondLineLabel" else "$callerSubtitle • $callerNumber"
             textSize = 14f
-            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextColor(subCol)
             gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, 0)
+            setPadding(dp(24), dp(4), dp(24), 0)
         })
+
+        root.addView(Space(dp(28)))
+        root.addView(createGoogleExpressiveAvatar(142, lightSurface))
 
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        // Google Material 3 3x2 Action Grid
-        val grid = LinearLayout(this).apply {
+        // Google Dialer Expressive Bottom Dock (Keypad | Mute | Speaker | More + Red End Pill)
+        val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), 0, dp(4), 0)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(18), dp(22), dp(18), botPad + dp(20))
+            background = GradientDrawable().apply {
+                setColor(dockColor)
+                cornerRadii = floatArrayOf(dpF(30f), dpF(30f), dpF(30f), dpF(30f), 0f, 0f, 0f, 0f)
+            }
         }
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(buildGoogleControlTile("Keypad", ToolerCallIconDrawable.Kind.KEYPAD, isKeypadOpen) { toggleKeypad() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(buildGoogleControlTile(if (isMuted) "Muted" else "Mute", if (isMuted) ToolerCallIconDrawable.Kind.MIC_OFF else ToolerCallIconDrawable.Kind.MIC, isMuted) { toggleMute() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(buildGoogleControlTile("Speaker", ToolerCallIconDrawable.Kind.SPEAKER, isSpeaker) { toggleSpeaker() }, LinearLayout.LayoutParams(0, -2, 1f))
 
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(buildGoogleControlTile(if (isOnHold) "Resume" else "Hold", ToolerCallIconDrawable.Kind.PAUSE_HOLD, isOnHold) { toggleHold() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(buildGoogleControlTile(if (isRecording) "Recording" else "Record", ToolerCallIconDrawable.Kind.RECORD_DOT, isRecording, activeFillColor = Color.parseColor("#EF4444"), activeTextColor = Color.WHITE) { toggleRecord() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(buildGoogleControlTile("More", ToolerCallIconDrawable.Kind.MORE_GRID, isMoreOpen || isBluetoothRouted || isSecondLineActive) { showInCallMoreModal() }, LinearLayout.LayoutParams(0, -2, 1f))
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        btnRow.addView(
+            buildGoogleControlTile("Keypad", ToolerCallIconDrawable.Kind.KEYPAD, isKeypadOpen, tileNormalBg, textCol, tileActiveBg, tileActiveFg) { toggleKeypad() },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        btnRow.addView(
+            buildGoogleControlTile(if (isMuted) "Muted" else "Mute", if (isMuted) ToolerCallIconDrawable.Kind.MIC_OFF else ToolerCallIconDrawable.Kind.MIC, isMuted, tileNormalBg, textCol, tileActiveBg, tileActiveFg) { toggleMute() },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        btnRow.addView(
+            buildGoogleControlTile("Speaker", ToolerCallIconDrawable.Kind.SPEAKER, isSpeaker, tileNormalBg, textCol, tileActiveBg, tileActiveFg) { toggleSpeaker() },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        btnRow.addView(
+            buildGoogleControlTile("More", ToolerCallIconDrawable.Kind.MORE_GRID, isMoreOpen || isOnHold || isRecording || isBluetoothRouted || isSecondLineActive, tileNormalBg, textCol, tileActiveBg, tileActiveFg) { showInCallMoreModal() },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        dock.addView(btnRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
 
-        grid.addView(row1)
-        grid.addView(row2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
-        root.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(28) })
-
-        // Wide Red End Call Pill
         val endBtn = FrameLayout(this).apply {
-            background = roundedShape(Color.parseColor("#EA4335"), 36)
+            background = roundedShape(Color.parseColor("#DC362E"), 34)
             setOnClickListener { endActiveCall() }
         }
         endBtn.addView(ImageView(this).apply {
             setImageDrawable(ToolerCallIconDrawable(ToolerCallIconDrawable.Kind.PHONE_HANGUP, Color.WHITE))
-        }, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
-        root.addView(endBtn, LinearLayout.LayoutParams(dp(170), dp(64)))
+        }, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+        dock.addView(endBtn, LinearLayout.LayoutParams(dp(150), dp(62)))
 
+        root.addView(dock, LinearLayout.LayoutParams(-1, -2))
         return root
     }
 
     // =========================================================================
-    // 2. APPLE iOS CALL UI
+    // 2. APPLE iOS CALL UI (DARK & LIGHT - MATCHES UPLOADED iOS SCREENSHOTS)
     // =========================================================================
 
-    private fun buildAppleIncomingView(topPad: Int, botPad: Int): View {
+    private fun buildAppleIncomingView(lightSurface: Boolean, topPad: Int, botPad: Int): View {
+        val textCol = if (lightSurface) Color.parseColor("#1C1C1E") else Color.WHITE
+        val subCol = if (lightSurface) Color.parseColor("#6E6E73") else Color.parseColor("#B3FFFFFF")
+        val haloCol = if (lightSurface) Color.parseColor("#94A3B8") else Color.WHITE
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -1032,14 +1190,14 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         root.addView(TextView(this).apply {
             text = callerSubtitle
             textSize = 15f
-            setTextColor(Color.parseColor("#CCFFFFFF"))
+            setTextColor(subCol)
             gravity = Gravity.CENTER
         })
 
         root.addView(TextView(this).apply {
             text = callerName
             textSize = 35f
-            setTextColor(Color.WHITE)
+            setTextColor(textCol)
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 2
@@ -1050,13 +1208,13 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         root.addView(TextView(this).apply {
             text = callerNumber
             textSize = 16f
-            setTextColor(Color.parseColor("#B3FFFFFF"))
+            setTextColor(subCol)
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         })
 
         root.addView(Space(dp(26)))
-        root.addView(createHaloAvatar(112, Color.WHITE))
+        root.addView(createHaloAvatar(112, haloCol))
 
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
@@ -1065,10 +1223,10 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        quickRow.addView(buildAppleMiniAction("Remind Me", ToolerCallIconDrawable.Kind.ALARM) {
+        quickRow.addView(buildAppleMiniAction("Remind Me", ToolerCallIconDrawable.Kind.ALARM, textCol) {
             declineCall("Reminder set for 1 hour")
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        quickRow.addView(buildAppleMiniAction("Message", ToolerCallIconDrawable.Kind.MESSAGE) {
+        quickRow.addView(buildAppleMiniAction("Message", ToolerCallIconDrawable.Kind.MESSAGE, textCol) {
             showQuickReplyModal()
         }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(quickRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
@@ -1091,21 +1249,22 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
         bottomPair.addView(declineCircle, LinearLayout.LayoutParams(dp(64), dp(64)).apply { rightMargin = dp(12) })
 
-        bottomPair.addView(buildAppleSlideToAnswer(), LinearLayout.LayoutParams(0, dp(68), 1f))
+        bottomPair.addView(buildAppleSlideToAnswer(lightSurface, textCol), LinearLayout.LayoutParams(0, dp(68), 1f))
         root.addView(bottomPair, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
 
         return root
     }
 
-    private fun buildAppleSlideToAnswer(): FrameLayout {
+    private fun buildAppleSlideToAnswer(lightSurface: Boolean, textCol: Int): FrameLayout {
+        val trackColor = if (lightSurface) Color.parseColor("#D5D7E0") else Color.parseColor("#38FFFFFF")
         val track = FrameLayout(this).apply {
-            background = roundedShape(Color.parseColor("#38FFFFFF"), 34)
+            background = roundedShape(trackColor, 34)
             clipChildren = true
         }
         val label = TextView(this).apply {
             text = "slide to answer"
             textSize = 16.5f
-            setTextColor(Color.parseColor("#E6FFFFFF"))
+            setTextColor(if (lightSurface) textCol else Color.parseColor("#E6FFFFFF"))
             gravity = Gravity.CENTER
             setPadding(dp(44), 0, dp(12), 0)
         }
@@ -1116,11 +1275,16 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         val knob = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
+                setColor(if (lightSurface) Color.parseColor("#34C759") else Color.WHITE)
             }
         }
         knob.addView(ImageView(this).apply {
-            setImageDrawable(ToolerCallIconDrawable(ToolerCallIconDrawable.Kind.PHONE_ANSWER, Color.parseColor("#34C759")))
+            setImageDrawable(
+                ToolerCallIconDrawable(
+                    ToolerCallIconDrawable.Kind.PHONE_ANSWER,
+                    if (lightSurface) Color.WHITE else Color.parseColor("#34C759")
+                )
+            )
         }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
 
         track.addView(knob, FrameLayout.LayoutParams(knobSize, knobSize, Gravity.START or Gravity.CENTER_VERTICAL).apply {
@@ -1153,8 +1317,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val dx = (ev.rawX - downX)
-                    if (dx > maxSlide * 0.62f || abs(dx) < dp(10)) {
-                        // Slide completed or crisp tap -> Answer!
+                    if (dx > maxSlide * 0.55f || abs(dx) < dp(10)) {
                         answerCall()
                     } else {
                         v.animate().translationX(0f).setDuration(180).start()
@@ -1168,7 +1331,11 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         return track
     }
 
-    private fun buildAppleConnectedView(topPad: Int, botPad: Int): View {
+    private fun buildAppleConnectedView(lightSurface: Boolean, topPad: Int, botPad: Int): View {
+        val textCol = if (lightSurface) Color.parseColor("#1C1C1E") else Color.WHITE
+        val subCol = if (lightSurface) Color.parseColor("#6E6E73") else Color.parseColor("#CCFFFFFF")
+        val avatarRing = if (lightSurface) Color.parseColor("#D1D5DB") else Color.argb(120, 255, 255, 255)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -1186,7 +1353,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         infoCol.addView(TextView(this).apply {
             text = callerName
             textSize = 31f
-            setTextColor(Color.WHITE)
+            setTextColor(textCol)
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -1198,7 +1365,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         val timerTv = TextView(this).apply {
             text = if (isOnHold) "On hold · ${formatDuration(callSeconds)}" else formatDuration(callSeconds)
             textSize = 17f
-            setTextColor(if (isOnHold) Color.parseColor("#FBBF24") else Color.parseColor("#CCFFFFFF"))
+            setTextColor(if (isOnHold) Color.parseColor("#D97706") else subCol)
         }
         timerTextView = timerTv
         subRow.addView(timerTv)
@@ -1216,7 +1383,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         infoCol.addView(subRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
         header.addView(infoCol, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(createAvatarView(58, Color.argb(120, 255, 255, 255), 1), LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+        header.addView(createAvatarView(58, avatarRing, 1), LinearLayout.LayoutParams(dp(58), dp(58)).apply {
             leftMargin = dp(12)
         })
         root.addView(header, LinearLayout.LayoutParams(-1, -2))
@@ -1225,33 +1392,32 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
             root.addView(TextView(this).apply {
                 text = "2nd Line Active: $secondLineLabel"
                 textSize = 12.5f
-                setTextColor(Color.parseColor("#A7F3D0"))
+                setTextColor(Color.parseColor("#10B981"))
                 setPadding(0, dp(8), 0, 0)
             }, LinearLayout.LayoutParams(-1, -2))
         }
 
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        // iOS 3x2 Circular Translucent Frosted Grid
+        // iOS 3x2 Circular Translucent Grid (mute, keypad, audio, add call, FaceTime/hold, notes)
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(buildAppleCircleBtn("audio", ToolerCallIconDrawable.Kind.SPEAKER, isSpeaker) { toggleSpeaker() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(buildAppleCircleBtn("record", ToolerCallIconDrawable.Kind.RECORD_DOT, isRecording, Color.parseColor("#FF3B30")) { toggleRecord() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(buildAppleCircleBtn("mute", if (isMuted) ToolerCallIconDrawable.Kind.MIC_OFF else ToolerCallIconDrawable.Kind.MIC, isMuted) { toggleMute() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(buildAppleCircleBtn("mute", if (isMuted) ToolerCallIconDrawable.Kind.MIC_OFF else ToolerCallIconDrawable.Kind.MIC, isMuted, lightSurface) { toggleMute() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(buildAppleCircleBtn("keypad", ToolerCallIconDrawable.Kind.KEYPAD, isKeypadOpen, lightSurface) { toggleKeypad() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(buildAppleCircleBtn("audio", ToolerCallIconDrawable.Kind.SPEAKER, isSpeaker, lightSurface) { toggleSpeaker() }, LinearLayout.LayoutParams(0, -2, 1f))
 
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(buildAppleCircleBtn("add", ToolerCallIconDrawable.Kind.ADD_CALL, isSecondLineActive) { triggerAddCallOverlay() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(buildAppleCircleBtn(if (isOnHold) "resume" else "hold", ToolerCallIconDrawable.Kind.PAUSE_HOLD, isOnHold) { toggleHold() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(buildAppleCircleBtn("keypad", ToolerCallIconDrawable.Kind.KEYPAD, isKeypadOpen) { toggleKeypad() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(buildAppleCircleBtn("add call", ToolerCallIconDrawable.Kind.ADD_CALL, isSecondLineActive, lightSurface) { triggerAddCallOverlay() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(buildAppleCircleBtn(if (isOnHold) "resume" else "hold", ToolerCallIconDrawable.Kind.PAUSE_HOLD, isOnHold, lightSurface) { toggleHold() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(buildAppleCircleBtn("record", ToolerCallIconDrawable.Kind.RECORD_DOT, isRecording, lightSurface, Color.parseColor("#FF3B30")) { toggleRecord() }, LinearLayout.LayoutParams(0, -2, 1f))
 
         root.addView(row1, LinearLayout.LayoutParams(-1, -2))
         root.addView(row2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20); bottomMargin = dp(28) })
 
-        // Bottom row: Notes chip + Red End Circle + More/BT chip
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        bottomRow.addView(buildAppleSmallUtil("Notes", ToolerCallIconDrawable.Kind.NOTES) { showNotesModal() }, LinearLayout.LayoutParams(0, -2, 1f))
+        bottomRow.addView(buildAppleSmallUtil("Notes", ToolerCallIconDrawable.Kind.NOTES, lightSurface, subCol) { showNotesModal() }, LinearLayout.LayoutParams(0, -2, 1f))
 
         val endBtn = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -1265,24 +1431,27 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         }, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER))
         bottomRow.addView(endBtn, LinearLayout.LayoutParams(dp(72), dp(72)))
 
-        bottomRow.addView(buildAppleSmallUtil("Bluetooth", ToolerCallIconDrawable.Kind.BLUETOOTH) { toggleBluetooth() }, LinearLayout.LayoutParams(0, -2, 1f))
+        bottomRow.addView(buildAppleSmallUtil("Bluetooth", ToolerCallIconDrawable.Kind.BLUETOOTH, lightSurface, subCol) { toggleBluetooth() }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(bottomRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
         return root
     }
 
     // =========================================================================
-    // 3. SAMSUNG ONE UI CALL SCREEN
+    // 3. SAMSUNG ONE UI CALL SCREEN (LIGHT & DARK)
     // =========================================================================
 
-    private fun buildSamsungIncomingView(topPad: Int, botPad: Int): View {
+    private fun buildSamsungIncomingView(lightSurface: Boolean, topPad: Int, botPad: Int): View {
+        val textCol = if (lightSurface) Color.parseColor("#111827") else Color.WHITE
+        val subCol = if (lightSurface) Color.parseColor("#64748B") else Color.parseColor("#CBD5E1")
+        val pillBg = if (lightSurface) Color.parseColor("#E2E8F0") else Color.parseColor("#2AFFFFFF")
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), topPad + dp(18), dp(24), botPad + dp(14))
         }
 
-        // Top One UI status
         val topBadge = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1290,9 +1459,9 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         topBadge.addView(TextView(this).apply {
             text = "Incoming call"
             textSize = 14f
-            setTextColor(Color.parseColor("#CCF1F5F9"))
+            setTextColor(subCol)
         })
-        topBadge.addView(pillBadge("SIM 1", Color.parseColor("#2AFFFFFF"), Color.WHITE), LinearLayout.LayoutParams(-2, -2).apply {
+        topBadge.addView(pillBadge("SIM 1", pillBg, textCol), LinearLayout.LayoutParams(-2, -2).apply {
             leftMargin = dp(8)
         })
         root.addView(topBadge)
@@ -1302,7 +1471,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         root.addView(TextView(this).apply {
             text = callerName
             textSize = 31f
-            setTextColor(Color.WHITE)
+            setTextColor(textCol)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 2
@@ -1311,17 +1480,16 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         root.addView(TextView(this).apply {
             text = "$callerSubtitle  $callerNumber"
             textSize = 15f
-            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextColor(subCol)
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         })
 
         root.addView(Space(dp(28)))
-        root.addView(createHaloAvatar(116, Color.parseColor("#38BDF8")))
+        root.addView(createHaloAvatar(116, Color.parseColor("#0381FE")))
 
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        // Samsung Dual Ripple Drag/Tap Targets (Green Answer Left, Red Decline Right)
         val ringRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1329,26 +1497,27 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         ringRow.addView(buildSamsungRingTarget(
             color = Color.parseColor("#1DB954"),
             iconKind = ToolerCallIconDrawable.Kind.PHONE_ANSWER,
-            label = "Answer"
+            label = "Answer",
+            labelColor = textCol
         ) { answerCall() }, LinearLayout.LayoutParams(0, -2, 1f))
 
         ringRow.addView(buildSamsungRingTarget(
             color = Color.parseColor("#E53935"),
             iconKind = ToolerCallIconDrawable.Kind.PHONE_HANGUP,
-            label = "Decline"
+            label = "Decline",
+            labelColor = textCol
         ) { declineCall() }, LinearLayout.LayoutParams(0, -2, 1f))
 
         root.addView(ringRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) })
 
-        // Samsung "Send message" bottom drawer pill
         val msgPill = TextView(this).apply {
             text = "Send message"
             textSize = 13.5f
-            setTextColor(Color.WHITE)
+            setTextColor(textCol)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             setPadding(dp(28), dp(11), dp(28), dp(11))
-            background = roundedShape(Color.parseColor("#2AFFFFFF"), 24)
+            background = roundedShape(pillBg, 24)
             setOnClickListener { showQuickReplyModal() }
         }
         root.addView(msgPill, LinearLayout.LayoutParams(-2, -2))
@@ -1360,6 +1529,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         color: Int,
         iconKind: ToolerCallIconDrawable.Kind,
         label: String,
+        labelColor: Int = Color.parseColor("#E2E8F0"),
         onTrigger: () -> Unit
     ): LinearLayout {
         val col = LinearLayout(this).apply {
@@ -1430,21 +1600,26 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         col.addView(TextView(this).apply {
             text = label
             textSize = 13f
-            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextColor(labelColor)
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         })
         return col
     }
 
-    private fun buildSamsungConnectedView(topPad: Int, botPad: Int): View {
+    private fun buildSamsungConnectedView(lightSurface: Boolean, topPad: Int, botPad: Int): View {
+        val textCol = if (lightSurface) Color.parseColor("#111827") else Color.WHITE
+        val subCol = if (lightSurface) Color.parseColor("#64748B") else Color.parseColor("#CBD5E1")
+        val panelBg = if (lightSurface) Color.parseColor("#E8EEF9") else Color.parseColor("#24FFFFFF")
+        val badgeBg = if (lightSurface) Color.parseColor("#DBE4F3") else Color.parseColor("#24FFFFFF")
+        val avatarRing = if (lightSurface) Color.parseColor("#CBD5E1") else Color.argb(130, 255, 255, 255)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), topPad + dp(14), dp(20), botPad + dp(18))
         }
 
-        // Top green pill timer + HD badge + Rec badge
         val statusBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1452,10 +1627,14 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         val timerTv = TextView(this).apply {
             text = if (isOnHold) "On hold · ${formatDuration(callSeconds)}" else "HD  ${formatDuration(callSeconds)}"
             textSize = 13.5f
-            setTextColor(if (isOnHold) Color.parseColor("#FBBF24") else Color.parseColor("#4ADE80"))
+            setTextColor(
+                if (isOnHold) Color.parseColor("#D97706")
+                else if (lightSurface) Color.parseColor("#047857")
+                else Color.parseColor("#4ADE80")
+            )
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), dp(5), dp(12), dp(5))
-            background = roundedShape(Color.parseColor("#24FFFFFF"), 18)
+            background = roundedShape(badgeBg, 18)
         }
         timerTextView = timerTv
         statusBar.addView(timerTv)
@@ -1474,13 +1653,13 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         root.addView(statusBar)
 
         root.addView(Space(dp(18)))
-        root.addView(createAvatarView(82, Color.argb(130, 255, 255, 255), 2))
+        root.addView(createAvatarView(82, avatarRing, 2))
         root.addView(Space(dp(12)))
 
         root.addView(TextView(this).apply {
             text = callerName
             textSize = 27f
-            setTextColor(Color.WHITE)
+            setTextColor(textCol)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
@@ -1489,39 +1668,37 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         root.addView(TextView(this).apply {
             text = if (isSecondLineActive) "$callerNumber  •  $secondLineLabel" else "$callerSubtitle  $callerNumber"
             textSize = 14f
-            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextColor(subCol)
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         })
 
         root.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        // Samsung One UI rounded glass panel
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(20), dp(14), dp(20))
-            background = roundedShape(Color.parseColor("#24FFFFFF"), 28)
+            background = roundedShape(panelBg, 28)
         }
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(buildSamsungCardItem("Record", ToolerCallIconDrawable.Kind.RECORD_DOT, isRecording, Color.parseColor("#EF4444")) { toggleRecord() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(buildSamsungCardItem(if (isOnHold) "Resume" else "Hold", ToolerCallIconDrawable.Kind.PAUSE_HOLD, isOnHold) { toggleHold() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(buildSamsungCardItem("Bluetooth", ToolerCallIconDrawable.Kind.BLUETOOTH, isBluetoothRouted) { toggleBluetooth() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(buildSamsungCardItem("Record", ToolerCallIconDrawable.Kind.RECORD_DOT, isRecording, lightSurface, Color.parseColor("#EF4444")) { toggleRecord() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(buildSamsungCardItem(if (isOnHold) "Resume" else "Hold", ToolerCallIconDrawable.Kind.PAUSE_HOLD, isOnHold, lightSurface) { toggleHold() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(buildSamsungCardItem("Bluetooth", ToolerCallIconDrawable.Kind.BLUETOOTH, isBluetoothRouted, lightSurface) { toggleBluetooth() }, LinearLayout.LayoutParams(0, -2, 1f))
 
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(buildSamsungCardItem("Speaker", ToolerCallIconDrawable.Kind.SPEAKER, isSpeaker) { toggleSpeaker() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(buildSamsungCardItem(if (isMuted) "Muted" else "Mute", if (isMuted) ToolerCallIconDrawable.Kind.MIC_OFF else ToolerCallIconDrawable.Kind.MIC, isMuted) { toggleMute() }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(buildSamsungCardItem("Keypad", ToolerCallIconDrawable.Kind.KEYPAD, isKeypadOpen) { toggleKeypad() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(buildSamsungCardItem("Speaker", ToolerCallIconDrawable.Kind.SPEAKER, isSpeaker, lightSurface) { toggleSpeaker() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(buildSamsungCardItem(if (isMuted) "Muted" else "Mute", if (isMuted) ToolerCallIconDrawable.Kind.MIC_OFF else ToolerCallIconDrawable.Kind.MIC, isMuted, lightSurface) { toggleMute() }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(buildSamsungCardItem("Keypad", ToolerCallIconDrawable.Kind.KEYPAD, isKeypadOpen, lightSurface) { toggleKeypad() }, LinearLayout.LayoutParams(0, -2, 1f))
 
         panel.addView(row1)
         panel.addView(row2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
         root.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
 
-        // Bottom row with Add Call / Red End Circle / Notes
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        bottomRow.addView(buildAppleSmallUtil("Add call", ToolerCallIconDrawable.Kind.ADD_CALL) { triggerAddCallOverlay() }, LinearLayout.LayoutParams(0, -2, 1f))
+        bottomRow.addView(buildAppleSmallUtil("Add call", ToolerCallIconDrawable.Kind.ADD_CALL, lightSurface, subCol) { triggerAddCallOverlay() }, LinearLayout.LayoutParams(0, -2, 1f))
         val endBtn = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -1533,7 +1710,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
             setImageDrawable(ToolerCallIconDrawable(ToolerCallIconDrawable.Kind.PHONE_HANGUP, Color.WHITE))
         }, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
         bottomRow.addView(endBtn, LinearLayout.LayoutParams(dp(68), dp(68)))
-        bottomRow.addView(buildAppleSmallUtil("Notes", ToolerCallIconDrawable.Kind.NOTES) { showNotesModal() }, LinearLayout.LayoutParams(0, -2, 1f))
+        bottomRow.addView(buildAppleSmallUtil("Notes", ToolerCallIconDrawable.Kind.NOTES, lightSurface, subCol) { showNotesModal() }, LinearLayout.LayoutParams(0, -2, 1f))
 
         root.addView(bottomRow, LinearLayout.LayoutParams(-1, -2))
         return root
@@ -2169,20 +2346,28 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         return col
     }
 
-    private fun buildGoogleMiniChip(label: String, kind: ToolerCallIconDrawable.Kind, onClick: () -> Unit): LinearLayout {
+    private fun buildGoogleMiniChip(
+        label: String,
+        kind: ToolerCallIconDrawable.Kind,
+        bgCol: Int = Color.parseColor("#2AFFFFFF"),
+        strokeCol: Int = Color.TRANSPARENT,
+        fgCol: Int = Color.WHITE,
+        onClick: () -> Unit
+    ): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(10), dp(16), dp(10))
-            background = roundedShape(Color.parseColor("#2AFFFFFF"), 24)
+            background = roundedBorderedShape(bgCol, strokeCol, 24, if (strokeCol == Color.TRANSPARENT) 0 else 1)
             setOnClickListener { onClick() }
             addView(ImageView(this@ToolerFakeCallActivity).apply {
-                setImageDrawable(ToolerCallIconDrawable(kind, Color.WHITE))
-            }, LinearLayout.LayoutParams(dp(18), dp(18)))
+                setImageDrawable(ToolerCallIconDrawable(kind, fgCol))
+            }, LinearLayout.LayoutParams(dp(17), dp(17)))
             addView(TextView(this@ToolerFakeCallActivity).apply {
                 text = "  $label"
                 textSize = 13f
-                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(fgCol)
             })
         }
     }
@@ -2191,6 +2376,8 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         label: String,
         kind: ToolerCallIconDrawable.Kind,
         active: Boolean,
+        normalFillColor: Int = Color.parseColor("#24FFFFFF"),
+        normalTextColor: Int = Color.WHITE,
         activeFillColor: Int = Color.WHITE,
         activeTextColor: Int = Color.parseColor("#111827"),
         onClick: () -> Unit
@@ -2201,38 +2388,43 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
             setOnClickListener { onClick() }
         }
         val box = FrameLayout(this).apply {
-            background = roundedShape(
-                if (active) activeFillColor else Color.parseColor("#24FFFFFF"),
-                28
-            )
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (active) activeFillColor else normalFillColor)
+            }
         }
-        val iconColor = if (active) activeTextColor else Color.WHITE
+        val iconColor = if (active) activeTextColor else normalTextColor
         box.addView(ImageView(this).apply {
             setImageDrawable(ToolerCallIconDrawable(kind, iconColor))
-        }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
-        col.addView(box, LinearLayout.LayoutParams(dp(64), dp(64)))
+        }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        col.addView(box, LinearLayout.LayoutParams(dp(60), dp(60)))
         col.addView(TextView(this).apply {
             text = label
-            textSize = 12.5f
-            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 12f
+            setTextColor(normalTextColor)
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, 0)
         })
         return col
     }
 
-    private fun buildAppleMiniAction(label: String, kind: ToolerCallIconDrawable.Kind, onClick: () -> Unit): LinearLayout {
+    private fun buildAppleMiniAction(
+        label: String,
+        kind: ToolerCallIconDrawable.Kind,
+        fgColor: Int = Color.WHITE,
+        onClick: () -> Unit
+    ): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setOnClickListener { onClick() }
             addView(ImageView(this@ToolerFakeCallActivity).apply {
-                setImageDrawable(ToolerCallIconDrawable(kind, Color.WHITE))
+                setImageDrawable(ToolerCallIconDrawable(kind, fgColor))
             }, LinearLayout.LayoutParams(dp(22), dp(22)))
             addView(TextView(this@ToolerFakeCallActivity).apply {
                 text = label
                 textSize = 12.5f
-                setTextColor(Color.WHITE)
+                setTextColor(fgColor)
                 gravity = Gravity.CENTER
                 setPadding(0, dp(5), 0, 0)
             })
@@ -2243,9 +2435,15 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         label: String,
         kind: ToolerCallIconDrawable.Kind,
         active: Boolean,
-        activeBg: Int = Color.WHITE,
+        lightSurface: Boolean = false,
+        activeBg: Int = if (lightSurface) Color.parseColor("#1C1C1E") else Color.WHITE,
         onClick: () -> Unit
     ): LinearLayout {
+        val textCol = if (lightSurface) Color.parseColor("#1C1C1E") else Color.WHITE
+        val normalCircle = if (lightSurface) Color.parseColor("#D4D6DE") else Color.parseColor("#2DFFFFFF")
+        val activeIcon = if (active && activeBg == Color.WHITE) Color.parseColor("#111111") else Color.WHITE
+        val normalIcon = if (lightSurface) Color.parseColor("#1C1C1E") else Color.WHITE
+
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -2254,25 +2452,32 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         val circle = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (active) activeBg else Color.parseColor("#2DFFFFFF"))
+                setColor(if (active) activeBg else normalCircle)
             }
         }
-        val iconCol = if (active && activeBg == Color.WHITE) Color.parseColor("#111111") else Color.WHITE
         circle.addView(ImageView(this).apply {
-            setImageDrawable(ToolerCallIconDrawable(kind, iconCol))
+            setImageDrawable(ToolerCallIconDrawable(kind, if (active) activeIcon else normalIcon))
         }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
         col.addView(circle, LinearLayout.LayoutParams(dp(70), dp(70)))
         col.addView(TextView(this).apply {
             text = label
             textSize = 12.5f
-            setTextColor(Color.WHITE)
+            setTextColor(textCol)
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, 0)
         })
         return col
     }
 
-    private fun buildAppleSmallUtil(label: String, kind: ToolerCallIconDrawable.Kind, onClick: () -> Unit): LinearLayout {
+    private fun buildAppleSmallUtil(
+        label: String,
+        kind: ToolerCallIconDrawable.Kind,
+        lightSurface: Boolean = false,
+        textCol: Int = Color.parseColor("#CBD5E1"),
+        onClick: () -> Unit
+    ): LinearLayout {
+        val circleFill = if (lightSurface) Color.parseColor("#DCE0EA") else Color.parseColor("#24FFFFFF")
+        val iconCol = if (lightSurface) Color.parseColor("#1C1C1E") else Color.WHITE
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -2280,16 +2485,16 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
             addView(FrameLayout(this@ToolerFakeCallActivity).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#24FFFFFF"))
+                    setColor(circleFill)
                 }
                 addView(ImageView(this@ToolerFakeCallActivity).apply {
-                    setImageDrawable(ToolerCallIconDrawable(kind, Color.WHITE))
+                    setImageDrawable(ToolerCallIconDrawable(kind, iconCol))
                 }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
             addView(TextView(this@ToolerFakeCallActivity).apply {
                 text = label
                 textSize = 11.5f
-                setTextColor(Color.parseColor("#CBD5E1"))
+                setTextColor(textCol)
                 gravity = Gravity.CENTER
                 setPadding(0, dp(4), 0, 0)
             })
@@ -2300,9 +2505,13 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         label: String,
         kind: ToolerCallIconDrawable.Kind,
         active: Boolean,
-        activeColor: Int = Color.parseColor("#38BDF8"),
+        lightSurface: Boolean = false,
+        activeColor: Int = Color.parseColor("#0381FE"),
         onClick: () -> Unit
     ): LinearLayout {
+        val normalBg = if (lightSurface) Color.parseColor("#FFFFFF") else Color.parseColor("#1FFFFFFF")
+        val normalIcon = if (lightSurface) Color.parseColor("#1E293B") else Color.WHITE
+        val textCol = if (lightSurface) Color.parseColor("#111827") else Color.WHITE
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -2311,16 +2520,16 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
             addView(FrameLayout(this@ToolerFakeCallActivity).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(if (active) activeColor else Color.parseColor("#1FFFFFFF"))
+                    setColor(if (active) activeColor else normalBg)
                 }
                 addView(ImageView(this@ToolerFakeCallActivity).apply {
-                    setImageDrawable(ToolerCallIconDrawable(kind, Color.WHITE))
+                    setImageDrawable(ToolerCallIconDrawable(kind, if (active) Color.WHITE else normalIcon))
                 }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             }, LinearLayout.LayoutParams(dp(56), dp(56)))
             addView(TextView(this@ToolerFakeCallActivity).apply {
                 text = label
                 textSize = 12f
-                setTextColor(Color.WHITE)
+                setTextColor(textCol)
                 gravity = Gravity.CENTER
                 setPadding(0, dp(6), 0, 0)
             })
@@ -2404,6 +2613,31 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_UP,
+                KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                    if (phase == CallPhase.INCOMING) {
+                        ToolerFakeCallService.stopRingingOnly(this)
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_POWER -> {
+                    if (phase == CallPhase.INCOMING) {
+                        declineCall()
+                        return true
+                    } else if (phase == CallPhase.CONNECTED) {
+                        terminateCompletely(skipEndedFlash = true)
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (overlayContainer.childCount > 0) {
@@ -2430,6 +2664,10 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         restoreAudioAndSensors()
         try {
             unregisterReceiver(closeReceiver)
+        } catch (_: Exception) {
+        }
+        try {
+            unregisterReceiver(screenOffReceiver)
         } catch (_: Exception) {
         }
         super.onDestroy()

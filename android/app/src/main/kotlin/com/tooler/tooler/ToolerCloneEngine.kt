@@ -18,16 +18,22 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.ExifInterface
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -41,8 +47,10 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
  * Native Android scheduling, foreground-surface detection, persistent media store,
@@ -65,7 +73,7 @@ object ToolerCloneEngine {
     private const val KEY_MSG_CODES = "clone_msg_codes_json"
     private const val KEY_STATUS_UPDATES = "clone_status_updates_json"
 
-    const val MSG_CHANNEL_ID = "tooler_clone_messages_channel"
+    const val MSG_CHANNEL_ID = "tooler_clone_messages_v2"
     const val REMOTE_INPUT_KEY = "clone_reply_text"
 
     private const val CALL_REQ_BASE = 60000
@@ -92,6 +100,8 @@ object ToolerCloneEngine {
     const val EXTRA_MSG_BODY = "cloneMsgBody"
     const val EXTRA_MSG_APP_LABEL = "cloneMsgAppLabel"
     const val EXTRA_MSG_TIMESTAMP = "cloneMsgTimestamp"
+    const val EXTRA_THEME_MODE = "cloneThemeMode" // "auto" | "light" | "dark"
+    const val EXTRA_APP_IS_DARK = "cloneAppIsDark"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -104,24 +114,47 @@ object ToolerCloneEngine {
     // SITUATIONAL FOREGROUND DETECTION & CLONE BACKEND READINESS
     // =========================================================================
 
+    fun isDeviceDndActive(context: Context): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val nm = context.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                val filter = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
+                filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+                    filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun hasUsageAccess(context: Context): Boolean {
         return try {
-            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val appCtx = context.applicationContext
+            val appOps = appCtx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
             val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 appOps.unsafeCheckOpNoThrow(
                     AppOpsManager.OPSTR_GET_USAGE_STATS,
                     Process.myUid(),
-                    context.packageName
+                    appCtx.packageName
                 )
             } else {
                 @Suppress("DEPRECATION")
                 appOps.checkOpNoThrow(
                     AppOpsManager.OPSTR_GET_USAGE_STATS,
                     Process.myUid(),
-                    context.packageName
+                    appCtx.packageName
                 )
             }
-            mode == AppOpsManager.MODE_ALLOWED
+            if (mode == AppOpsManager.MODE_ALLOWED) return true
+            if (mode == AppOpsManager.MODE_DEFAULT) {
+                return ContextCompat.checkSelfPermission(
+                    appCtx,
+                    android.Manifest.permission.PACKAGE_USAGE_STATS
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+            false
         } catch (_: Exception) {
             false
         }
@@ -235,48 +268,39 @@ object ToolerCloneEngine {
 
     fun getCloneReadinessStatus(context: Context): Map<String, Any> {
         val base = HashMap<String, Any>(ToolerAlertEngine.getAlertPermissionsStatus(context))
-        base["hasUsageAccess"] = hasUsageAccess(context)
+        val hasUsage = hasUsageAccess(context)
+        val canDraw = base["canDrawOverlays"] as? Boolean ?: false
+        val canFull = base["canUseFullScreenIntent"] as? Boolean ?: true
+        val restrictedSideload = ToolerAlertEngine.isRestrictedSideloadLikely(context)
+        base["hasUsageAccess"] = hasUsage
+        base["isRestrictedOverlayLikely"] = restrictedSideload && (!canDraw || !hasUsage || !canFull)
         return base
     }
 
     fun openUsageAccessSettings(context: Context): Boolean {
         val pkgUri = Uri.parse("package:${context.packageName}")
-        val candidates = listOf(
-            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkgUri).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            },
-            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-        )
-        for (intent in candidates) {
-            try {
-                context.startActivity(intent)
-                return true
-            } catch (_: Exception) {
-            }
+        val candidates = ArrayList<Intent>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            candidates.add(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkgUri))
         }
-        return false
+        candidates.add(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            putExtra(":settings:fragment_args_key", context.packageName)
+        })
+        candidates.add(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        candidates.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+        return ToolerAlertEngine.launchFirstResolvableSettings(context, candidates)
     }
 
     fun openBatteryOptimizationSettings(context: Context): Boolean {
         val pkgUri = Uri.parse("package:${context.packageName}")
-        val candidates = listOf(
-            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            },
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
+        return ToolerAlertEngine.launchFirstResolvableSettings(
+            context,
+            listOf(
+                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+            )
         )
-        for (intent in candidates) {
-            try {
-                context.startActivity(intent)
-                return true
-            } catch (_: Exception) {
-            }
-        }
-        return false
     }
 
     // =========================================================================
@@ -418,6 +442,8 @@ object ToolerCloneEngine {
                 put("sound", map["sound"] as? Boolean ?: true)
                 put("vibrate", map["vibrate"] as? Boolean ?: true)
                 put("accentHex", map["accentHex"]?.toString() ?: "#A855F7")
+                put("themeMode", map["themeMode"]?.toString() ?: "auto")
+                put("appIsDark", map["appIsDark"] as? Boolean ?: false)
                 put("scheduledAtMs", scheduledAtMs)
                 put("status", status)
             }
@@ -493,6 +519,8 @@ object ToolerCloneEngine {
             put("sound", callMap["sound"] as? Boolean ?: true)
             put("vibrate", callMap["vibrate"] as? Boolean ?: true)
             put("accentHex", callMap["accentHex"]?.toString() ?: "#A855F7")
+            put("themeMode", callMap["themeMode"]?.toString() ?: "auto")
+            put("appIsDark", callMap["appIsDark"] as? Boolean ?: false)
             put("isPreview", isPreview)
         }
         startIncomingCallService(appCtx, obj)
@@ -500,6 +528,14 @@ object ToolerCloneEngine {
 
     fun startIncomingCallService(context: Context, obj: JSONObject) {
         val appCtx = context.applicationContext
+        val callId = obj.optString("id")
+        val isPreview = obj.optBoolean("isPreview", false)
+        if (!isPreview && isDeviceDndActive(appCtx)) {
+            if (callId.isNotBlank()) {
+                recordStatusUpdate(appCtx, "call", callId, "suppressed_dnd")
+            }
+            return
+        }
         val svcIntent = Intent(appCtx, ToolerFakeCallService::class.java).apply {
             putCallExtrasFromJson(this, obj)
         }
@@ -538,6 +574,8 @@ object ToolerCloneEngine {
         intent.putExtra(EXTRA_SOUND, obj.optBoolean("sound", true))
         intent.putExtra(EXTRA_VIBRATE, obj.optBoolean("vibrate", true))
         intent.putExtra(EXTRA_ACCENT_HEX, obj.optString("accentHex", "#A855F7"))
+        intent.putExtra(EXTRA_THEME_MODE, obj.optString("themeMode", "auto"))
+        intent.putExtra(EXTRA_APP_IS_DARK, obj.optBoolean("appIsDark", false))
         intent.putExtra(EXTRA_IS_PREVIEW, obj.optBoolean("isPreview", false))
     }
 
@@ -580,6 +618,8 @@ object ToolerCloneEngine {
                 put("sound", map["sound"] as? Boolean ?: true)
                 put("vibrate", map["vibrate"] as? Boolean ?: true)
                 put("accentHex", map["accentHex"]?.toString() ?: "#3B82F6")
+                put("themeMode", map["themeMode"]?.toString() ?: "auto")
+                put("appIsDark", map["appIsDark"] as? Boolean ?: false)
                 put("scheduledAtMs", scheduledAtMs)
                 put("status", status)
                 put("replyText", map["replyText"]?.toString() ?: "")
@@ -635,7 +675,10 @@ object ToolerCloneEngine {
             sound = msgMap["sound"] as? Boolean ?: true,
             vibrate = msgMap["vibrate"] as? Boolean ?: true,
             accentHex = msgMap["accentHex"]?.toString() ?: "#3B82F6",
-            timestampMs = (msgMap["scheduledAtMs"] as? Number)?.toLong() ?: System.currentTimeMillis()
+            timestampMs = (msgMap["scheduledAtMs"] as? Number)?.toLong() ?: System.currentTimeMillis(),
+            themeMode = msgMap["themeMode"]?.toString() ?: "auto",
+            appIsDark = msgMap["appIsDark"] as? Boolean ?: false,
+            isPreview = msgMap["isPreview"] as? Boolean ?: false
         )
     }
 
@@ -652,38 +695,55 @@ object ToolerCloneEngine {
         sound: Boolean,
         vibrate: Boolean,
         accentHex: String,
-        timestampMs: Long
+        timestampMs: Long,
+        themeMode: String = "auto",
+        appIsDark: Boolean = false,
+        isPreview: Boolean = false
     ) {
         val appCtx = context.applicationContext
+        if (!isPreview && isDeviceDndActive(appCtx)) {
+            if (msgId.isNotBlank()) {
+                recordStatusUpdate(appCtx, "message", msgId, "suppressed_dnd")
+            }
+            return
+        }
+
         val mode = deliveryMode.lowercase()
         val surface = classifyDeviceSurface(appCtx)
         val canOverlay = Settings.canDrawOverlays(appCtx)
+        val audioManager = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+        val effectiveSound = sound && ringerMode == AudioManager.RINGER_MODE_NORMAL
+        val effectiveVibrate = vibrate && ringerMode != AudioManager.RINGER_MODE_SILENT
 
         val allowTapToFullscreen = mode != "notification_only"
 
-        // Always post the rich heads-up notification with DP, Mark as read & inline Reply
-        postFakeMessageNotification(
-            context = appCtx,
-            msgId = msgId,
-            senderName = senderName,
-            senderNumber = senderNumber,
-            dpPath = dpPath,
-            body = body,
-            appLabel = appLabel,
-            uiStyle = uiStyle,
-            sound = sound,
-            vibrate = vibrate,
-            accentHex = accentHex,
-            timestampMs = timestampMs,
-            replyText = null,
-            tapOpensFullScreen = allowTapToFullscreen,
-            useFullScreenIntentOnLock = (mode == "smart")
-        )
+        if (!isPreview) {
+            postFakeMessageNotification(
+                context = appCtx,
+                msgId = msgId,
+                senderName = senderName,
+                senderNumber = senderNumber,
+                dpPath = dpPath,
+                body = body,
+                appLabel = appLabel,
+                uiStyle = uiStyle,
+                sound = effectiveSound,
+                vibrate = effectiveVibrate,
+                accentHex = accentHex,
+                timestampMs = timestampMs,
+                replyText = null,
+                tapOpensFullScreen = allowTapToFullscreen,
+                useFullScreenIntentOnLock = (mode == "smart"),
+                themeMode = themeMode,
+                appIsDark = appIsDark
+            )
+        } else {
+            triggerMessageSoundAndVibrate(appCtx, effectiveSound, effectiveVibrate)
+        }
 
-        // Smart situational auto-display:
-        // - Locked/Screen Off or Home Screen (with Display over other apps) -> open Full-Screen Message UI
-        // - Another app open -> keep as Heads-Up notification popup only (tap opens Full Screen)
-        val shouldAutoOpenFullScreen = when (mode) {
+        // Smart situational auto-display OR live preview from Edit sheet
+        val shouldAutoOpenFullScreen = isPreview || when (mode) {
             "smart" -> when (surface) {
                 DeviceSurface.LOCKED_OR_SCREEN_OFF -> true
                 DeviceSurface.TOOLER_FOREGROUND -> true
@@ -708,7 +768,10 @@ object ToolerCloneEngine {
                 appLabel = appLabel,
                 uiStyle = uiStyle,
                 accentHex = accentHex,
-                timestampMs = timestampMs
+                timestampMs = timestampMs,
+                themeMode = themeMode,
+                appIsDark = appIsDark,
+                isPreview = isPreview
             )
             try {
                 appCtx.startActivity(uiIntent)
@@ -716,7 +779,39 @@ object ToolerCloneEngine {
             }
         }
 
-        recordStatusUpdate(appCtx, "message", msgId, "delivered")
+        if (!isPreview) {
+            recordStatusUpdate(appCtx, "message", msgId, "delivered")
+        }
+    }
+
+    private fun triggerMessageSoundAndVibrate(context: Context, playSound: Boolean, doVibrate: Boolean) {
+        if (doVibrate) {
+            try {
+                val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                val pat = longArrayOf(0, 140, 100, 140)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vib?.vibrate(VibrationEffect.createWaveform(pat, -1))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vib?.vibrate(pat, -1)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        if (playSound) {
+            try {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                if (uri != null) {
+                    RingtoneManager.getRingtone(context.applicationContext, uri)?.play()
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun buildFullScreenMessageIntent(
@@ -729,7 +824,10 @@ object ToolerCloneEngine {
         appLabel: String,
         uiStyle: String,
         accentHex: String,
-        timestampMs: Long
+        timestampMs: Long,
+        themeMode: String = "auto",
+        appIsDark: Boolean = false,
+        isPreview: Boolean = false
     ): Intent {
         return Intent(context, ToolerFakeMessageActivity::class.java).apply {
             addFlags(
@@ -746,6 +844,9 @@ object ToolerCloneEngine {
             putExtra(EXTRA_UI_STYLE, uiStyle)
             putExtra(EXTRA_ACCENT_HEX, accentHex)
             putExtra(EXTRA_MSG_TIMESTAMP, timestampMs)
+            putExtra(EXTRA_THEME_MODE, themeMode)
+            putExtra(EXTRA_APP_IS_DARK, appIsDark)
+            putExtra(EXTRA_IS_PREVIEW, isPreview)
         }
     }
 
@@ -761,6 +862,8 @@ object ToolerCloneEngine {
         intent.putExtra(EXTRA_SOUND, obj.optBoolean("sound", true))
         intent.putExtra(EXTRA_VIBRATE, obj.optBoolean("vibrate", true))
         intent.putExtra(EXTRA_ACCENT_HEX, obj.optString("accentHex", "#3B82F6"))
+        intent.putExtra(EXTRA_THEME_MODE, obj.optString("themeMode", "auto"))
+        intent.putExtra(EXTRA_APP_IS_DARK, obj.optBoolean("appIsDark", false))
         intent.putExtra(EXTRA_MSG_TIMESTAMP, obj.optLong("scheduledAtMs", System.currentTimeMillis()))
     }
 
@@ -779,7 +882,9 @@ object ToolerCloneEngine {
         timestampMs: Long,
         replyText: String? = null,
         tapOpensFullScreen: Boolean = true,
-        useFullScreenIntentOnLock: Boolean = false
+        useFullScreenIntentOnLock: Boolean = false,
+        themeMode: String = "auto",
+        appIsDark: Boolean = false
     ) {
         val appCtx = context.applicationContext
         ensureMessageChannel(appCtx)
@@ -890,7 +995,10 @@ object ToolerCloneEngine {
                 appLabel = appLabel,
                 uiStyle = uiStyle,
                 accentHex = accentHex,
-                timestampMs = timestampMs
+                timestampMs = timestampMs,
+                themeMode = themeMode,
+                appIsDark = appIsDark,
+                isPreview = false
             )
             val tapPi = PendingIntent.getActivity(
                 appCtx,
@@ -916,20 +1024,11 @@ object ToolerCloneEngine {
 
         if (!replyText.isNullOrBlank()) {
             builder.setSilent(true)
-        } else if (!sound && !vibrate) {
-            builder.setSilent(true)
         } else {
-            var defaults = 0
-            if (sound) {
-                defaults = defaults or Notification.DEFAULT_SOUND
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                if (uri != null) builder.setSound(uri)
+            builder.setSilent(true)
+            if (vibrate && !sound) {
+                builder.setVibrate(longArrayOf(0, 140, 100, 140))
             }
-            if (vibrate) {
-                defaults = defaults or Notification.DEFAULT_VIBRATE
-                builder.setVibrate(longArrayOf(0, 180, 120, 180))
-            }
-            if (defaults != 0) builder.setDefaults(defaults)
         }
 
         try {
@@ -1046,8 +1145,8 @@ object ToolerCloneEngine {
                 ).apply {
                     description = "Simulated message notifications with inline Reply, Mark Read & Full-Screen view"
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                    enableVibration(true)
-                    vibrationPattern = longArrayOf(0, 180, 120, 180)
+                    setSound(null, null)
+                    enableVibration(false)
                 }
                 nm.createNotificationChannel(ch)
             }
@@ -1360,6 +1459,90 @@ object ToolerCloneEngine {
             parts.size == 1 -> parts[0].take(2).uppercase()
             else -> "${parts[0].first()}${parts[1].first()}".uppercase()
         }
+    }
+
+    fun loadGoogleExpressiveScallopedBitmap(
+        dpPath: String?,
+        name: String,
+        accentHex: String,
+        sizePx: Int,
+        fillTintColor: Int
+    ): Bitmap {
+        val baseSquare = if (!dpPath.isNullOrBlank()) {
+            try {
+                val f = File(dpPath)
+                if (f.exists() && f.length() > 0L) {
+                    val optsBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(dpPath, optsBounds)
+                    var sample = 1
+                    val minSide = min(optsBounds.outWidth, optsBounds.outHeight)
+                    while (minSide / sample > sizePx * 2) {
+                        sample *= 2
+                    }
+                    val src = BitmapFactory.decodeFile(
+                        dpPath,
+                        BitmapFactory.Options().apply { inSampleSize = sample }
+                    )
+                    if (src != null) {
+                        val sqSide = min(src.width, src.height)
+                        val left = (src.width - sqSide) / 2
+                        val top = (src.height - sqSide) / 2
+                        val crop = Bitmap.createBitmap(src, left, top, sqSide, sqSide)
+                        val scaled = Bitmap.createScaledBitmap(crop, sizePx, sizePx, true)
+                        if (crop !== src && crop !== scaled) crop.recycle()
+                        if (src !== scaled) src.recycle()
+                        scaled
+                    } else null
+                } else null
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+
+        val sourceBmp = baseSquare ?: run {
+            val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            val bg = parseColorSafe(accentHex, fillTintColor)
+            c.drawColor(bg)
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = sizePx * 0.38f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            val fm = tp.fontMetrics
+            c.drawText(buildInitials(name), sizePx / 2f, sizePx / 2f - (fm.ascent + fm.descent) / 2f, tp)
+            out
+        }
+
+        // Material 3 Expressive 10-lobe scalloped avatar path matching Google Phone screenshots
+        val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val c = sizePx / 2f
+        val baseR = sizePx * 0.44f
+        val lobeAmp = sizePx * 0.048f
+        val lobes = 10
+        val scallopPath = Path()
+        val steps = 180
+        for (s in 0..steps) {
+            val theta = (s.toDouble() / steps.toDouble()) * (2.0 * Math.PI)
+            val r = baseR + lobeAmp * cos(lobes * theta).toFloat()
+            val x = c + r * cos(theta).toFloat()
+            val y = c + r * sin(theta).toFloat()
+            if (s == 0) scallopPath.moveTo(x, y) else scallopPath.lineTo(x, y)
+        }
+        scallopPath.close()
+
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            style = Paint.Style.FILL
+        }
+        canvas.drawPath(scallopPath, maskPaint)
+        maskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        val rect = Rect(0, 0, sizePx, sizePx)
+        canvas.drawBitmap(sourceBmp, rect, rect, maskPaint)
+        sourceBmp.recycle()
+        return output
     }
 
     fun parseColorSafe(hex: String?, fallback: Int): Int {

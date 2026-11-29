@@ -133,6 +133,8 @@ class ToolerFakeCallService : Service() {
         val sound = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_SOUND, true)
         val vibrate = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_VIBRATE, true)
         val accentHex = intent.getStringExtra(ToolerCloneEngine.EXTRA_ACCENT_HEX) ?: "#3B82F6"
+        val themeMode = intent.getStringExtra(ToolerCloneEngine.EXTRA_THEME_MODE) ?: "auto"
+        val appIsDark = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_APP_IS_DARK, false)
         val isPreview = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_IS_PREVIEW, false)
 
         isActive = true
@@ -162,6 +164,8 @@ class ToolerFakeCallService : Service() {
             putExtra(ToolerCloneEngine.EXTRA_SOUND, sound)
             putExtra(ToolerCloneEngine.EXTRA_VIBRATE, vibrate)
             putExtra(ToolerCloneEngine.EXTRA_ACCENT_HEX, accentHex)
+            putExtra(ToolerCloneEngine.EXTRA_THEME_MODE, themeMode)
+            putExtra(ToolerCloneEngine.EXTRA_APP_IS_DARK, appIsDark)
             putExtra(ToolerCloneEngine.EXTRA_IS_PREVIEW, isPreview)
             putExtra(ToolerCloneEngine.EXTRA_AUTO_ANSWER, false)
         }

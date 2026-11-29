@@ -176,6 +176,47 @@ extension CloneMessageDeliveryModeX on CloneMessageDeliveryMode {
   }
 }
 
+enum CloneThemePreference { auto, light, dark }
+
+extension CloneThemePreferenceX on CloneThemePreference {
+  String get key {
+    switch (this) {
+      case CloneThemePreference.auto:
+        return 'auto';
+      case CloneThemePreference.light:
+        return 'light';
+      case CloneThemePreference.dark:
+        return 'dark';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case CloneThemePreference.auto:
+        return 'Auto';
+      case CloneThemePreference.light:
+        return 'Light';
+      case CloneThemePreference.dark:
+        return 'Dark';
+    }
+  }
+
+  static CloneThemePreference fromKey(String? raw) {
+    switch (raw?.trim().toLowerCase()) {
+      case 'light':
+        return CloneThemePreference.light;
+      case 'dark':
+        return CloneThemePreference.dark;
+      default:
+        return CloneThemePreference.auto;
+    }
+  }
+}
+
+String normalizeCloneThemeMode(String? raw) {
+  return CloneThemePreferenceX.fromKey(raw).key;
+}
+
 class CloneProfile {
   final String id;
   final String name;
@@ -184,6 +225,7 @@ class CloneProfile {
   final String dpPath;
   final String bgPath;
   final CloneCallUiStyle preferredUi;
+  final String themeMode;
   final String ringtoneKey;
   final String ringtoneTitle;
   final String customRingtonePath;
@@ -198,6 +240,7 @@ class CloneProfile {
     this.dpPath = '',
     this.bgPath = '',
     this.preferredUi = CloneCallUiStyle.google,
+    this.themeMode = 'auto',
     this.ringtoneKey = 'system_ringtone',
     this.ringtoneTitle = 'Phone Ringtone',
     this.customRingtonePath = '',
@@ -213,6 +256,7 @@ class CloneProfile {
     String? dpPath,
     String? bgPath,
     CloneCallUiStyle? preferredUi,
+    String? themeMode,
     String? ringtoneKey,
     String? ringtoneTitle,
     String? customRingtonePath,
@@ -227,6 +271,7 @@ class CloneProfile {
       dpPath: dpPath ?? this.dpPath,
       bgPath: bgPath ?? this.bgPath,
       preferredUi: preferredUi ?? this.preferredUi,
+      themeMode: normalizeCloneThemeMode(themeMode ?? this.themeMode),
       ringtoneKey: ringtoneKey ?? this.ringtoneKey,
       ringtoneTitle: ringtoneTitle ?? this.ringtoneTitle,
       customRingtonePath: customRingtonePath ?? this.customRingtonePath,
@@ -243,6 +288,7 @@ class CloneProfile {
         'dpPath': dpPath,
         'bgPath': bgPath,
         'preferredUi': preferredUi.key,
+        'themeMode': normalizeCloneThemeMode(themeMode),
         'ringtoneKey': ringtoneKey,
         'ringtoneTitle': ringtoneTitle,
         'customRingtonePath': customRingtonePath,
@@ -259,6 +305,7 @@ class CloneProfile {
       dpPath: json['dpPath']?.toString() ?? '',
       bgPath: json['bgPath']?.toString() ?? '',
       preferredUi: CloneCallUiStyleX.fromKey(json['preferredUi']?.toString()),
+      themeMode: normalizeCloneThemeMode(json['themeMode']?.toString()),
       ringtoneKey: json['ringtoneKey']?.toString() ?? 'system_ringtone',
       ringtoneTitle: json['ringtoneTitle']?.toString() ?? 'Phone Ringtone',
       customRingtonePath: json['customRingtonePath']?.toString() ?? '',
@@ -278,6 +325,7 @@ class CloneScheduledCall {
   final String bgPath;
   final CloneCallUiStyle uiStyle;
   final CloneCallDeliveryMode deliveryMode;
+  final String themeMode;
   final String ringtoneKey;
   final String ringtoneTitle;
   final String customRingtonePath;
@@ -298,6 +346,7 @@ class CloneScheduledCall {
     this.bgPath = '',
     this.uiStyle = CloneCallUiStyle.google,
     this.deliveryMode = CloneCallDeliveryMode.smart,
+    this.themeMode = 'auto',
     this.ringtoneKey = 'system_ringtone',
     this.ringtoneTitle = 'Phone Ringtone',
     this.customRingtonePath = '',
@@ -321,6 +370,7 @@ class CloneScheduledCall {
     String? bgPath,
     CloneCallUiStyle? uiStyle,
     CloneCallDeliveryMode? deliveryMode,
+    String? themeMode,
     String? ringtoneKey,
     String? ringtoneTitle,
     String? customRingtonePath,
@@ -341,6 +391,7 @@ class CloneScheduledCall {
       bgPath: bgPath ?? this.bgPath,
       uiStyle: uiStyle ?? this.uiStyle,
       deliveryMode: deliveryMode ?? this.deliveryMode,
+      themeMode: normalizeCloneThemeMode(themeMode ?? this.themeMode),
       ringtoneKey: ringtoneKey ?? this.ringtoneKey,
       ringtoneTitle: ringtoneTitle ?? this.ringtoneTitle,
       customRingtonePath: customRingtonePath ?? this.customRingtonePath,
@@ -363,6 +414,7 @@ class CloneScheduledCall {
         'bgPath': bgPath,
         'uiStyle': uiStyle.key,
         'deliveryMode': deliveryMode.key,
+        'themeMode': normalizeCloneThemeMode(themeMode),
         'ringtoneKey': ringtoneKey,
         'ringtoneTitle': ringtoneTitle,
         'customRingtonePath': customRingtonePath,
@@ -385,6 +437,7 @@ class CloneScheduledCall {
       bgPath: json['bgPath']?.toString() ?? '',
       uiStyle: CloneCallUiStyleX.fromKey(json['uiStyle']?.toString()),
       deliveryMode: CloneCallDeliveryModeX.fromKey(json['deliveryMode']?.toString()),
+      themeMode: normalizeCloneThemeMode(json['themeMode']?.toString()),
       ringtoneKey: json['ringtoneKey']?.toString() ?? 'system_ringtone',
       ringtoneTitle: json['ringtoneTitle']?.toString() ?? 'Phone Ringtone',
       customRingtonePath: json['customRingtonePath']?.toString() ?? '',
@@ -408,6 +461,7 @@ class CloneScheduledMessage {
   final String appLabel;
   final CloneCallUiStyle uiStyle;
   final CloneMessageDeliveryMode deliveryMode;
+  final String themeMode;
   final bool sound;
   final bool vibrate;
   final String accentHex;
@@ -425,6 +479,7 @@ class CloneScheduledMessage {
     this.appLabel = 'Messages',
     this.uiStyle = CloneCallUiStyle.google,
     this.deliveryMode = CloneMessageDeliveryMode.smart,
+    this.themeMode = 'auto',
     this.sound = true,
     this.vibrate = true,
     this.accentHex = '#3B82F6',
@@ -445,6 +500,7 @@ class CloneScheduledMessage {
     String? appLabel,
     CloneCallUiStyle? uiStyle,
     CloneMessageDeliveryMode? deliveryMode,
+    String? themeMode,
     bool? sound,
     bool? vibrate,
     String? accentHex,
@@ -462,6 +518,7 @@ class CloneScheduledMessage {
       appLabel: appLabel ?? this.appLabel,
       uiStyle: uiStyle ?? this.uiStyle,
       deliveryMode: deliveryMode ?? this.deliveryMode,
+      themeMode: normalizeCloneThemeMode(themeMode ?? this.themeMode),
       sound: sound ?? this.sound,
       vibrate: vibrate ?? this.vibrate,
       accentHex: accentHex ?? this.accentHex,
@@ -481,6 +538,7 @@ class CloneScheduledMessage {
         'appLabel': appLabel,
         'uiStyle': uiStyle.key,
         'deliveryMode': deliveryMode.key,
+        'themeMode': normalizeCloneThemeMode(themeMode),
         'sound': sound,
         'vibrate': vibrate,
         'accentHex': accentHex,
@@ -500,6 +558,7 @@ class CloneScheduledMessage {
       appLabel: json['appLabel']?.toString() ?? 'Messages',
       uiStyle: CloneCallUiStyleX.fromKey(json['uiStyle']?.toString()),
       deliveryMode: CloneMessageDeliveryModeX.fromKey(json['deliveryMode']?.toString()),
+      themeMode: normalizeCloneThemeMode(json['themeMode']?.toString()),
       sound: json['sound'] as bool? ?? true,
       vibrate: json['vibrate'] as bool? ?? true,
       accentHex: json['accentHex']?.toString() ?? '#3B82F6',

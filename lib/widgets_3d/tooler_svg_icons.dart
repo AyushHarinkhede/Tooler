@@ -22,6 +22,10 @@ enum ToolerSvgKind {
   heart,
   star,
   trophy,
+  cloudDownload,
+  packageBox,
+  speedMeter,
+  shieldCheck,
 }
 
 /// Crisp vector SVG icon widget tinted dynamically to match Tooler's active theme.
@@ -87,6 +91,14 @@ class ToolerSvgIcon extends StatelessWidget {
         return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z" fill="currentColor"/></svg>''';
       case ToolerSvgKind.trophy:
         return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 14v5M8 20h8"/></svg>''';
+      case ToolerSvgKind.cloudDownload:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18.2 10.5a3.5 3.5 0 0 1-.2 7"/><path d="M12 11v8m-3-3l3 3 3-3"/></svg>''';
+      case ToolerSvgKind.packageBox:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5M16 5.25l-8 4.5"/></svg>''';
+      case ToolerSvgKind.speedMeter:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="M12 15l4-4"/><circle cx="12" cy="15" r="1.5" fill="currentColor"/></svg>''';
+      case ToolerSvgKind.shieldCheck:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3z"/><path d="M9 12l2.2 2.2 4-4.2"/></svg>''';
     }
   }
 }

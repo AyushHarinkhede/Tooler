@@ -41,7 +41,33 @@ object ToolerWidgetRenderer {
     const val KEY_COUNTER_VALUE = "counter_value"
     const val KEY_COUNTER_STEP = "counter_step"
 
+    const val KEY_CLOCK_STYLE = "clock_style"
+    const val KEY_CLOCK_SHOW_DATE = "clock_show_date"
+    const val KEY_CLOCK_SHOW_WEATHER = "clock_show_weather"
+    const val KEY_CLOCK_SHOW_STEPS = "clock_show_steps"
+
     const val EXTRA_WIDGET_TOOL_ID = "widget_tool_id"
+
+    fun getClockStyle(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_CLOCK_STYLE, "circular") ?: "circular"
+        return if (raw == "digital") "digital" else "circular"
+    }
+
+    fun getClockShowDate(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_CLOCK_SHOW_DATE, true)
+    }
+
+    fun getClockShowWeather(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_CLOCK_SHOW_WEATHER, true)
+    }
+
+    fun getClockShowSteps(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_CLOCK_SHOW_STEPS, true)
+    }
 
     fun getCounterId(context: Context): Int {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1136,6 +1162,234 @@ object ToolerWidgetRenderer {
         }
         canvas.drawPath(checkPath, checkPaint)
 
+        return bmp
+    }
+
+    fun renderClockDialBitmap(sizePx: Int, palette: WidgetPalette): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val c = sizePx / 2f
+        val r = sizePx / 2f - sizePx * 0.03f
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, c - r, 0f, c + r,
+                palette.cardBg,
+                blendArgb(palette.cardBg, palette.bubbleBg, 0.35f),
+                Shader.TileMode.CLAMP
+            )
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(c, c, r, bgPaint)
+
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.border
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.018f
+        }
+        canvas.drawCircle(c, c, r, borderPaint)
+
+        val cardinalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.primary
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.022f
+            strokeCap = Paint.Cap.ROUND
+        }
+        val hourTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(190, Color.red(palette.ink), Color.green(palette.ink), Color.blue(palette.ink))
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.014f
+            strokeCap = Paint.Cap.ROUND
+        }
+        val minorTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(65, Color.red(palette.ink), Color.green(palette.ink), Color.blue(palette.ink))
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.008f
+            strokeCap = Paint.Cap.ROUND
+        }
+
+        val outerR = r - sizePx * 0.045f
+        for (i in 0 until 60) {
+            val isCardinal = i % 15 == 0
+            val isHour = i % 5 == 0
+            val rad = Math.toRadians((i * 6).toDouble())
+            val len = when {
+                isCardinal -> sizePx * 0.072f
+                isHour -> sizePx * 0.048f
+                else -> sizePx * 0.022f
+            }
+            val innerR = outerR - len
+            val sx = c + (innerR * sin(rad)).toFloat()
+            val sy = c - (innerR * cos(rad)).toFloat()
+            val ex = c + (outerR * sin(rad)).toFloat()
+            val ey = c - (outerR * cos(rad)).toFloat()
+            canvas.drawLine(
+                sx, sy, ex, ey,
+                when {
+                    isCardinal -> cardinalPaint
+                    isHour -> hourTickPaint
+                    else -> minorTickPaint
+                }
+            )
+        }
+        return bmp
+    }
+
+    fun renderClockHandBitmap(
+        sizePx: Int,
+        strokeFraction: Float,
+        lengthUpFraction: Float,
+        color: Int
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val c = sizePx / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * strokeFraction
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(c, c, c, c - sizePx * lengthUpFraction, paint)
+        return bmp
+    }
+
+    fun renderClockSecondHandBitmap(sizePx: Int, palette: WidgetPalette): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val c = sizePx / 2f
+
+        val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.primary
+            style = Paint.Style.STROKE
+            strokeWidth = sizePx * 0.015f
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawLine(c, c + sizePx * 0.11f, c, c - sizePx * 0.38f, secPaint)
+
+        val outerCap = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.primary
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(c, c, sizePx * 0.036f, outerCap)
+
+        val innerCap = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.cardBg
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(c, c, sizePx * 0.014f, innerCap)
+        return bmp
+    }
+
+    fun renderSolidPillBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        radiusPx: Float,
+        fillColor: Int,
+        borderColor: Int? = null
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(1f, 1f, widthPx - 1f, heightPx - 1f)
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColor
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
+        if (borderColor != null) {
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = borderColor
+                style = Paint.Style.STROKE
+                strokeWidth = 1.6f
+            }
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, strokePaint)
+        }
+        return bmp
+    }
+
+    fun renderWeatherStatusIconBitmap(sizePx: Int, isDay: Boolean, primaryColor: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val s = sizePx.toFloat()
+        val c = s * 0.50f
+        if (isDay) {
+            val sunColor = Color.parseColor("#F59E0B")
+            val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = sunColor
+                style = Paint.Style.FILL
+            }
+            val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = sunColor
+                style = Paint.Style.STROKE
+                strokeWidth = s * 0.09f
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawCircle(c, c, s * 0.22f, corePaint)
+            for (deg in 0 until 360 step 45) {
+                val rad = Math.toRadians(deg.toDouble())
+                canvas.drawLine(
+                    c + (s * 0.31f * cos(rad)).toFloat(),
+                    c + (s * 0.31f * sin(rad)).toFloat(),
+                    c + (s * 0.42f * cos(rad)).toFloat(),
+                    c + (s * 0.42f * sin(rad)).toFloat(),
+                    rayPaint
+                )
+            }
+        } else {
+            val layer = canvas.saveLayer(0f, 0f, s, s, null)
+            val moonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = primaryColor
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(c * 0.94f, c, s * 0.32f, moonPaint)
+            val cutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(s * 0.63f, s * 0.38f, s * 0.25f, cutPaint)
+            canvas.restoreToCount(layer)
+        }
+        return bmp
+    }
+
+    fun renderWalkPillIconBitmap(sizePx: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val s = sizePx.toFloat()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#10B981")
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.11f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#10B981")
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(s * 0.56f, s * 0.21f, s * 0.08f, fill)
+        canvas.drawLine(s * 0.52f, s * 0.33f, s * 0.46f, s * 0.58f, paint)
+        canvas.drawLine(s * 0.46f, s * 0.58f, s * 0.32f, s * 0.84f, paint)
+        canvas.drawLine(s * 0.46f, s * 0.58f, s * 0.68f, s * 0.84f, paint)
+        canvas.drawLine(s * 0.34f, s * 0.44f, s * 0.68f, s * 0.48f, paint)
+        return bmp
+    }
+
+    fun renderDistancePillIconBitmap(sizePx: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val s = sizePx.toFloat()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#3B82F6")
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.10f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        canvas.drawRoundRect(RectF(s * 0.14f, s * 0.30f, s * 0.86f, s * 0.70f), s * 0.10f, s * 0.10f, paint)
+        canvas.drawLine(s * 0.34f, s * 0.30f, s * 0.34f, s * 0.46f, paint)
+        canvas.drawLine(s * 0.50f, s * 0.30f, s * 0.50f, s * 0.52f, paint)
+        canvas.drawLine(s * 0.66f, s * 0.30f, s * 0.66f, s * 0.46f, paint)
         return bmp
     }
 }

@@ -32,11 +32,17 @@ class WidgetService {
 
   static const String _keyColorMode = 'tooler_widget_color_mode'; // 'app' or 'system'
   static const String _keyFavToolId = 'tooler_widget_fav_tool_id';
-  static const String _keySelectedRatio = 'tooler_widget_selected_ratio'; // '4x1', '2x2', or '1x1'
+  static const String _keySelectedRatio = 'tooler_widget_selected_ratio'; // '4x1', 'clock', 'tasks', 'steps', '2x2', or '1x1'
   static const String _keyCounterId = 'tooler_widget_counter_id';
   static const String _keyCounterName = 'tooler_widget_counter_name';
   static const String _keyCounterValue = 'tooler_widget_counter_value';
   static const String _keyCounterStep = 'tooler_widget_counter_step';
+
+  // Clock Home Screen Widget preferences
+  static const String _keyClockStyle = 'tooler_widget_clock_style'; // 'circular' or 'digital'
+  static const String _keyClockShowDate = 'tooler_widget_clock_show_date';
+  static const String _keyClockShowWeather = 'tooler_widget_clock_show_weather';
+  static const String _keyClockShowSteps = 'tooler_widget_clock_show_steps';
 
   String _colorMode = 'app';
   String _favToolId = 'calc';
@@ -45,6 +51,10 @@ class WidgetService {
   String _counterName = 'Tally Counter';
   int _counterValue = 0;
   int _counterStep = 1;
+  String _clockStyle = 'circular';
+  bool _clockShowDate = true;
+  bool _clockShowWeather = true;
+  bool _clockShowSteps = true;
 
   String get colorMode => _colorMode;
   String get favToolId => _favToolId;
@@ -53,6 +63,10 @@ class WidgetService {
   String get counterName => _counterName;
   int get counterValue => _counterValue;
   int get counterStep => _counterStep;
+  String get clockStyle => _clockStyle;
+  bool get clockShowDate => _clockShowDate;
+  bool get clockShowWeather => _clockShowWeather;
+  bool get clockShowSteps => _clockShowSteps;
 
   void Function(String toolId)? _onLaunchCallback;
 
@@ -101,7 +115,27 @@ class WidgetService {
       _counterName = prefs.getString(_keyCounterName) ?? 'Tally Counter';
       _counterValue = prefs.getInt(_keyCounterValue) ?? 0;
       _counterStep = prefs.getInt(_keyCounterStep) ?? 1;
+      final style = prefs.getString(_keyClockStyle) ?? 'circular';
+      _clockStyle = (style == 'digital') ? 'digital' : 'circular';
+      _clockShowDate = prefs.getBool(_keyClockShowDate) ?? true;
+      _clockShowWeather = prefs.getBool(_keyClockShowWeather) ?? true;
+      _clockShowSteps = prefs.getBool(_keyClockShowSteps) ?? true;
     } catch (_) {}
+  }
+
+  @visibleForTesting
+  void resetForTest() {
+    _colorMode = 'app';
+    _favToolId = 'calc';
+    _selectedRatio = '4x1';
+    _counterId = null;
+    _counterName = 'Tally Counter';
+    _counterValue = 0;
+    _counterStep = 1;
+    _clockStyle = 'circular';
+    _clockShowDate = true;
+    _clockShowWeather = true;
+    _clockShowSteps = true;
   }
 
   Future<void> syncCounterToNative({
@@ -132,16 +166,30 @@ class WidgetService {
     String? colorMode,
     String? favToolId,
     String? selectedRatio,
+    String? clockStyle,
+    bool? clockShowDate,
+    bool? clockShowWeather,
+    bool? clockShowSteps,
   }) async {
     if (colorMode != null) _colorMode = colorMode;
     if (favToolId != null) _favToolId = favToolId;
     if (selectedRatio != null) _selectedRatio = selectedRatio;
+    if (clockStyle != null) {
+      _clockStyle = (clockStyle == 'digital') ? 'digital' : 'circular';
+    }
+    if (clockShowDate != null) _clockShowDate = clockShowDate;
+    if (clockShowWeather != null) _clockShowWeather = clockShowWeather;
+    if (clockShowSteps != null) _clockShowSteps = clockShowSteps;
 
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_keyColorMode, _colorMode);
       await prefs.setString(_keyFavToolId, _favToolId);
       await prefs.setString(_keySelectedRatio, _selectedRatio);
+      await prefs.setString(_keyClockStyle, _clockStyle);
+      await prefs.setBool(_keyClockShowDate, _clockShowDate);
+      await prefs.setBool(_keyClockShowWeather, _clockShowWeather);
+      await prefs.setBool(_keyClockShowSteps, _clockShowSteps);
     } catch (_) {}
 
     await syncToNative(theme);
@@ -157,6 +205,10 @@ class WidgetService {
         'counterName': _counterName,
         'counterValue': _counterValue,
         'counterStep': _counterStep,
+        'clockStyle': _clockStyle,
+        'clockShowDate': _clockShowDate,
+        'clockShowWeather': _clockShowWeather,
+        'clockShowSteps': _clockShowSteps,
         'appCardBg': theme.cardBg.toARGB32(),
         'appBubble': theme.lavenderBubble.toARGB32(),
         'appPrimary': theme.primary.toARGB32(),
@@ -167,6 +219,13 @@ class WidgetService {
     } catch (e) {
       debugPrint('WidgetService syncToNative error: $e');
     }
+  }
+
+  Future<void> syncClockToNative() async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('refreshClockWidget');
+    } catch (_) {}
   }
 
   Future<void> syncStepsToNative() async {

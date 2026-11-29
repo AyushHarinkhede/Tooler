@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'notification_service.dart';
 import 'pedometer_sensor_service.dart';
+import 'widget_service.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER REAL-TIME WEATHER, LOCATION, MOON PHASE & AQI TELEMETRY SERVICE
@@ -563,6 +564,7 @@ class WeatherTelemetryService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final raw = jsonEncode(_data.toJson());
       await prefs.setString(_cacheKey, raw);
+      unawaited(WidgetService().syncClockToNative());
     } catch (_) {}
   }
 

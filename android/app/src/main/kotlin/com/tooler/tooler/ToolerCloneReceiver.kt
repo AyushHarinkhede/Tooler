@@ -70,6 +70,8 @@ class ToolerCloneReceiver : BroadcastReceiver() {
                     put("sound", intent.getBooleanExtra(ToolerCloneEngine.EXTRA_SOUND, true))
                     put("vibrate", intent.getBooleanExtra(ToolerCloneEngine.EXTRA_VIBRATE, true))
                     put("accentHex", intent.getStringExtra(ToolerCloneEngine.EXTRA_ACCENT_HEX) ?: "#A855F7")
+                    put("themeMode", intent.getStringExtra(ToolerCloneEngine.EXTRA_THEME_MODE) ?: "auto")
+                    put("appIsDark", intent.getBooleanExtra(ToolerCloneEngine.EXTRA_APP_IS_DARK, false))
                     put("isPreview", intent.getBooleanExtra(ToolerCloneEngine.EXTRA_IS_PREVIEW, false))
                 }
                 ToolerCloneEngine.recordStatusUpdate(appCtx, "call", callId, "triggered")
@@ -96,6 +98,8 @@ class ToolerCloneReceiver : BroadcastReceiver() {
                 val sound = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_SOUND, true)
                 val vibrate = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_VIBRATE, true)
                 val accentHex = intent.getStringExtra(ToolerCloneEngine.EXTRA_ACCENT_HEX) ?: "#3B82F6"
+                val themeMode = intent.getStringExtra(ToolerCloneEngine.EXTRA_THEME_MODE) ?: "auto"
+                val appIsDark = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_APP_IS_DARK, false)
                 val ts = intent.getLongExtra(ToolerCloneEngine.EXTRA_MSG_TIMESTAMP, System.currentTimeMillis())
 
                 ToolerCloneEngine.deliverFakeMessage(
@@ -111,7 +115,9 @@ class ToolerCloneReceiver : BroadcastReceiver() {
                     sound = sound,
                     vibrate = vibrate,
                     accentHex = accentHex,
-                    timestampMs = ts
+                    timestampMs = ts,
+                    themeMode = themeMode,
+                    appIsDark = appIsDark
                 )
             }
 

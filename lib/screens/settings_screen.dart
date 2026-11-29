@@ -1,5 +1,4 @@
-import 'dart:math' as math;
-import 'dart:ui';
+﻿import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -13,6 +12,8 @@ import '../services/app_update_service.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_character.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
+import '../widgets_3d/app_update_hover_sheet.dart';
 import 'widget_settings_screen.dart';
 
 /// ---------------------------------------------------------------------------
@@ -529,273 +530,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  void _showUpdateWarningHoverPage() {
-    SoundService().playClick();
-    HapticFeedback.lightImpact();
-    showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.60),
-      transitionDuration: const Duration(milliseconds: 280),
-      pageBuilder: (ctx, anim, secAnim) {
-        final theme = _currentTheme;
-        final isDark = theme.isDark;
-        const warnAmber = Color(0xFFF59E0B);
-
-        return Center(
-          child: Material(
-            color: Colors.transparent,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1A1A20) : Colors.white,
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(
-                      color: warnAmber.withValues(alpha: 0.45),
-                      width: 1.4,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.22),
-                        blurRadius: 28,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: warnAmber.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: warnAmber.withValues(alpha: 0.4),
-                                width: 1.1,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.warning_amber_rounded,
-                              color: warnAmber,
-                              size: 24,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Update App Warning',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 17.5,
-                                fontWeight: FontWeight.w800,
-                                color: theme.text,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () {
-                              SoundService().playClick();
-                              Navigator.pop(ctx);
-                            },
-                            icon: Icon(
-                              Icons.close_rounded,
-                              color: theme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      if (_updateService.totalBytes > 0 ||
-                          _updateService.remoteVersionName.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.primary.withValues(alpha: 0.09),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: theme.primary.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.inventory_2_outlined,
-                                size: 16,
-                                color: theme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  [
-                                    if (_updateService.remoteVersionName.isNotEmpty)
-                                      'Latest v${_updateService.remoteVersionName}',
-                                    if (_updateService.totalBytes > 0)
-                                      'APK Size: ${_updateService.formatTotalApkSize()}',
-                                  ].join('  •  '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.jetBrainsMono(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: theme.text,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      _buildUpdateWarningRow(
-                        theme,
-                        icon: Icons.cloud_download_rounded,
-                        text:
-                            'Downloads the latest Tooler.apk directly from github.com/AyushHarinkhede/Tooler.',
-                      ),
-                      const SizedBox(height: 10),
-                      _buildUpdateWarningRow(
-                        theme,
-                        icon: Icons.cleaning_services_rounded,
-                        text:
-                            'Removes older Tooler.apk files saved by the app on your device and replaces them with the new package.',
-                      ),
-                      const SizedBox(height: 10),
-                      _buildUpdateWarningRow(
-                        theme,
-                        icon: Icons.install_mobile_rounded,
-                        text:
-                            'Opens Android\'s system Package Installer so the update installs cleanly over the current app.',
-                      ),
-                      const SizedBox(height: 10),
-                      _buildUpdateWarningRow(
-                        theme,
-                        icon: Icons.shield_outlined,
-                        text:
-                            'Allow "Install unknown apps" if asked. Google Play Protect cannot be disabled by an app; tap "Install anyway" if prompted.',
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () {
-                                SoundService().playClick();
-                                Navigator.pop(ctx);
-                              },
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 13),
-                                side: BorderSide(color: theme.border, width: 1.2),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: Text(
-                                'Cancel',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: theme.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 2,
-                            child: ElevatedButton.icon(
-                              onPressed: () {
-                                SoundService().playSpecialClick();
-                                HapticFeedback.mediumImpact();
-                                Navigator.pop(ctx);
-                                _updateService.startUpdate();
-                              },
-                              icon: const Icon(
-                                Icons.system_update_rounded,
-                                size: 18,
-                              ),
-                              label: Text(
-                                'Download & Update',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: theme.primary,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(vertical: 13),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-      transitionBuilder: (ctx, anim, secAnim, child) {
-        final curved = CurvedAnimation(
-          parent: anim,
-          curve: Curves.easeOutBack,
-          reverseCurve: Curves.easeIn,
-        );
-        return FadeTransition(
-          opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.88, end: 1.0).animate(curved),
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildUpdateWarningRow(
-    StationeryTheme theme, {
-    required IconData icon,
-    required String text,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1.5),
-          child: Icon(icon, size: 17, color: theme.primary),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12.5,
-              height: 1.4,
-              fontWeight: FontWeight.w500,
-              color: theme.textSecondary,
-            ),
-          ),
-        ),
-      ],
-    );
+  void _openUpdateHoverPage() {
+    AppUpdateHoverModal.show(context, theme: _currentTheme);
   }
 
   Widget _buildUpdateAppCard(StationeryTheme theme) {
@@ -816,57 +552,36 @@ class _SettingsScreenState extends State<SettingsScreen>
               ? 'v${_updateService.currentVersionName} → v${_updateService.remoteVersionName}'
               : 'Installed v${_updateService.currentVersionName}';
 
-          return AnimatedSize(
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!isBusy) ...[
-                  _buildUpdateMetaStrip(
-                    theme,
-                    versionLabel: versionLabel,
-                    totalSize: totalSize,
-                    isReadyToInstall: isReadyToInstall,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  child: isBusy
-                      ? _UpdateProgressDashboard(
-                          key: const ValueKey('update_progress_dashboard'),
-                          theme: theme,
-                          service: _updateService,
-                          onCancel: () {
-                            SoundService().playClick();
-                            _updateService.cancelUpdate();
-                          },
-                        )
-                      : _buildUpdateActionRow(
-                          theme,
-                          status: status,
-                          isReadyToInstall: isReadyToInstall,
-                          isError: isError,
-                        ),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildUpdateMetaStrip(
+                theme,
+                versionLabel: versionLabel,
+                totalSize: totalSize,
+                isReadyToInstall: isReadyToInstall,
+              ),
+              const SizedBox(height: 12),
+              _buildUpdateActionRow(
+                theme,
+                status: status,
+                isBusy: isBusy,
+                isReadyToInstall: isReadyToInstall,
+                isError: isError,
+              ),
+              if ((isError ||
+                      status == AppUpdateStatus.needsPermission ||
+                      status == AppUpdateStatus.ready ||
+                      status == AppUpdateStatus.installing) &&
+                  _updateService.message.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _buildUpdateStatusNote(
+                  theme,
+                  status: status,
+                  isError: isError,
                 ),
-                if ((isError ||
-                        status == AppUpdateStatus.needsPermission ||
-                        status == AppUpdateStatus.ready ||
-                        status == AppUpdateStatus.installing) &&
-                    _updateService.message.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  _buildUpdateStatusNote(
-                    theme,
-                    status: status,
-                    isError: isError,
-                  ),
-                ],
               ],
-            ),
+            ],
           );
         },
       ),
@@ -974,9 +689,23 @@ class _SettingsScreenState extends State<SettingsScreen>
   Widget _buildUpdateActionRow(
     StationeryTheme theme, {
     required AppUpdateStatus status,
+    required bool isBusy,
     required bool isReadyToInstall,
     required bool isError,
   }) {
+    final String buttonLabel;
+    if (isBusy) {
+      buttonLabel = 'Updating (${_updateService.percent}%)';
+    } else if (isReadyToInstall) {
+      buttonLabel = status == AppUpdateStatus.needsPermission
+          ? 'Allow & Install'
+          : 'Install Update';
+    } else if (isError) {
+      buttonLabel = 'Open Update Hover';
+    } else {
+      buttonLabel = 'Update';
+    }
+
     return Row(
       key: ValueKey('update_action_${status.name}'),
       children: [
@@ -986,16 +715,13 @@ class _SettingsScreenState extends State<SettingsScreen>
               if (status == AppUpdateStatus.needsPermission) {
                 SoundService().playClick();
                 _updateService.openInstallPermissionSettings();
-              } else if (isReadyToInstall) {
-                SoundService().playClick();
-                _updateService.launchPendingInstall();
               } else {
-                _showUpdateWarningHoverPage();
+                _openUpdateHoverPage();
               }
             },
             scaleFraction: 0.97,
             child: Container(
-              height: 50,
+              height: 48,
               decoration: BoxDecoration(
                 gradient: isError
                     ? null
@@ -1033,23 +759,17 @@ class _SettingsScreenState extends State<SettingsScreen>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    isReadyToInstall
-                        ? Icons.install_mobile_rounded
-                        : (isError
-                            ? Icons.refresh_rounded
-                            : Icons.system_update_rounded),
-                    size: 19,
+                  ToolerSvgIcon(
+                    kind: isReadyToInstall
+                        ? ToolerSvgKind.shieldCheck
+                        : ToolerSvgKind.cloudDownload,
+                    size: 18,
                     color: isError ? Colors.red : Colors.white,
                   ),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      isReadyToInstall
-                          ? (status == AppUpdateStatus.needsPermission
-                              ? 'Allow & Install'
-                              : 'Install Update')
-                          : 'Update',
+                      buttonLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
@@ -1064,29 +784,6 @@ class _SettingsScreenState extends State<SettingsScreen>
             ),
           ),
         ),
-        if (isReadyToInstall) ...[
-          const SizedBox(width: 10),
-          BouncyTap(
-            onTap: () {
-              SoundService().playClick();
-              _showUpdateWarningHoverPage();
-            },
-            child: Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: theme.bg,
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: theme.border, width: 1.2),
-              ),
-              child: Icon(
-                Icons.refresh_rounded,
-                size: 21,
-                color: theme.text,
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -2259,486 +1956,3 @@ class _AnimatedColorPaletteSliderState
   }
 }
 
-/// ---------------------------------------------------------------------------
-/// MATURE ANIMATED GITHUB APK UPDATE DASHBOARD & SHIMMER PROGRESS PAINTER
-/// ---------------------------------------------------------------------------
-class _UpdateProgressDashboard extends StatefulWidget {
-  final StationeryTheme theme;
-  final AppUpdateService service;
-  final VoidCallback onCancel;
-
-  const _UpdateProgressDashboard({
-    super.key,
-    required this.theme,
-    required this.service,
-    required this.onCancel,
-  });
-
-  @override
-  State<_UpdateProgressDashboard> createState() =>
-      _UpdateProgressDashboardState();
-}
-
-class _UpdateProgressDashboardState extends State<_UpdateProgressDashboard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _sweepCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _sweepCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _sweepCtrl.dispose();
-    super.dispose();
-  }
-
-  int _stageIndex(AppUpdateStatus status) {
-    switch (status) {
-      case AppUpdateStatus.checking:
-        return 0;
-      case AppUpdateStatus.downloading:
-        return 1;
-      case AppUpdateStatus.verifying:
-      case AppUpdateStatus.replacing:
-        return 2;
-      case AppUpdateStatus.ready:
-      case AppUpdateStatus.installing:
-        return 3;
-      default:
-        return 0;
-    }
-  }
-
-  String _stageTitle(AppUpdateStatus status) {
-    switch (status) {
-      case AppUpdateStatus.checking:
-        return 'Connecting to GitHub...';
-      case AppUpdateStatus.downloading:
-        return 'Downloading Tooler.apk';
-      case AppUpdateStatus.verifying:
-        return 'Verifying APK Package';
-      case AppUpdateStatus.replacing:
-        return 'Preparing Clean Update';
-      default:
-        return 'Updating Tooler...';
-    }
-  }
-
-  IconData _stageIcon(AppUpdateStatus status) {
-    switch (status) {
-      case AppUpdateStatus.checking:
-        return Icons.cloud_sync_rounded;
-      case AppUpdateStatus.downloading:
-        return Icons.downloading_rounded;
-      case AppUpdateStatus.verifying:
-        return Icons.verified_user_rounded;
-      case AppUpdateStatus.replacing:
-        return Icons.cleaning_services_rounded;
-      default:
-        return Icons.system_update_rounded;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = widget.theme;
-    final service = widget.service;
-    final status = service.status;
-    final percent = service.percent;
-    final bytesText = service.formatBytesProgress();
-    final totalApkText = service.formatTotalApkSize();
-    final speedEta = service.formatSpeedAndEta();
-    final activeStage = _stageIndex(status);
-
-    return AnimatedBuilder(
-      animation: Listenable.merge([service, _sweepCtrl]),
-      builder: (context, _) {
-        final double pulse =
-            0.5 + 0.5 * math.sin(_sweepCtrl.value * math.pi * 2.0);
-        final double barValue = status == AppUpdateStatus.downloading
-            ? service.progress.clamp(0.02, 1.0)
-            : (status == AppUpdateStatus.verifying ||
-                    status == AppUpdateStatus.replacing
-                ? 1.0
-                : 0.08);
-
-        return Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: theme.bg,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: theme.primary.withValues(alpha: 0.35 + 0.2 * pulse),
-              width: 1.3,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: theme.primary.withValues(alpha: 0.08 + 0.07 * pulse),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 1. Header with animated halo + single CircularProgressIndicator + Cancel
-              Row(
-                children: [
-                  SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Container(
-                          width: 34 + 6 * pulse,
-                          height: 34 + 6 * pulse,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: theme.primary
-                                .withValues(alpha: 0.12 + 0.08 * (1 - pulse)),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 32,
-                          height: 32,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.6,
-                            value: status == AppUpdateStatus.downloading
-                                ? service.progress.clamp(0.03, 1.0)
-                                : null,
-                            color: theme.primary,
-                            backgroundColor:
-                                theme.primary.withValues(alpha: 0.18),
-                          ),
-                        ),
-                        Icon(
-                          _stageIcon(status),
-                          size: 16,
-                          color: theme.primary,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _stageTitle(status),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: theme.text,
-                          ),
-                        ),
-                        Text(
-                          service.message.isNotEmpty
-                              ? service.message
-                              : service.sourceLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: theme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (status == AppUpdateStatus.checking ||
-                      status == AppUpdateStatus.downloading)
-                    IconButton(
-                      key: const ValueKey('update_cancel_btn'),
-                      onPressed: widget.onCancel,
-                      tooltip: 'Cancel download',
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                ],
-              ),
-
-              const SizedBox(height: 12),
-
-              // 2. Live Percentage, APK Size & Speed/ETA Telemetry
-              Row(
-                key: const ValueKey('update_telemetry_row'),
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '$percent%',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w800,
-                      color: theme.primary,
-                      height: 1.0,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          bytesText.isNotEmpty
-                              ? 'APK Size: $bytesText'
-                              : (totalApkText.isNotEmpty
-                                  ? 'APK Size: $totalApkText'
-                                  : 'Resolving APK Size...'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.jetBrainsMono(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: theme.text,
-                          ),
-                        ),
-                        if (speedEta.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            speedEta,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.jetBrainsMono(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: theme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 9),
-
-              // 3. Smooth Animated Shimmer Loading Bar
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0.0, end: barValue),
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                builder: (context, smoothProgress, _) {
-                  return SizedBox(
-                    key: const ValueKey('update_linear_progress_bar'),
-                    height: 12,
-                    width: double.infinity,
-                    child: CustomPaint(
-                      painter: _UpdateShimmerBarPainter(
-                        progress: smoothProgress,
-                        shimmerPhase: _sweepCtrl.value,
-                        indeterminate: status == AppUpdateStatus.checking,
-                        primaryColor: theme.primary,
-                        trackColor: theme.border.withValues(alpha: 0.55),
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 12),
-
-              // 4. 4-Step Mature Pipeline Stepper
-              _buildPipelineStepper(theme, activeStage),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildPipelineStepper(StationeryTheme theme, int activeStage) {
-    const labels = ['Connect', 'Download', 'Verify', 'Install'];
-    return Row(
-      children: List.generate(labels.length, (i) {
-        final bool done = i < activeStage;
-        final bool active = i == activeStage;
-        final Color dotColor = (done || active)
-            ? theme.primary
-            : theme.textSecondary.withValues(alpha: 0.35);
-
-        return Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 2,
-                      color: i == 0
-                          ? Colors.transparent
-                          : (i <= activeStage
-                              ? theme.primary.withValues(alpha: 0.65)
-                              : theme.border),
-                    ),
-                  ),
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width: active ? 18 : 15,
-                    height: active ? 18 : 15,
-                    decoration: BoxDecoration(
-                      color: done
-                          ? theme.primary
-                          : (active
-                              ? theme.primary.withValues(alpha: 0.16)
-                              : Colors.transparent),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: dotColor, width: 1.5),
-                    ),
-                    child: done
-                        ? const Icon(Icons.check_rounded,
-                            size: 10, color: Colors.white)
-                        : (active
-                            ? Center(
-                                child: Container(
-                                  width: 6,
-                                  height: 6,
-                                  decoration: BoxDecoration(
-                                    color: theme.primary,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              )
-                            : null),
-                  ),
-                  Expanded(
-                    child: Container(
-                      height: 2,
-                      color: i == labels.length - 1
-                          ? Colors.transparent
-                          : (i < activeStage
-                              ? theme.primary.withValues(alpha: 0.65)
-                              : theme.border),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                labels[i],
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 9.5,
-                  fontWeight:
-                      active || done ? FontWeight.w800 : FontWeight.w600,
-                  color: active || done ? theme.text : theme.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        );
-      }),
-    );
-  }
-}
-
-class _UpdateShimmerBarPainter extends CustomPainter {
-  final double progress;
-  final double shimmerPhase;
-  final bool indeterminate;
-  final Color primaryColor;
-  final Color trackColor;
-
-  const _UpdateShimmerBarPainter({
-    required this.progress,
-    required this.shimmerPhase,
-    required this.indeterminate,
-    required this.primaryColor,
-    required this.trackColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final radius = Radius.circular(size.height / 2);
-    final trackRect = Offset.zero & size;
-    final trackRRect = RRect.fromRectAndRadius(trackRect, radius);
-
-    canvas.drawRRect(trackRRect, Paint()..color = trackColor);
-    canvas.save();
-    canvas.clipRRect(trackRRect);
-
-    final double barLeft;
-    final double barRight;
-    if (indeterminate) {
-      final span = size.width * 0.34;
-      final start = (shimmerPhase * (size.width + span)) - span;
-      barLeft = start.clamp(0.0, size.width);
-      barRight = (start + span).clamp(0.0, size.width);
-    } else {
-      barLeft = 0.0;
-      barRight = (size.width * progress.clamp(0.0, 1.0));
-    }
-
-    if (barRight > barLeft) {
-      final fillRect = Rect.fromLTRB(barLeft, 0.0, barRight, size.height);
-      final fillPaint = Paint()
-        ..shader = LinearGradient(
-          colors: [
-            primaryColor.withValues(alpha: 0.82),
-            primaryColor,
-          ],
-        ).createShader(fillRect);
-      canvas.drawRRect(RRect.fromRectAndRadius(fillRect, radius), fillPaint);
-
-      // Moving diagonal highlight glint
-      final sweepW = size.width * 0.28;
-      final sweepX = ((shimmerPhase * (size.width + sweepW)) - sweepW)
-          .clamp(barLeft - sweepW, barRight);
-      if (sweepX < barRight) {
-        final glintRect = Rect.fromLTWH(sweepX, 0.0, sweepW, size.height);
-        final visibleGlint = glintRect.intersect(fillRect);
-        if (visibleGlint.width > 0) {
-          final glintPaint = Paint()
-            ..shader = LinearGradient(
-              begin: const Alignment(-0.8, -1.0),
-              end: const Alignment(0.8, 1.0),
-              colors: [
-                Colors.white.withValues(alpha: 0.0),
-                Colors.white.withValues(alpha: 0.36),
-                Colors.white.withValues(alpha: 0.0),
-              ],
-            ).createShader(glintRect);
-          canvas.drawRect(visibleGlint, glintPaint);
-        }
-      }
-
-      // Soft tip highlight
-      if (!indeterminate && barRight > 8) {
-        canvas.drawCircle(
-          Offset(barRight - 3.5, size.height / 2),
-          2.6,
-          Paint()..color = Colors.white.withValues(alpha: 0.75),
-        );
-      }
-    }
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _UpdateShimmerBarPainter old) =>
-      old.progress != progress ||
-      old.shimmerPhase != shimmerPhase ||
-      old.indeterminate != indeterminate ||
-      old.primaryColor != primaryColor ||
-      old.trackColor != trackColor;
-}

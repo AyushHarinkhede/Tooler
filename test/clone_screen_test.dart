@@ -7,6 +7,7 @@ import 'package:tooler/models/clone_models.dart';
 import 'package:tooler/screens/clone_screen.dart';
 import 'package:tooler/services/clone_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
+import 'package:tooler/widgets_3d/clone_image_cropper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -93,6 +94,7 @@ void main() {
       dpPath: '/data/dp.png',
       bgPath: '/data/bg.jpg',
       preferredUi: CloneCallUiStyle.samsung,
+      themeMode: 'dark',
       createdAtMs: 1700000000000,
     );
     final restoredProfile = CloneProfile.fromJson(profile.toJson());
@@ -101,6 +103,7 @@ void main() {
     expect(restoredProfile.dpPath, '/data/dp.png');
     expect(restoredProfile.bgPath, '/data/bg.jpg');
     expect(restoredProfile.preferredUi, CloneCallUiStyle.samsung);
+    expect(restoredProfile.themeMode, 'dark');
 
     const call = CloneScheduledCall(
       id: 'c1',
@@ -109,11 +112,13 @@ void main() {
       callerNumber: '+91 99887 76655',
       uiStyle: CloneCallUiStyle.apple,
       deliveryMode: CloneCallDeliveryMode.alwaysFullscreen,
+      themeMode: 'light',
       scheduledAtMs: 1700000060000,
     );
     final restoredCall = CloneScheduledCall.fromJson(call.toJson());
     expect(restoredCall.uiStyle, CloneCallUiStyle.apple);
     expect(restoredCall.deliveryMode, CloneCallDeliveryMode.alwaysFullscreen);
+    expect(restoredCall.themeMode, 'light');
     expect(restoredCall.isPending, isTrue);
 
     const msg = CloneScheduledMessage(
@@ -124,16 +129,19 @@ void main() {
       messageBody: 'Call me back!',
       uiStyle: CloneCallUiStyle.samsung,
       deliveryMode: CloneMessageDeliveryMode.popupTapFullscreen,
+      themeMode: 'dark',
       scheduledAtMs: 1700000090000,
     );
     final restoredMsg = CloneScheduledMessage.fromJson(msg.toJson());
     expect(restoredMsg.messageBody, 'Call me back!');
     expect(restoredMsg.uiStyle, CloneCallUiStyle.samsung);
     expect(restoredMsg.deliveryMode, CloneMessageDeliveryMode.popupTapFullscreen);
+    expect(restoredMsg.themeMode, 'dark');
     expect(restoredMsg.isPending, isTrue);
+    expect(normalizeCloneThemeMode('invalid'), 'auto');
   });
 
-  test('CloneService syncs native call ended and message replied updates cleanly', () async {
+  test('CloneService syncs native updates and passes isPreview + appIsDark payloads', () async {
     final service = CloneService();
     const call = CloneScheduledCall(
       id: 'call_sync_1',
@@ -141,6 +149,7 @@ void main() {
       callerName: 'Mom',
       callerNumber: '+91 98100 11223',
       uiStyle: CloneCallUiStyle.google,
+      themeMode: 'light',
       scheduledAtMs: 1700000100000,
     );
     const msg = CloneScheduledMessage(
@@ -149,10 +158,24 @@ void main() {
       senderName: 'Mom',
       senderNumber: '+91 98100 11223',
       messageBody: 'Dinner ready?',
+      uiStyle: CloneCallUiStyle.apple,
+      themeMode: 'auto',
       scheduledAtMs: 1700000200000,
     );
-    await service.saveAndSyncCalls([call]);
-    await service.saveAndSyncMessages([msg]);
+    await service.saveAndSyncCalls([call], appIsDark: true);
+    await service.saveAndSyncMessages([msg], appIsDark: true);
+    await service.triggerMessageNow(msg, isPreview: true, appIsDark: true);
+
+    final msgPreviewCall = recordedCloneCalls.lastWhere(
+      (c) => c.method == 'triggerMessageNow',
+    );
+    final msgPayload = Map<String, dynamic>.from(
+      (msgPreviewCall.arguments as Map)['message'] as Map,
+    );
+    expect(msgPayload['isPreview'], isTrue);
+    expect(msgPayload['appIsDark'], isTrue);
+    expect(msgPayload['uiStyle'], 'apple');
+    expect(msgPayload['themeMode'], 'auto');
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -186,7 +209,7 @@ void main() {
   });
 
   testWidgets(
-      'CloneScreen shows both bottom options (Fake Call Assign & Fake Message Assign), supports multiple Fake Users, and schedules calls & messages',
+      'CloneScreen shows decluttered assigned feed with icon-only bottom buttons and Live Call/Message + Theme inside edit sheets',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(412, 892));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -200,83 +223,143 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Situational readiness banner + both bottom options are rendered
-    expect(find.textContaining('Clone Situational Delivery'), findsOneWidget);
+    // 1. Decluttered home: no Fake Users, Add User, Live Call UI Preview, or bottom words
+    expect(find.textContaining('Permissions (3 missing)'), findsOneWidget);
+    expect(find.text('Nothing assigned'), findsOneWidget);
+    expect(find.text('Fake Users'), findsNothing);
+    expect(find.text('Add User'), findsNothing);
+    expect(find.text('Live Call UI Preview'), findsNothing);
+    expect(find.text('Fake Call Assign'), findsNothing);
+    expect(find.text('Fake Message Assign'), findsNothing);
+
+    // 2. Expand Permissions card and verify Restricted Settings helper is surfaced
+    await tester.tap(find.textContaining('Permissions (3 missing)'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('clone_restricted_settings_btn')), findsOneWidget);
+
+    // 3. Bottom dock buttons are icon-only (no Text children inside either button)
     final callAssignBtn = find.byKey(const ValueKey('clone_fake_call_assign_btn'));
     final msgAssignBtn = find.byKey(const ValueKey('clone_fake_message_assign_btn'));
     expect(callAssignBtn, findsOneWidget);
     expect(msgAssignBtn, findsOneWidget);
-    expect(find.text('Fake Call Assign'), findsOneWidget);
-    expect(find.text('Fake Message Assign'), findsOneWidget);
+    expect(find.descendant(of: callAssignBtn, matching: find.byIcon(Icons.call_rounded)), findsOneWidget);
+    expect(find.descendant(of: callAssignBtn, matching: find.byType(Text)), findsNothing);
+    expect(find.descendant(of: msgAssignBtn, matching: find.byIcon(Icons.chat_bubble_rounded)), findsOneWidget);
+    expect(find.descendant(of: msgAssignBtn, matching: find.byType(Text)), findsNothing);
 
-    // 2. Create two Fake Users (multiple user support)
-    await tester.tap(find.text('Add User'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(
-      find.widgetWithText(TextField, 'e.g. Mom, Aarav, Boss'),
-      'Aarav Sharma',
-    );
-    await tester.ensureVisible(find.text('Apple iOS'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Apple iOS'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save Fake User'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Aarav Sharma'), findsOneWidget);
-
-    await tester.tap(find.text('Add User'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'e.g. Mom, Aarav, Boss'),
-      'Priya Verma',
-    );
-    await tester.tap(find.text('Save Fake User'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Priya Verma'), findsOneWidget);
-    expect(find.text('Aarav Sharma'), findsOneWidget);
-
-    // 3. Open Fake Call Assign and schedule a Google Dialer Fake Call
+    // 4. Open Fake Call edit sheet -> dialer styles, Auto/Light/Dark theme toggle, Live Call button
     await tester.tap(callAssignBtn);
     await tester.pumpAndSettle();
 
-    expect(find.text('Google Dialer'), findsOneWidget);
-    expect(find.text('Apple iOS'), findsOneWidget);
-    expect(find.text('Samsung One UI'), findsOneWidget);
-    expect(find.text('Tooler App UI'), findsOneWidget);
+    expect(find.text('Google'), findsOneWidget);
+    expect(find.text('Apple'), findsOneWidget);
+    expect(find.text('Samsung'), findsOneWidget);
+    expect(find.text('Tooler'), findsOneWidget);
+    expect(find.text('Auto'), findsOneWidget);
+    expect(find.text('Light'), findsOneWidget);
+    expect(find.text('Dark'), findsOneWidget);
+    expect(find.byKey(const ValueKey('clone_live_call_btn')), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('clone_ui_style_apple')));
+    await tester.tap(find.byKey(const ValueKey('clone_ui_style_apple')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('clone_theme_dark')));
+    await tester.tap(find.byKey(const ValueKey('clone_theme_dark')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('clone_live_call_btn')));
+    await tester.pumpAndSettle();
+    final liveCallInv = recordedCloneCalls.lastWhere((c) => c.method == 'triggerCallNow');
+    final liveCallMap = Map<String, dynamic>.from((liveCallInv.arguments as Map)['call'] as Map);
+    expect(liveCallMap['isPreview'], isTrue);
+    expect(liveCallMap['uiStyle'], 'apple');
+    expect(liveCallMap['themeMode'], 'dark');
 
     await tester.tap(find.byKey(const ValueKey('clone_confirm_call_schedule_btn')));
     await tester.pumpAndSettle();
+    expect(recordedCloneCalls.any((c) => c.method == 'syncCalls'), isTrue);
 
-    expect(
-      recordedCloneCalls.any((c) => c.method == 'syncCalls'),
-      isTrue,
-    );
-
-    // 4. Open Fake Message Assign and trigger situational notification
+    // 5. Open Fake Message edit sheet -> UI selector, Theme toggle, Live Message button
     await tester.tap(msgAssignBtn);
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('Arrival Behavior (Same Situational Engine as Call)'),
-      findsOneWidget,
-    );
+    expect(find.text('Google'), findsOneWidget);
+    expect(find.text('Apple'), findsOneWidget);
+    expect(find.text('Samsung'), findsOneWidget);
+    expect(find.text('Tooler'), findsOneWidget);
     expect(find.text('Smart Auto'), findsOneWidget);
     expect(find.text('Popup -> Full'), findsOneWidget);
     expect(find.text('Notif Only'), findsOneWidget);
+    expect(find.byKey(const ValueKey('clone_live_message_btn')), findsOneWidget);
+
     await tester.enterText(
-      find.widgetWithText(TextField, 'Type the message to show in notification...'),
+      find.widgetWithText(TextField, 'Message text...'),
       'Reached office, call me in 5 mins',
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('clone_ui_style_samsung')));
+    await tester.tap(find.byKey(const ValueKey('clone_ui_style_samsung')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const ValueKey('clone_theme_light')));
+    await tester.tap(find.byKey(const ValueKey('clone_theme_light')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('clone_live_message_btn')));
+    await tester.pumpAndSettle();
+    final liveMsgInv = recordedCloneCalls.lastWhere((c) => c.method == 'triggerMessageNow');
+    final liveMsgMap = Map<String, dynamic>.from((liveMsgInv.arguments as Map)['message'] as Map);
+    expect(liveMsgMap['isPreview'], isTrue);
+    expect(liveMsgMap['uiStyle'], 'samsung');
+    expect(liveMsgMap['themeMode'], 'light');
+
     await tester.tap(find.byKey(const ValueKey('clone_confirm_msg_schedule_btn')));
     await tester.pumpAndSettle();
 
-    expect(
-      recordedCloneCalls.any((c) => c.method == 'syncMessages'),
-      isTrue,
-    );
+    expect(recordedCloneCalls.any((c) => c.method == 'syncMessages'), isTrue);
     expect(find.text('Reached office, call me in 5 mins'), findsOneWidget);
+  });
+
+  testWidgets('CloneImageCropperSheet switches aspect ratios and applies crop',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 892));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    String? returnedPath;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                returnedPath = await CloneImageCropperSheet.show(
+                  context,
+                  imagePath: 'nonexistent_sample.png',
+                  theme: theme,
+                  isCircular: true,
+                );
+              },
+              child: const Text('Open Cropper'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Cropper'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Crop Image'), findsOneWidget);
+    expect(find.byKey(const ValueKey('clone_cropper_ratio_1:1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('clone_cropper_ratio_16:9')), findsOneWidget);
+    expect(find.byKey(const ValueKey('clone_cropper_ratio_9:16')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('clone_cropper_ratio_16:9')));
+    await tester.pumpAndSettle();
+    final arWidget = tester.widget<AspectRatio>(find.byType(AspectRatio));
+    expect(arWidget.aspectRatio, closeTo(16 / 9, 0.01));
+
+    await tester.tap(find.byKey(const ValueKey('clone_cropper_apply_btn')));
+    await tester.pumpAndSettle();
+    expect(returnedPath, isNotNull);
   });
 }

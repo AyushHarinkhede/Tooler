@@ -16,6 +16,8 @@ import '../services/native_alert_service.dart';
 import '../services/world_clock_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_character.dart';
+import '../widgets_3d/tooler_clock_widget_preview.dart';
+import 'widget_settings_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER CLOCK, WORLD TIME & ALARM SCREEN
@@ -1693,6 +1695,45 @@ class _AlarmScreenState extends State<AlarmScreen>
                 ],
                 const SizedBox(width: 6),
                 BouncyTap(
+                  key: ValueKey('clock_widget_btn_$index'),
+                  onTap: () => ToolerClockWidgetSheet.show(
+                    context,
+                    theme: theme,
+                    nowProvider: widget.nowProvider,
+                    onOpenWidgetStudio: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => WidgetSettingsScreen(theme: theme),
+                        ),
+                      );
+                    },
+                  ),
+                  scaleFraction: 0.90,
+                  child: Semantics(
+                    button: true,
+                    label: 'Clock Home Widget',
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: theme.bg,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: theme.border,
+                          width: 1.4,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.widgets_rounded,
+                        size: 16,
+                        color: theme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                BouncyTap(
                   key: ValueKey('clock_add_world_btn_$index'),
                   onTap: _showWorldClockPickerDialog,
                   scaleFraction: 0.90,
@@ -2411,26 +2452,7 @@ class AnalogClockPainter extends CustomPainter {
       );
     }
 
-    // Subtle horological dial engraving revealing Automatic vs Quartz movement
-    final engravingPainter = TextPainter(
-      text: TextSpan(
-        text: isQuartzMode ? 'QUARTZ' : 'AUTOMATIC',
-        style: TextStyle(
-          fontSize: 5.4,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.75,
-          color: theme.textSecondary.withValues(alpha: 0.56),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    engravingPainter.paint(
-      canvas,
-      Offset(
-        center.dx - engravingPainter.width / 2,
-        center.dy + radius * 0.34,
-      ),
-    );
+    // Sweep vs Quartz mode is expressed authentically through the second hand motion above/below.
 
     final hourAngle =
         ((wall.hour % 12) + wall.minute / 60.0) * 30 * math.pi / 180;

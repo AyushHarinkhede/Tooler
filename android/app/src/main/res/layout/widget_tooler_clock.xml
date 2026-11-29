@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_clock_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="2dp">
+
+    <!-- MODE 1: Pure Full Circular Analog Clock -->
+    <FrameLayout
+        android:id="@+id/widget_clock_circular_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="@drawable/widget_tile_ripple">
+
+        <AnalogClock
+            android:id="@+id/widget_clock_analog_light"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:dial="@drawable/widget_clock_dial_light"
+            android:hand_hour="@drawable/widget_clock_hand_hour"
+            android:hand_minute="@drawable/widget_clock_hand_minute" />
+
+        <AnalogClock
+            android:id="@+id/widget_clock_analog_dark"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone"
+            android:dial="@drawable/widget_clock_dial_dark"
+            android:hand_hour="@drawable/widget_clock_hand_hour"
+            android:hand_minute="@drawable/widget_clock_hand_minute" />
+    </FrameLayout>
+
+    <!-- MODE 2: Number Clock matching Tooler Home Screen (Time -> Date -> Weather -> Steps) -->
+    <FrameLayout
+        android:id="@+id/widget_clock_digital_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/widget_clock_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitXY"
+            android:contentDescription="Tooler Clock Background" />
+
+        <LinearLayout
+            android:id="@+id/widget_clock_digital_click_area"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center_vertical"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="@drawable/widget_tile_ripple">
+
+            <!-- 1. Digital Time Row (hh:mm + :ss + AM/PM Pill) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="bottom">
+
+                <TextClock
+                    android:id="@+id/widget_clock_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:format12Hour="hh:mm"
+                    android:format24Hour="HH:mm"
+                    android:fontFamily="monospace"
+                    android:textSize="30sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:includeFontPadding="false"
+                    android:text="12:00" />
+
+                <TextClock
+                    android:id="@+id/widget_clock_sec"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="2dp"
+                    android:format12Hour=":ss"
+                    android:format24Hour=":ss"
+                    android:fontFamily="monospace"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:text=":00" />
+
+                <FrameLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginBottom="4dp">
+
+                    <ImageView
+                        android:id="@+id/widget_clock_ampm_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="fitXY"
+                        android:contentDescription="AM PM Pill" />
+
+                    <TextClock
+                        android:id="@+id/widget_clock_ampm"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="6dp"
+                        android:paddingTop="1dp"
+                        android:paddingBottom="1dp"
+                        android:format12Hour="a"
+                        android:format24Hour=""
+                        android:fontFamily="monospace"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:textAllCaps="true"
+                        android:singleLine="true"
+                        android:text="AM" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- 2. Day, Date & Year Row -->
+            <TextClock
+                android:id="@+id/widget_clock_date"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:format12Hour="EEEE • dd MMMM yyyy"
+                android:format24Hour="EEEE • dd MMMM yyyy"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="Friday • 04 December 2026" />
+
+            <!-- 3. Weather Pill Row (below Day & Date) -->
+            <FrameLayout
+                android:id="@+id/widget_clock_weather_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="@drawable/widget_tile_ripple">
+
+                <ImageView
+                    android:id="@+id/widget_clock_weather_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:contentDescription="Weather Pill Background" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp">
+
+                    <ImageView
+                        android:id="@+id/widget_clock_weather_icon"
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:scaleType="fitCenter"
+                        android:contentDescription="Weather Icon" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_weather_temp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:fontFamily="monospace"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:singleLine="true"
+                        android:text="28°C" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_weather_dot1"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="4dp"
+                        android:textSize="10sp"
+                        android:text="•" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_weather_city"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:maxWidth="105dp"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:singleLine="true"
+                        android:ellipsize="end"
+                        android:text="Live Location" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_weather_dot2"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="4dp"
+                        android:textSize="10sp"
+                        android:text="•" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_weather_aqi"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:singleLine="true"
+                        android:text="AQI 72" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- 4. Steps Pill Row (below Weather) -->
+            <FrameLayout
+                android:id="@+id/widget_clock_steps_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="@drawable/widget_tile_ripple">
+
+                <ImageView
+                    android:id="@+id/widget_clock_steps_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitXY"
+                    android:contentDescription="Steps Pill Background" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp">
+
+                    <ImageView
+                        android:id="@+id/widget_clock_steps_walk_icon"
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:scaleType="fitCenter"
+                        android:contentDescription="Steps Icon" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_steps_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3.5dp"
+                        android:fontFamily="monospace"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:singleLine="true"
+                        android:text="0" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_steps_dot1"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="4dp"
+                        android:textSize="10sp"
+                        android:text="•" />
+
+                    <ImageView
+                        android:id="@+id/widget_clock_steps_dist_icon"
+                        android:layout_width="12dp"
+                        android:layout_height="12dp"
+                        android:scaleType="fitCenter"
+                        android:contentDescription="Distance Icon" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_steps_dist"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3dp"
+                        android:fontFamily="monospace"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:singleLine="true"
+                        android:text="0.0km" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_steps_dot2"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="4dp"
+                        android:textSize="10sp"
+                        android:text="•" />
+
+                    <ImageView
+                        android:id="@+id/widget_clock_steps_cal_icon"
+                        android:layout_width="12dp"
+                        android:layout_height="12dp"
+                        android:scaleType="fitCenter"
+                        android:contentDescription="Calories Icon" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_steps_cal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="2.5dp"
+                        android:fontFamily="monospace"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold"
+                        android:singleLine="true"
+                        android:text="0 kcal" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+</FrameLayout>

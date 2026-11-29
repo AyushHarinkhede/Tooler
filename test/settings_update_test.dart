@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tooler/screens/home_screen.dart';
 import 'package:tooler/screens/settings_screen.dart';
 import 'package:tooler/services/app_update_service.dart';
+import 'package:tooler/services/pedometer_sensor_service.dart';
+import 'package:tooler/services/sos_service.dart';
+import 'package:tooler/services/weather_telemetry_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
+import 'package:tooler/widgets_3d/app_update_hover_sheet.dart';
+import 'package:tooler/widgets_3d/tooler_svg_icons.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -27,13 +34,46 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     AppUpdateService().resetForTest();
+    AppUpdateHoverModal.resetForTest();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/widget_sync'),
+      (_) async => null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/pedometer'),
+      (_) async => null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/sos'),
+      (_) async => null,
+    );
   });
 
   tearDown(() {
+    AppUpdateHoverModal.resetForTest();
+    SosService().resetCacheForTest();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(methodChannel, null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(eventsMethodChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/widget_sync'),
+      null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/pedometer'),
+      null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/sos'),
+      null,
+    );
   });
 
   Future<void> emitUpdaterEvent(
@@ -49,88 +89,9 @@ void main() {
   }
 
   testWidgets(
-      'SettingsScreen renders Update App right before Legal & Privacy with Update button and Warning Hover Page',
+      'SettingsScreen places Update App before Legal & Privacy and opens compact (<50% height) half-circle Hover Page with SVG icons, Speed, Size & center percentage',
       (WidgetTester tester) async {
     bool startUpdateCalled = false;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-      methodChannel,
-      (MethodCall call) async {
-        if (call.method == 'startUpdate') {
-          startUpdateCalled = true;
-          return true;
-        }
-        if (call.method == 'canInstallUnknownPackages') {
-          return true;
-        }
-        return null;
-      },
-    );
-
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SettingsScreen(
-          theme: darkTheme,
-          onThemeChanged: (_) {},
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 150));
-
-    final mainScrollable = find.byType(Scrollable).first;
-    final updateTitleFinder = find.text('Update App');
-    await tester.scrollUntilVisible(
-      updateTitleFinder,
-      250,
-      scrollable: mainScrollable,
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-
-    final legalTitleFinder = find.text('Legal & Privacy');
-    await tester.scrollUntilVisible(
-      legalTitleFinder,
-      180,
-      scrollable: mainScrollable,
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(updateTitleFinder, findsOneWidget);
-    expect(legalTitleFinder, findsOneWidget);
-    expect(
-      tester.getTopLeft(updateTitleFinder).dy,
-      lessThan(tester.getTopLeft(legalTitleFinder).dy),
-    );
-
-    // Update button opens Warning Hover Page
-    final updateBtnFinder = find.text('Update');
-    expect(updateBtnFinder, findsOneWidget);
-    await tester.ensureVisible(updateBtnFinder);
-    await tester.tap(updateBtnFinder);
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('Update App Warning'), findsOneWidget);
-    expect(find.textContaining('AyushHarinkhede/Tooler'), findsOneWidget);
-    expect(find.text('Download & Update'), findsOneWidget);
-
-    // Confirming starts GitHub APK download with progress numbers & loading animation
-    await tester.tap(find.text('Download & Update'));
-    await tester.pump(const Duration(milliseconds: 150));
-
-    expect(startUpdateCalled, isTrue);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.textContaining('%'), findsOneWidget);
-    expect(AppUpdateService().isBusy, isTrue);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-  });
-
-  testWidgets(
-      'Update App displays remote GitHub version & APK size, animates download progress bar with speed/ETA, verifies APK, and launches installer',
-      (WidgetTester tester) async {
     bool cancelCalled = false;
     bool installCalled = false;
 
@@ -142,23 +103,24 @@ void main() {
       switch (call.method) {
         case 'getCurrentVersionInfo':
           return {
-            'versionName': '1.0.50',
-            'versionCode': 40003,
+            'versionName': '1.0.51',
+            'versionCode': 40004,
             'canInstallPackages': true,
           };
         case 'checkForUpdate':
           return {
             'ok': true,
-            'currentVersionName': '1.0.50',
-            'currentVersionCode': 40003,
-            'remoteVersionName': '1.0.51',
-            'remoteVersionCode': 40004,
+            'currentVersionName': '1.0.51',
+            'currentVersionCode': 40004,
+            'remoteVersionName': '1.0.52',
+            'remoteVersionCode': 40005,
             'totalBytes': 52335614, // 52.34 MB decimal
             'commitSha': 'abc1234',
             'sourceLabel': 'main/Tooler.apk',
             'updateAvailable': true,
           };
         case 'startUpdate':
+          startUpdateCalled = true;
           return true;
         case 'cancelUpdate':
           cancelCalled = true;
@@ -184,35 +146,81 @@ void main() {
         ),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 220));
 
     final mainScrollable = find.byType(Scrollable).first;
+    final updateTitleFinder = find.text('Update App');
     await tester.scrollUntilVisible(
-      find.text('Update App'),
+      updateTitleFinder,
       250,
       scrollable: mainScrollable,
     );
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 120));
 
-    // Version & exact decimal APK Size fetched from GitHub repo metadata
-    expect(find.text('v1.0.50 → v1.0.51'), findsOneWidget);
+    final legalTitleFinder = find.text('Legal & Privacy');
+    await tester.scrollUntilVisible(
+      legalTitleFinder,
+      180,
+      scrollable: mainScrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(updateTitleFinder, findsOneWidget);
+    expect(legalTitleFinder, findsOneWidget);
+    expect(
+      tester.getTopLeft(updateTitleFinder).dy,
+      lessThan(tester.getTopLeft(legalTitleFinder).dy),
+    );
+    expect(find.text('v1.0.51 → v1.0.52'), findsOneWidget);
     expect(find.text('APK Size: 52.34 MB • #abc1234'), findsOneWidget);
 
-    // Warning dialog also displays remote version & APK size
-    await tester.ensureVisible(find.text('Update'));
-    await tester.tap(find.text('Update'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Latest v1.0.51  •  APK Size: 52.34 MB'), findsOneWidget);
+    // Tapping Update directly opens the compact unified Update Hover Page
+    final updateBtnFinder = find.text('Update');
+    await tester.ensureVisible(updateBtnFinder);
+    await tester.tap(updateBtnFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
-    await tester.tap(find.text('Download & Update'));
-    await tester.pump(const Duration(milliseconds: 150));
+    final hoverSheetFinder =
+        find.byKey(const ValueKey<String>('app_update_hover_page'));
+    expect(hoverSheetFinder, findsOneWidget);
+    expect(AppUpdateHoverModal.isShowing, isTrue);
 
-    // Animated progress dashboard + bar + percentage + APK size + speed/ETA
+    // Must be compact: strictly less than half of the 844dp screen height (< 422dp)
+    final hoverRect = tester.getRect(hoverSheetFinder);
+    expect(hoverRect.height, lessThan(844 * 0.50));
+
+    // Half-circle gauge + centered % + Speed + Size + proper SVGs
     expect(
-      find.byKey(const ValueKey('update_linear_progress_bar')),
+      find.byKey(const ValueKey<String>('update_half_circle_progress')),
       findsOneWidget,
     );
+    expect(
+      find.descendant(
+        of: hoverSheetFinder,
+        matching: find.byType(ToolerSvgIcon),
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(
+        of: hoverSheetFinder,
+        matching: find.byType(SvgPicture),
+      ),
+      findsWidgets,
+    );
+    expect(find.text('Size'), findsOneWidget);
+    expect(find.text('Speed'), findsOneWidget);
+    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('52.34 MB'), findsOneWidget);
 
+    // Tap Download & Update directly inside the Hover Page
+    await tester.tap(find.byKey(const ValueKey<String>('update_download_now_btn')));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(startUpdateCalled, isTrue);
+    expect(AppUpdateService().isBusy, isTrue);
+
+    // Live download progress -> center percentage + size + speed update inside half-circle Hover Page
     await emitUpdaterEvent(tester, {
       'status': 'downloading',
       'progress': 0.64,
@@ -220,61 +228,146 @@ void main() {
       'totalBytes': 52335614,
       'speedBytesPerSec': 4000000,
       'etaSeconds': 4,
-      'message': 'Downloading Tooler.apk from GitHub...',
+      'message': 'Downloading Tooler.apk...',
     });
-
-    expect(find.text('Downloading Tooler.apk'), findsOneWidget);
     expect(find.text('64%'), findsOneWidget);
-    expect(find.text('APK Size: 33.49 / 52.34 MB'), findsOneWidget);
-    expect(find.text('4.0 MB/s • ~4s left'), findsOneWidget);
-    expect(find.text('Connect'), findsOneWidget);
-    expect(find.text('Download'), findsOneWidget);
-    expect(find.text('Verify'), findsOneWidget);
-    expect(find.text('Install'), findsOneWidget);
+    expect(find.text('33.49 / 52.34 MB'), findsOneWidget);
+    expect(find.text('4.0 MB/s'), findsOneWidget);
 
-    // Verifying stage event
+    // Cancel download button works inside Hover Page
+    await tester.tap(find.byKey(const ValueKey<String>('update_cancel_btn')));
+    await tester.pump();
+    expect(cancelCalled, isTrue);
+
+    // Verifying & Ready states transition smoothly to Install Update
     await emitUpdaterEvent(tester, {
       'status': 'verifying',
       'progress': 1.0,
       'receivedBytes': 52335614,
       'totalBytes': 52335614,
-      'message': 'Verifying APK signature & package manifest...',
+      'message': 'Verifying APK...',
     });
-    expect(find.text('Verifying APK Package'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);
+    expect(find.text('SHA-256'), findsOneWidget);
 
-    // Ready stage shows Install Update & launches installer on tap
     await emitUpdaterEvent(tester, {
       'status': 'ready',
       'progress': 1.0,
       'receivedBytes': 52335614,
       'totalBytes': 52335614,
-      'remoteVersionName': '1.0.51',
-      'message': 'Verified v1.0.51 • Launching Android Installer...',
+      'remoteVersionName': '1.0.52',
+      'message': 'Verified',
     });
-    expect(find.text('Install Update'), findsOneWidget);
-    expect(find.text('APK Size: 52.34 MB • #abc1234'), findsOneWidget);
-
-    await tester.tap(find.text('Install Update'));
+    expect(
+      find.descendant(
+        of: hoverSheetFinder,
+        matching: find.text('Install Update'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('update_install_btn')));
     await tester.pump();
     expect(installCalled, isTrue);
 
-    // Test cancel button during downloading
-    await emitUpdaterEvent(tester, {
-      'status': 'downloading',
-      'progress': 0.25,
-      'receivedBytes': 13083903,
-      'totalBytes': 52335614,
-      'speedBytesPerSec': 2000000,
-      'etaSeconds': 18,
-      'message': 'Downloading Tooler.apk...',
-    });
-    await tester.tap(find.byKey(const ValueKey('update_cancel_btn')));
+    // Dismiss hover cleanly
+    await tester.tap(find.byKey(const ValueKey<String>('update_hover_close_btn')));
     await tester.pump();
-    expect(cancelCalled, isTrue);
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(hoverSheetFinder, findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets(
+      'AppUpdateService syncs at most once per calendar day when already up to date, and HomeScreen opens Update Hover Page when GitHub has a newer APK',
+      (WidgetTester tester) async {
+    int checkCount = 0;
+    bool remoteIsNewer = false;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      if (call.method == 'getCurrentVersionInfo') {
+        return {
+          'versionName': '1.0.51',
+          'versionCode': 40004,
+          'canInstallPackages': true,
+        };
+      }
+      if (call.method == 'checkForUpdate') {
+        checkCount++;
+        return {
+          'ok': true,
+          'currentVersionName': '1.0.51',
+          'currentVersionCode': 40004,
+          'remoteVersionName': remoteIsNewer ? '1.0.52' : '1.0.51',
+          'remoteVersionCode': remoteIsNewer ? 40005 : 40004,
+          'totalBytes': 52371778,
+          'commitSha': 'b86381c',
+          'sourceLabel': 'main/Tooler.apk',
+          'updateAvailable': remoteIsNewer,
+        };
+      }
+      return null;
+    });
+
+    final service = AppUpdateService();
+    final day1Morning = DateTime(2026, 12, 4, 8, 30);
+    final day1Evening = DateTime(2026, 12, 4, 21, 0);
+    final day2Morning = DateTime(2026, 12, 5, 9, 0);
+
+    // 1. First sync on Day 1 (already up to date) -> queries GitHub once, returns false
+    expect(await service.syncOncePerDayIfNeeded(now: day1Morning), isFalse);
+    expect(checkCount, 1);
+
+    // 2. Re-opening later on the SAME Day 1 -> skips network check completely
+    expect(await service.syncOncePerDayIfNeeded(now: day1Evening), isFalse);
+    expect(checkCount, 1);
+
+    // 3. Next calendar Day 2 with a newer update pushed -> queries once and reports true
+    remoteIsNewer = true;
+    expect(await service.syncOncePerDayIfNeeded(now: day2Morning), isTrue);
+    expect(checkCount, 2);
+
+    // 4. Verify HomeScreen automatically opens the Update Hover Page on app launch when a fresh daily update is found
+    SharedPreferences.setMockInitialValues({});
+    service.resetForTest();
+    checkCount = 0;
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(checkCount, 1);
+    expect(
+      find.byKey(const ValueKey<String>('app_update_hover_page')),
+      findsOneWidget,
+    );
+    expect(find.text('New Update Available'), findsOneWidget);
+    expect(find.text('v1.0.51 → v1.0.52'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('update_hover_close_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
   });
 
   testWidgets(
@@ -287,17 +380,17 @@ void main() {
         .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
       if (call.method == 'getCurrentVersionInfo') {
         return {
-          'versionName': '1.0.50',
-          'versionCode': 40003,
+          'versionName': '1.0.51',
+          'versionCode': 40004,
           'canInstallPackages': true,
         };
       }
       if (call.method == 'checkForUpdate') {
         return {
           'ok': true,
-          'currentVersionName': '1.0.50',
-          'currentVersionCode': 40003,
-          'remoteVersionName': '1.0.51',
+          'currentVersionName': '1.0.51',
+          'currentVersionCode': 40004,
+          'remoteVersionName': '1.0.52',
           'remoteVersionCode': 36003,
           'totalBytes': 52342750,
           'commitSha': 'e3ee19e',
@@ -317,9 +410,9 @@ void main() {
       'progress': 1.0,
       'receivedBytes': 52342750,
       'totalBytes': 52342750,
-      'currentVersionName': '1.0.50',
-      'currentVersionCode': 40003,
-      'remoteVersionName': '1.0.51',
+      'currentVersionName': '1.0.51',
+      'currentVersionCode': 40004,
+      'remoteVersionName': '1.0.52',
       'remoteVersionCode': 36003,
       'message': 'Checked remote',
     });

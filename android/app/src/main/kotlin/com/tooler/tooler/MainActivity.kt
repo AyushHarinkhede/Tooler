@@ -1080,16 +1080,16 @@ open class MainActivity : FlutterActivity() {
                     result.success(ToolerAlertEngine.getAlertPermissionsStatus(applicationContext))
                 }
                 "requestOverlayPermission" -> {
-                    result.success(ToolerAlertEngine.openOverlayPermissionSettings(applicationContext))
+                    result.success(ToolerAlertEngine.openOverlayPermissionSettings(this@MainActivity))
                 }
                 "openAppInfoSettings" -> {
-                    result.success(ToolerAlertEngine.openAppInfoSettings(applicationContext))
+                    result.success(ToolerAlertEngine.openAppInfoSettings(this@MainActivity))
                 }
                 "requestFullScreenIntentPermission" -> {
-                    result.success(ToolerAlertEngine.openFullScreenIntentSettings(applicationContext))
+                    result.success(ToolerAlertEngine.openFullScreenIntentSettings(this@MainActivity))
                 }
                 "requestExactAlarmPermission" -> {
-                    result.success(ToolerAlertEngine.openExactAlarmSettings(applicationContext))
+                    result.success(ToolerAlertEngine.openExactAlarmSettings(this@MainActivity))
                 }
                 else -> result.notImplemented()
             }
@@ -1173,13 +1173,13 @@ open class MainActivity : FlutterActivity() {
                     result.success(ToolerCloneEngine.consumePendingUpdates(applicationContext))
                 }
                 "getCloneReadiness" -> {
-                    result.success(ToolerCloneEngine.getCloneReadinessStatus(applicationContext))
+                    result.success(ToolerCloneEngine.getCloneReadinessStatus(this@MainActivity))
                 }
                 "requestUsageAccess" -> {
-                    result.success(ToolerCloneEngine.openUsageAccessSettings(applicationContext))
+                    result.success(ToolerCloneEngine.openUsageAccessSettings(this@MainActivity))
                 }
                 "requestBatteryOptimization" -> {
-                    result.success(ToolerCloneEngine.openBatteryOptimizationSettings(applicationContext))
+                    result.success(ToolerCloneEngine.openBatteryOptimizationSettings(this@MainActivity))
                 }
                 else -> result.notImplemented()
             }
@@ -1490,6 +1490,18 @@ open class MainActivity : FlutterActivity() {
                         call.argument<Number>("counterStep")?.let {
                             editor.putInt(ToolerWidgetRenderer.KEY_COUNTER_STEP, it.toInt())
                         }
+                        call.argument<String>("clockStyle")?.let {
+                            editor.putString(ToolerWidgetRenderer.KEY_CLOCK_STYLE, it)
+                        }
+                        call.argument<Boolean>("clockShowDate")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_DATE, it)
+                        }
+                        call.argument<Boolean>("clockShowWeather")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_WEATHER, it)
+                        }
+                        call.argument<Boolean>("clockShowSteps")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_STEPS, it)
+                        }
                         call.argument<Number>("appCardBg")?.let {
                             editor.putInt(ToolerWidgetRenderer.KEY_APP_CARD_BG, it.toInt())
                         }
@@ -1514,6 +1526,7 @@ open class MainActivity : FlutterActivity() {
                         ToolerFavWidgetProvider.updateAllWidgets(applicationContext)
                         ToolerCounterWidgetProvider.updateAllWidgets(applicationContext)
                         ToolerStepWidgetProvider.updateAllWidgets(applicationContext)
+                        ToolerClockWidgetProvider.updateAllWidgets(applicationContext)
                         ToolerTasksWidgetProvider.updateAllWidgets(applicationContext)
                         result.success(true)
                     } catch (e: Exception) {
@@ -1529,6 +1542,7 @@ open class MainActivity : FlutterActivity() {
                                 val provider = when (ratio) {
                                     "1x1" -> ComponentName(this, ToolerFavWidgetProvider::class.java)
                                     "2x2" -> ComponentName(this, ToolerCounterWidgetProvider::class.java)
+                                    "clock" -> ComponentName(this, ToolerClockWidgetProvider::class.java)
                                     "steps", "step", "3x2" -> ComponentName(this, ToolerStepWidgetProvider::class.java)
                                     "tasks", "task", "notes" -> ComponentName(this, ToolerTasksWidgetProvider::class.java)
                                     else -> ComponentName(this, ToolerQuickBarWidgetProvider::class.java)
@@ -1547,6 +1561,11 @@ open class MainActivity : FlutterActivity() {
                 }
                 "refreshStepWidget" -> {
                     ToolerStepWidgetProvider.updateAllWidgets(applicationContext)
+                    ToolerClockWidgetProvider.updateAllWidgets(applicationContext)
+                    result.success(true)
+                }
+                "refreshClockWidget" -> {
+                    ToolerClockWidgetProvider.updateAllWidgets(applicationContext)
                     result.success(true)
                 }
                 "refreshTasksWidget" -> {

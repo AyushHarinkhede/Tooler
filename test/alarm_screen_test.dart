@@ -412,9 +412,23 @@ void main() {
       return cp.painter! as AnalogClockPainter;
     }
 
-    // 1. 75% & normal mode -> Sweep mode (isQuartzMode == false)
+    // 1. 75% & normal mode -> Sweep mode (isQuartzMode == false), zero dial label text
     expect(find.text('Local Time'), findsOneWidget);
+    expect(find.text('AUTOMATIC'), findsNothing);
+    expect(find.text('QUARTZ'), findsNothing);
     expect(currentPainter().isQuartzMode, isFalse);
+
+    // 1b. Clock section includes Clock Widget shortcut button -> opens compact hover sheet
+    await tester.tap(find.byKey(const ValueKey('clock_widget_btn_0')));
+    await _settleUi(tester);
+    expect(
+      find.byKey(const ValueKey<String>('clock_widget_hover_sheet')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('clock_widget_sheet_close_btn')),
+    );
+    await _settleUi(tester);
 
     // 2. Tap bordered '+' icon in upper clock card -> opens Add World Clock hover popup -> Filter option & Search Tokyo -> add & slide to Tokyo
     await tester.tap(find.byKey(const ValueKey('clock_add_world_btn_0')));

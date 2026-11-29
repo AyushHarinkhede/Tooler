@@ -13,6 +13,8 @@ import '../services/pedometer_sensor_service.dart';
 import '../services/widget_service.dart';
 import '../services/sos_service.dart';
 import '../services/tooler_input_service.dart';
+import '../services/app_update_service.dart';
+import '../widgets_3d/app_update_hover_sheet.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
 import '../widgets_3d/tooler_character.dart';
@@ -204,6 +206,17 @@ class _HomeScreenState extends State<HomeScreen>
         _isSearchFocused = _searchFocusNode.hasFocus;
       });
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkDailyAppUpdate();
+    });
+  }
+
+  Future<void> _checkDailyAppUpdate() async {
+    final bool hasNewUpdate = await AppUpdateService().syncOncePerDayIfNeeded();
+    if (!hasNewUpdate || !mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    await AppUpdateHoverModal.show(context, theme: widget.theme);
   }
 
   List<String> _reconcileToolOrder(List<String> preferred) {

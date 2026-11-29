@@ -172,44 +172,76 @@ class CloneService {
     );
   }
 
-  Future<void> saveAndSyncCalls(List<CloneScheduledCall> calls) async {
+  Future<void> saveAndSyncCalls(
+    List<CloneScheduledCall> calls, {
+    bool? appIsDark,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
+    final encoded = calls.map((e) {
+      final map = e.toJson();
+      if (appIsDark != null) {
+        map['appIsDark'] = appIsDark;
+      }
+      return map;
+    }).toList();
     await prefs.setString(
       _callsKey,
       jsonEncode(calls.map((e) => e.toJson()).toList()),
     );
     try {
       await _cloneChannel.invokeMethod('syncCalls', {
-        'calls': calls.map((e) => e.toJson()).toList(),
+        'calls': encoded,
       });
     } catch (_) {}
   }
 
-  Future<void> triggerCallNow(CloneScheduledCall call, {bool isPreview = false}) async {
+  Future<void> triggerCallNow(
+    CloneScheduledCall call, {
+    bool isPreview = false,
+    bool appIsDark = false,
+  }) async {
     final map = call.toJson();
     map['isPreview'] = isPreview;
+    map['appIsDark'] = appIsDark;
     try {
       await _cloneChannel.invokeMethod('triggerCallNow', {'call': map});
     } catch (_) {}
   }
 
-  Future<void> saveAndSyncMessages(List<CloneScheduledMessage> messages) async {
+  Future<void> saveAndSyncMessages(
+    List<CloneScheduledMessage> messages, {
+    bool? appIsDark,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
+    final encoded = messages.map((e) {
+      final map = e.toJson();
+      if (appIsDark != null) {
+        map['appIsDark'] = appIsDark;
+      }
+      return map;
+    }).toList();
     await prefs.setString(
       _messagesKey,
       jsonEncode(messages.map((e) => e.toJson()).toList()),
     );
     try {
       await _cloneChannel.invokeMethod('syncMessages', {
-        'messages': messages.map((e) => e.toJson()).toList(),
+        'messages': encoded,
       });
     } catch (_) {}
   }
 
-  Future<void> triggerMessageNow(CloneScheduledMessage message) async {
+  Future<void> triggerMessageNow(
+    CloneScheduledMessage message, {
+    bool isPreview = false,
+    bool appIsDark = false,
+  }) async {
+    final map = message.toJson();
+    map['isPreview'] = isPreview;
+    map['appIsDark'] = appIsDark;
     try {
       await _cloneChannel.invokeMethod('triggerMessageNow', {
-        'message': message.toJson(),
+        'message': map,
       });
     } catch (_) {}
   }

@@ -9,6 +9,7 @@ import '../services/native_alert_service.dart';
 import '../services/sound_service.dart';
 import '../theme/stationery_theme.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/clone_image_cropper.dart';
 
 class CloneScreen extends StatefulWidget {
   final StationeryTheme theme;
@@ -186,105 +187,6 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
   }
 
   // ===========================================================================
-  // PROFILE CRUD & EDITOR SHEET
-  // ===========================================================================
-
-  Future<void> _openProfileEditor({CloneProfile? existing}) async {
-    SoundService().playClick();
-    final saved = await showModalBottomSheet<CloneProfile>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _CloneProfileEditorSheet(
-        theme: widget.theme,
-        service: _service,
-        existing: existing,
-        accentSwatches: _accentSwatches,
-        onPreviewStyle: (draft) {
-          final previewCall = CloneScheduledCall(
-            id: 'preview_${DateTime.now().millisecondsSinceEpoch}',
-            profileId: draft.id,
-            callerName: draft.name.trim().isEmpty ? 'Sample Caller' : draft.name.trim(),
-            callerNumber: draft.phoneNumber.trim().isEmpty
-                ? '+91 98765 43210'
-                : draft.phoneNumber.trim(),
-            callerSubtitle: draft.subtitle,
-            dpPath: draft.dpPath,
-            bgPath: draft.bgPath,
-            uiStyle: draft.preferredUi,
-            ringtoneKey: draft.ringtoneKey,
-            ringtoneTitle: draft.ringtoneTitle,
-            customRingtonePath: draft.customRingtonePath,
-            sound: true,
-            vibrate: false,
-            accentHex: draft.accentHex,
-            scheduledAtMs: DateTime.now().millisecondsSinceEpoch,
-          );
-          _service.triggerCallNow(previewCall, isPreview: true);
-        },
-      ),
-    );
-
-    if (saved == null || !mounted) return;
-    final idx = _profiles.indexWhere((p) => p.id == saved.id);
-    final updated = List<CloneProfile>.from(_profiles);
-    if (idx >= 0) {
-      updated[idx] = saved;
-    } else {
-      updated.insert(0, saved);
-    }
-    setState(() {
-      _profiles = updated;
-      _selectedProfileId = saved.id;
-    });
-    await _service.saveProfiles(updated);
-  }
-
-  Future<void> _deleteProfile(CloneProfile profile) async {
-    SoundService().playClick();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: widget.theme.cardBg,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Remove "${profile.name}"?',
-          style: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.w800,
-            color: widget.theme.text,
-          ),
-        ),
-        content: Text(
-          'Scheduled calls or messages already assigned will keep their snapshot.',
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 13,
-            color: widget.theme.textSecondary,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancel', style: TextStyle(color: widget.theme.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remove', style: TextStyle(color: Color(0xFFEF4444))),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final next = _profiles.where((p) => p.id != profile.id).toList();
-    setState(() {
-      _profiles = next;
-      if (_selectedProfileId == profile.id) {
-        _selectedProfileId = next.isNotEmpty ? next.first.id : null;
-      }
-    });
-    await _service.saveProfiles(next);
-  }
-
-  // ===========================================================================
   // ASSIGN FAKE CALL SHEET
   // ===========================================================================
 
@@ -337,18 +239,27 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
     });
 
     if (res.triggerImmediately) {
-      await _service.saveAndSyncCalls(updatedCalls);
-      await _service.triggerCallNow(res.call);
+      await _service.saveAndSyncCalls(
+        updatedCalls,
+        appIsDark: widget.theme.isDark,
+      );
+      await _service.triggerCallNow(
+        res.call,
+        appIsDark: widget.theme.isDark,
+      );
       if (mounted) {
-        _showSnack('Incoming fake call triggered for ${res.call.callerName}');
+        _showSnack('Calling ${res.call.callerName}');
       }
     } else {
-      await _service.saveAndSyncCalls(updatedCalls);
+      await _service.saveAndSyncCalls(
+        updatedCalls,
+        appIsDark: widget.theme.isDark,
+      );
       if (mounted) {
         final whenStr = DateFormat('dd MMM, hh:mm:ss a').format(
           DateTime.fromMillisecondsSinceEpoch(res.call.scheduledAtMs),
         );
-        _showSnack('Fake call scheduled for $whenStr');
+        _showSnack('Scheduled · $whenStr');
       }
     }
   }
@@ -410,18 +321,27 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
       final i2 = updatedMsgs.indexWhere((m) => m.id == delivered.id);
       if (i2 >= 0) updatedMsgs[i2] = delivered;
       setState(() => _messages = List.from(updatedMsgs));
-      await _service.saveAndSyncMessages(updatedMsgs);
-      await _service.triggerMessageNow(delivered);
+      await _service.saveAndSyncMessages(
+        updatedMsgs,
+        appIsDark: widget.theme.isDark,
+      );
+      await _service.triggerMessageNow(
+        delivered,
+        appIsDark: widget.theme.isDark,
+      );
       if (mounted) {
-        _showSnack('Message notification sent directly (no app launch)');
+        _showSnack('Message sent');
       }
     } else {
-      await _service.saveAndSyncMessages(updatedMsgs);
+      await _service.saveAndSyncMessages(
+        updatedMsgs,
+        appIsDark: widget.theme.isDark,
+      );
       if (mounted) {
         final whenStr = DateFormat('dd MMM, hh:mm:ss a').format(
           DateTime.fromMillisecondsSinceEpoch(res.message.scheduledAtMs),
         );
-        _showSnack('Fake message scheduled for $whenStr');
+        _showSnack('Scheduled · $whenStr');
       }
     }
   }
@@ -430,14 +350,14 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
     SoundService().playClick();
     final next = _calls.where((c) => c.id != call.id).toList();
     setState(() => _calls = next);
-    await _service.saveAndSyncCalls(next);
+    await _service.saveAndSyncCalls(next, appIsDark: widget.theme.isDark);
   }
 
   Future<void> _deleteMessage(CloneScheduledMessage msg) async {
     SoundService().playClick();
     final next = _messages.where((m) => m.id != msg.id).toList();
     setState(() => _messages = next);
-    await _service.saveAndSyncMessages(next);
+    await _service.saveAndSyncMessages(next, appIsDark: widget.theme.isDark);
   }
 
   Future<void> _clearCompletedHistory() async {
@@ -448,8 +368,8 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
       _calls = nextCalls;
       _messages = nextMsgs;
     });
-    await _service.saveAndSyncCalls(nextCalls);
-    await _service.saveAndSyncMessages(nextMsgs);
+    await _service.saveAndSyncCalls(nextCalls, appIsDark: widget.theme.isDark);
+    await _service.saveAndSyncMessages(nextMsgs, appIsDark: widget.theme.isDark);
   }
 
   void _showSnack(String message) {
@@ -517,10 +437,6 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
                               onRefresh: _loadAll,
                             ),
                           ),
-                        _buildPersonasSection(theme),
-                        const SizedBox(height: 16),
-                        _buildQuickStylePreviewStrip(theme),
-                        const SizedBox(height: 18),
                         _buildScheduledFeedSection(theme),
                       ],
                     ),
@@ -530,459 +446,6 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
         _buildBottomDualOptionsBar(theme),
       ],
     );
-  }
-
-  Widget _buildPersonasSection(StationeryTheme theme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Fake Users',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: theme.text,
-                    ),
-                  ),
-                  Text(
-                    'Create 1 or multiple callers with DP & BG wallpaper',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: theme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            BouncyTap(
-              onTap: () => _openProfileEditor(),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: theme.primary,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.person_add_alt_1_rounded, size: 16, color: Colors.white),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Add User',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (_profiles.isEmpty)
-          _buildEmptyProfilesCard(theme)
-        else
-          SizedBox(
-            height: 148,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _profiles.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (_, idx) => _buildProfileCard(theme, _profiles[idx]),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildEmptyProfilesCard(StationeryTheme theme) {
-    return BouncyTap(
-      onTap: () => _openProfileEditor(),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: theme.cardBg,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: theme.border, width: 1.3),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: theme.primary.withValues(alpha: 0.14),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(Icons.badge_outlined, color: theme.primary, size: 24),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Create your first Fake User',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: theme.text,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Add Fake Name, Fake Number, DP photo, Call BG image & preferred Call UI.',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.8,
-                      color: theme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.arrow_forward_ios_rounded, size: 15, color: theme.textSecondary),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProfileCard(StationeryTheme theme, CloneProfile profile) {
-    final selected = profile.id == _selectedProfileId;
-    final hasBg = profile.bgPath.isNotEmpty && File(profile.bgPath).existsSync();
-
-    return BouncyTap(
-      onTap: () {
-        SoundService().playTap();
-        setState(() => _selectedProfileId = profile.id);
-      },
-      child: Container(
-        width: 210,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: selected ? theme.lavenderCard : theme.cardBg,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? theme.primary : theme.border,
-            width: selected ? 1.8 : 1.2,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _buildAvatar(
-                  name: profile.name,
-                  dpPath: profile.dpPath,
-                  accentHex: profile.accentHex,
-                  size: 42,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        profile.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: theme.text,
-                        ),
-                      ),
-                      Text(
-                        profile.phoneNumber,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.jetBrainsMono(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: theme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: theme.primary.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    profile.preferredUi.shortLabel,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: theme.primary,
-                    ),
-                  ),
-                ),
-                if (hasBg) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      'BG',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF10B981),
-                      ),
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                InkWell(
-                  onTap: () => _openProfileEditor(existing: profile),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(Icons.edit_rounded, size: 15, color: theme.textSecondary),
-                  ),
-                ),
-                InkWell(
-                  onTap: () => _deleteProfile(profile),
-                  borderRadius: BorderRadius.circular(8),
-                  child: const Padding(
-                    padding: EdgeInsets.all(4),
-                    child: Icon(Icons.delete_outline_rounded, size: 15, color: Color(0xFFEF4444)),
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      setState(() => _selectedProfileId = profile.id);
-                      _openFakeCallAssignSheet();
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: theme.bg,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: theme.border),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.call_rounded, size: 12, color: theme.primary),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Call',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: theme.text,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      setState(() => _selectedProfileId = profile.id);
-                      _openFakeMessageAssignSheet();
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: theme.bg,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: theme.border),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.chat_bubble_outline_rounded, size: 12, color: theme.primary),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Message',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: theme.text,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildQuickStylePreviewStrip(StationeryTheme theme) {
-    final activeProfile = _profiles.isNotEmpty
-        ? _profiles.firstWhere(
-            (p) => p.id == _selectedProfileId,
-            orElse: () => _profiles.first,
-          )
-        : CloneProfile(
-            id: 'demo',
-            name: 'Aarav Sharma',
-            phoneNumber: '+91 98765 43210',
-            createdAtMs: _now.millisecondsSinceEpoch,
-          );
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: theme.border, width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.phone_in_talk_rounded, size: 17, color: theme.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Live Call UI Preview',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: theme.text,
-                  ),
-                ),
-              ),
-              Text(
-                'Tap any UI to test',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: theme.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: CloneCallUiStyle.values.map((style) {
-              return Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    right: style == CloneCallUiStyle.values.last ? 0 : 6,
-                  ),
-                  child: BouncyTap(
-                    onTap: () {
-                      SoundService().playClick();
-                      final call = CloneScheduledCall(
-                        id: 'preview_${style.key}',
-                        profileId: activeProfile.id,
-                        callerName: activeProfile.name,
-                        callerNumber: activeProfile.phoneNumber,
-                        callerSubtitle: activeProfile.subtitle,
-                        dpPath: activeProfile.dpPath,
-                        bgPath: activeProfile.bgPath,
-                        uiStyle: style,
-                        ringtoneKey: activeProfile.ringtoneKey,
-                        ringtoneTitle: activeProfile.ringtoneTitle,
-                        customRingtonePath: activeProfile.customRingtonePath,
-                        sound: true,
-                        vibrate: true,
-                        accentHex: activeProfile.accentHex,
-                        scheduledAtMs: DateTime.now().millisecondsSinceEpoch,
-                      );
-                      _service.triggerCallNow(call, isPreview: true);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
-                      decoration: BoxDecoration(
-                        color: theme.bg,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: theme.border),
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            _iconForCallStyle(style),
-                            size: 18,
-                            color: theme.primary,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            style.shortLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: theme.text,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  IconData _iconForCallStyle(CloneCallUiStyle style) {
-    switch (style) {
-      case CloneCallUiStyle.google:
-        return Icons.dialpad_rounded;
-      case CloneCallUiStyle.apple:
-        return Icons.phone_iphone_rounded;
-      case CloneCallUiStyle.samsung:
-        return Icons.smartphone_rounded;
-      case CloneCallUiStyle.tooler:
-        return Icons.edit_note_rounded;
-    }
   }
 
   Widget _buildScheduledFeedSection(StationeryTheme theme) {
@@ -1058,28 +521,25 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: theme.border, width: 1.2),
             ),
-            child: Column(
-              children: [
-                Icon(Icons.schedule_send_rounded, size: 34, color: theme.primary.withValues(alpha: 0.7)),
-                const SizedBox(height: 10),
-                Text(
-                  'Nothing assigned yet',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: theme.text,
+            child: Center(
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.schedule_send_rounded,
+                    size: 32,
+                    color: theme.primary.withValues(alpha: 0.7),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Use Fake Call Assign or Fake Message Assign below to schedule for any time or send immediately.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    color: theme.textSecondary,
+                  const SizedBox(height: 8),
+                  Text(
+                    'Nothing assigned',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.text,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           )
         else
@@ -1279,7 +739,10 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
                   icon: Icons.play_arrow_rounded,
                   label: call.isPending ? 'Trigger Now' : 'Call Again',
                   highlight: true,
-                  onTap: () => _service.triggerCallNow(call),
+                  onTap: () => _service.triggerCallNow(
+                    call,
+                    appIsDark: theme.isDark,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1428,7 +891,10 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
                   icon: Icons.send_rounded,
                   label: msg.isPending ? 'Notify Now' : 'Send Again',
                   highlight: true,
-                  onTap: () => _service.triggerMessageNow(msg),
+                  onTap: () => _service.triggerMessageNow(
+                    msg,
+                    appIsDark: theme.isDark,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1527,67 +993,57 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
       child: Row(
         children: [
           Expanded(
-            child: BouncyTap(
-              key: const ValueKey('clone_fake_call_assign_btn'),
-              onTap: () => _openFakeCallAssignSheet(),
-              child: Container(
-                height: 52,
-                decoration: BoxDecoration(
-                  color: theme.primary,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.call_rounded, size: 19, color: Colors.white),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'Fake Call Assign',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
+            child: Tooltip(
+              message: 'Fake Call',
+              child: BouncyTap(
+                key: const ValueKey('clone_fake_call_assign_btn'),
+                onTap: () => _openFakeCallAssignSheet(),
+                child: Semantics(
+                  button: true,
+                  label: 'Fake Call',
+                  child: Container(
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: theme.primary,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Center(
+                      child: Icon(
+                        Icons.call_rounded,
+                        size: 24,
+                        color: Colors.white,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
-            child: BouncyTap(
-              key: const ValueKey('clone_fake_message_assign_btn'),
-              onTap: () => _openFakeMessageAssignSheet(),
-              child: Container(
-                height: 52,
-                decoration: BoxDecoration(
-                  color: theme.lavenderCard,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: theme.primary, width: 1.5),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.chat_bubble_rounded, size: 18, color: theme.primary),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'Fake Message Assign',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: theme.text,
-                        ),
+            child: Tooltip(
+              message: 'Fake Message',
+              child: BouncyTap(
+                key: const ValueKey('clone_fake_message_assign_btn'),
+                onTap: () => _openFakeMessageAssignSheet(),
+                child: Semantics(
+                  button: true,
+                  label: 'Fake Message',
+                  child: Container(
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: theme.lavenderCard,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: theme.primary, width: 1.5),
+                    ),
+                    child: Center(
+                      child: Icon(
+                        Icons.chat_bubble_rounded,
+                        size: 22,
+                        color: theme.primary,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1618,440 +1074,6 @@ class _AssignMessageOutcome {
   final CloneScheduledMessage message;
   final bool triggerImmediately;
   const _AssignMessageOutcome(this.message, {this.triggerImmediately = false});
-}
-
-// =============================================================================
-// FAKE PERSONA (USER) EDITOR SHEET
-// =============================================================================
-
-class _CloneProfileEditorSheet extends StatefulWidget {
-  final StationeryTheme theme;
-  final CloneService service;
-  final CloneProfile? existing;
-  final List<String> accentSwatches;
-  final ValueChanged<CloneProfile> onPreviewStyle;
-
-  const _CloneProfileEditorSheet({
-    required this.theme,
-    required this.service,
-    required this.existing,
-    required this.accentSwatches,
-    required this.onPreviewStyle,
-  });
-
-  @override
-  State<_CloneProfileEditorSheet> createState() => _CloneProfileEditorSheetState();
-}
-
-class _CloneProfileEditorSheetState extends State<_CloneProfileEditorSheet> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _numberCtrl;
-  late final TextEditingController _subtitleCtrl;
-
-  late String _dpPath;
-  late String _bgPath;
-  late CloneCallUiStyle _uiStyle;
-  late String _ringtoneKey;
-  late String _ringtoneTitle;
-  late String _customRingtonePath;
-  late String _accentHex;
-
-  @override
-  void initState() {
-    super.initState();
-    final ex = widget.existing;
-    _nameCtrl = TextEditingController(text: ex?.name ?? '');
-    _numberCtrl = TextEditingController(text: ex?.phoneNumber ?? '+91 98765 43210');
-    _subtitleCtrl = TextEditingController(text: ex?.subtitle ?? 'Mobile');
-    _dpPath = ex?.dpPath ?? '';
-    _bgPath = ex?.bgPath ?? '';
-    _uiStyle = ex?.preferredUi ?? CloneCallUiStyle.google;
-    _ringtoneKey = ex?.ringtoneKey ?? 'system_ringtone';
-    _ringtoneTitle = ex?.ringtoneTitle ?? 'Phone Ringtone';
-    _customRingtonePath = ex?.customRingtonePath ?? '';
-    _accentHex = ex?.accentHex ?? widget.accentSwatches.first;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _numberCtrl.dispose();
-    _subtitleCtrl.dispose();
-    super.dispose();
-  }
-
-  CloneProfile _buildProfile() {
-    return CloneProfile(
-      id: widget.existing?.id ?? 'prof_${DateTime.now().millisecondsSinceEpoch}',
-      name: _nameCtrl.text.trim().isEmpty ? 'Fake Caller' : _nameCtrl.text.trim(),
-      phoneNumber: _numberCtrl.text.trim().isEmpty ? '+91 98765 43210' : _numberCtrl.text.trim(),
-      subtitle: _subtitleCtrl.text.trim().isEmpty ? 'Mobile' : _subtitleCtrl.text.trim(),
-      dpPath: _dpPath,
-      bgPath: _bgPath,
-      preferredUi: _uiStyle,
-      ringtoneKey: _ringtoneKey,
-      ringtoneTitle: _ringtoneTitle,
-      customRingtonePath: _customRingtonePath,
-      accentHex: _accentHex,
-      createdAtMs: widget.existing?.createdAtMs ?? DateTime.now().millisecondsSinceEpoch,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = widget.theme;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final hasDp = _dpPath.isNotEmpty && File(_dpPath).existsSync();
-    final hasBg = _bgPath.isNotEmpty && File(_bgPath).existsSync();
-
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).top - 24,
-      ),
-      padding: EdgeInsets.only(bottom: bottomInset + MediaQuery.paddingOf(context).bottom),
-      decoration: BoxDecoration(
-        color: theme.bg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border.all(color: theme.border, width: 1.3),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4.5,
-                    decoration: BoxDecoration(
-                      color: theme.border,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.existing == null ? 'Create Fake User' : 'Edit Fake User',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: theme.text,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => widget.onPreviewStyle(_buildProfile()),
-                      icon: Icon(Icons.visibility_rounded, size: 17, color: theme.primary),
-                      label: Text(
-                        'Preview Call',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w700,
-                          color: theme.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-
-            // DP Photo + BG Wallpaper Row
-            Row(
-              children: [
-                BouncyTap(
-                  onTap: () async {
-                    final path = await widget.service.pickImage(kind: 'dp');
-                    if (path != null && mounted) {
-                      setState(() => _dpPath = path);
-                    }
-                  },
-                  child: Stack(
-                    children: [
-                      Container(
-                        width: 78,
-                        height: 78,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _parseColor(_accentHex),
-                          border: Border.all(color: theme.primary, width: 2),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: hasDp
-                            ? Image.file(File(_dpPath), fit: BoxFit.cover)
-                            : const Icon(Icons.add_a_photo_rounded, color: Colors.white, size: 28),
-                      ),
-                      if (hasDp)
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          child: GestureDetector(
-                            onTap: () => setState(() => _dpPath = ''),
-                            child: Container(
-                              width: 24,
-                              height: 24,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFEF4444),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.close, size: 14, color: Colors.white),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: BouncyTap(
-                    onTap: () async {
-                      final path = await widget.service.pickImage(kind: 'bg');
-                      if (path != null && mounted) {
-                        setState(() => _bgPath = path);
-                      }
-                    },
-                    child: Container(
-                      height: 78,
-                      decoration: BoxDecoration(
-                        color: theme.cardBg,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: theme.border, width: 1.3),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: hasBg
-                          ? Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Image.file(File(_bgPath), fit: BoxFit.cover),
-                                Container(color: Colors.black.withValues(alpha: 0.35)),
-                                Center(
-                                  child: Text(
-                                    'Call BG Selected\n(Tap to change)',
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 4,
-                                  right: 4,
-                                  child: GestureDetector(
-                                    onTap: () => setState(() => _bgPath = ''),
-                                    child: Container(
-                                      width: 22,
-                                      height: 22,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFFEF4444),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(Icons.close, size: 13, color: Colors.white),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.wallpaper_rounded, size: 22, color: theme.primary),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Add Call BG Image',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: theme.text,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            _fieldLabel(theme, 'Fake Name'),
-            TextField(
-              controller: _nameCtrl,
-              style: GoogleFonts.plusJakartaSans(fontSize: 14.5, fontWeight: FontWeight.w600, color: theme.text),
-              decoration: _inputDec(theme, 'e.g. Mom, Aarav, Boss'),
-            ),
-            const SizedBox(height: 10),
-
-            _fieldLabel(theme, 'Fake Number'),
-            TextField(
-              controller: _numberCtrl,
-              keyboardType: TextInputType.phone,
-              style: GoogleFonts.jetBrainsMono(fontSize: 14, fontWeight: FontWeight.w600, color: theme.text),
-              decoration: _inputDec(theme, '+91 98765 43210'),
-            ),
-            const SizedBox(height: 10),
-
-            _fieldLabel(theme, 'Subtitle / Carrier Label'),
-            TextField(
-              controller: _subtitleCtrl,
-              style: GoogleFonts.plusJakartaSans(fontSize: 13.5, fontWeight: FontWeight.w600, color: theme.text),
-              decoration: _inputDec(theme, 'Mobile, Work, iPhone, SIM 1...'),
-            ),
-            const SizedBox(height: 14),
-
-            _fieldLabel(theme, 'Call Screen UI Style'),
-            _CallUiSelectorGrid(
-              theme: theme,
-              selected: _uiStyle,
-              onSelect: (style) => setState(() => _uiStyle = style),
-            ),
-            const SizedBox(height: 14),
-
-            _fieldLabel(theme, 'Avatar Color Badge'),
-            Wrap(
-              spacing: 10,
-              children: widget.accentSwatches.map((hex) {
-                final c = _parseColor(hex);
-                final active = _accentHex == hex;
-                return GestureDetector(
-                  onTap: () => setState(() => _accentHex = hex),
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: c,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: active ? theme.text : Colors.transparent,
-                        width: 2.5,
-                      ),
-                    ),
-                    child: active ? const Icon(Icons.check, size: 15, color: Colors.white) : null,
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 14),
-
-            _fieldLabel(theme, 'Ringtone'),
-            _buildRingtoneChips(theme),
-          ],
-        ),
-      ),
-    ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-            child: BouncyTap(
-              onTap: () => Navigator.pop(context, _buildProfile()),
-              child: Container(
-                height: 50,
-                decoration: BoxDecoration(
-                  color: theme.primary,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  'Save Fake User',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRingtoneChips(StationeryTheme theme) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        ...kCloneRingtoneOptions.map((opt) {
-          final active = _ringtoneKey == opt.key;
-          return GestureDetector(
-            onTap: () {
-              setState(() {
-                _ringtoneKey = opt.key;
-                _ringtoneTitle = opt.title;
-              });
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-              decoration: BoxDecoration(
-                color: active ? theme.primary : theme.cardBg,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: active ? theme.primary : theme.border),
-              ),
-              child: Text(
-                opt.title,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: active ? Colors.white : theme.text,
-                ),
-              ),
-            ),
-          );
-        }),
-        GestureDetector(
-          onTap: () async {
-            final picked = await widget.service.pickCustomRingtone();
-            if (picked != null && mounted) {
-              setState(() {
-                _ringtoneKey = 'custom';
-                _customRingtonePath = picked['path'] ?? '';
-                _ringtoneTitle = picked['name'] ?? 'Custom Audio';
-              });
-            }
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-            decoration: BoxDecoration(
-              color: _ringtoneKey == 'custom' ? theme.primary : theme.cardBg,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: _ringtoneKey == 'custom' ? theme.primary : theme.border),
-            ),
-            child: Text(
-              _ringtoneKey == 'custom' ? 'Custom: $_ringtoneTitle' : '+ Pick Audio',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: _ringtoneKey == 'custom' ? Colors.white : theme.primary,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Color _parseColor(String hex) {
-    try {
-      return Color(int.parse('FF${hex.replaceFirst('#', '')}', radix: 16));
-    } catch (_) {
-      return const Color(0xFF6366F1);
-    }
-  }
 }
 
 // =============================================================================
@@ -2093,6 +1115,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
   late String _bgPath;
   late CloneCallUiStyle _uiStyle;
   late CloneCallDeliveryMode _deliveryMode;
+  late String _themeMode;
   late String _ringtoneKey;
   late String _ringtoneTitle;
   late String _customRingtonePath;
@@ -2120,6 +1143,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
     _bgPath = ed?.bgPath ?? prof?.bgPath ?? '';
     _uiStyle = ed?.uiStyle ?? prof?.preferredUi ?? CloneCallUiStyle.google;
     _deliveryMode = ed?.deliveryMode ?? CloneCallDeliveryMode.smart;
+    _themeMode = normalizeCloneThemeMode(ed?.themeMode ?? prof?.themeMode);
     _ringtoneKey = ed?.ringtoneKey ?? prof?.ringtoneKey ?? 'system_ringtone';
     _ringtoneTitle = ed?.ringtoneTitle ?? prof?.ringtoneTitle ?? 'Phone Ringtone';
     _customRingtonePath = ed?.customRingtonePath ?? prof?.customRingtonePath ?? '';
@@ -2153,11 +1177,70 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
       _dpPath = p.dpPath;
       _bgPath = p.bgPath;
       _uiStyle = p.preferredUi;
+      _themeMode = normalizeCloneThemeMode(p.themeMode);
       _ringtoneKey = p.ringtoneKey;
       _ringtoneTitle = p.ringtoneTitle;
       _customRingtonePath = p.customRingtonePath;
       _accentHex = p.accentHex;
     });
+  }
+
+  Future<void> _pickAndCropDp() async {
+    final path = await widget.service.pickImage(kind: 'dp');
+    if (path == null || !mounted) return;
+    final cropped = await CloneImageCropperSheet.show(
+      context,
+      imagePath: path,
+      theme: widget.theme,
+      isCircular: true,
+      initialRatioKey: '1:1',
+    );
+    if (cropped != null && mounted) {
+      setState(() => _dpPath = cropped);
+    }
+  }
+
+  Future<void> _recropExistingDp() async {
+    if (_dpPath.isEmpty) return;
+    final cropped = await CloneImageCropperSheet.show(
+      context,
+      imagePath: _dpPath,
+      theme: widget.theme,
+      isCircular: true,
+      initialRatioKey: '1:1',
+    );
+    if (cropped != null && mounted) {
+      setState(() => _dpPath = cropped);
+    }
+  }
+
+  Future<void> _pickAndCropBg() async {
+    final path = await widget.service.pickImage(kind: 'bg');
+    if (path == null || !mounted) return;
+    final cropped = await CloneImageCropperSheet.show(
+      context,
+      imagePath: path,
+      theme: widget.theme,
+      isCircular: false,
+      initialRatioKey: '9:16',
+    );
+    if (cropped != null && mounted) {
+      setState(() => _bgPath = cropped);
+    }
+  }
+
+  Future<void> _recropExistingBg() async {
+    if (_bgPath.isEmpty) return;
+    final cropped = await CloneImageCropperSheet.show(
+      context,
+      imagePath: _bgPath,
+      theme: widget.theme,
+      isCircular: false,
+      initialRatioKey: '9:16',
+    );
+    if (cropped != null && mounted) {
+      setState(() => _bgPath = cropped);
+    }
   }
 
   Future<void> _saveCurrentAsNewProfile() async {
@@ -2169,6 +1252,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
       dpPath: _dpPath,
       bgPath: _bgPath,
       preferredUi: _uiStyle,
+      themeMode: _themeMode,
       ringtoneKey: _ringtoneKey,
       ringtoneTitle: _ringtoneTitle,
       customRingtonePath: _customRingtonePath,
@@ -2248,6 +1332,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
       bgPath: _bgPath,
       uiStyle: _uiStyle,
       deliveryMode: _deliveryMode,
+      themeMode: _themeMode,
       ringtoneKey: _ringtoneKey,
       ringtoneTitle: _ringtoneTitle,
       customRingtonePath: _customRingtonePath,
@@ -2310,23 +1395,54 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Fake Call Assign',
+                        'Fake Call',
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 18.5,
+                          fontSize: 18,
                           fontWeight: FontWeight.w800,
                           color: theme.text,
                         ),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () {
-                        widget.service.triggerCallNow(_buildCall(forceNow: true), isPreview: true);
+                    BouncyTap(
+                      key: const ValueKey('clone_live_call_btn'),
+                      onTap: () {
+                        SoundService().playClick();
+                        widget.service.triggerCallNow(
+                          _buildCall(forceNow: true),
+                          isPreview: true,
+                          appIsDark: theme.isDark,
+                        );
                       },
-                      child: Text(
-                        'Preview UI',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w700,
-                          color: theme.primary,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: theme.primary.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.play_circle_fill_rounded,
+                              size: 16,
+                              color: theme.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Live Call',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: theme.primary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -2345,7 +1461,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
 
             if (_localProfiles.isNotEmpty) ...[
               const SizedBox(height: 8),
-              _fieldLabel(theme, 'Select Saved Fake User'),
+              _fieldLabel(theme, 'Contacts'),
               SizedBox(
                 height: 44,
                 child: ListView.separated(
@@ -2382,27 +1498,52 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
             ],
             const SizedBox(height: 12),
 
-            // Quick DP + BG + Caller Fields
             Row(
               children: [
-                GestureDetector(
-                  onTap: () async {
-                    final path = await widget.service.pickImage(kind: 'dp');
-                    if (path != null && mounted) setState(() => _dpPath = path);
-                  },
-                  child: Container(
-                    width: 62,
-                    height: 62,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: theme.primary.withValues(alpha: 0.14),
-                      border: Border.all(color: theme.primary, width: 1.6),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    GestureDetector(
+                      key: const ValueKey('clone_call_dp_pick_btn'),
+                      onTap: _pickAndCropDp,
+                      child: Container(
+                        width: 62,
+                        height: 62,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: theme.primary.withValues(alpha: 0.14),
+                          border: Border.all(color: theme.primary, width: 1.6),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: hasDp
+                            ? Image.file(File(_dpPath), fit: BoxFit.cover)
+                            : Icon(Icons.add_a_photo_rounded, color: theme.primary, size: 22),
+                      ),
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: hasDp
-                        ? Image.file(File(_dpPath), fit: BoxFit.cover)
-                        : Icon(Icons.add_a_photo_rounded, color: theme.primary, size: 22),
-                  ),
+                    if (hasDp)
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: GestureDetector(
+                          key: const ValueKey('clone_call_dp_crop_btn'),
+                          onTap: _recropExistingDp,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: theme.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: theme.bg, width: 1.5),
+                            ),
+                            child: const Icon(
+                              Icons.crop_rounded,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -2415,7 +1556,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
                           fontWeight: FontWeight.w700,
                           color: theme.text,
                         ),
-                        decoration: _inputDec(theme, 'Fake Caller Name'),
+                        decoration: _inputDec(theme, 'Caller Name'),
                       ),
                       const SizedBox(height: 8),
                       TextField(
@@ -2426,7 +1567,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
                           fontWeight: FontWeight.w600,
                           color: theme.text,
                         ),
-                        decoration: _inputDec(theme, 'Fake Phone Number'),
+                        decoration: _inputDec(theme, 'Phone Number'),
                       ),
                     ],
                   ),
@@ -2439,10 +1580,8 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
               children: [
                 Expanded(
                   child: BouncyTap(
-                    onTap: () async {
-                      final path = await widget.service.pickImage(kind: 'bg');
-                      if (path != null && mounted) setState(() => _bgPath = path);
-                    },
+                    key: const ValueKey('clone_call_bg_pick_btn'),
+                    onTap: _pickAndCropBg,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
@@ -2460,7 +1599,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              hasBg ? 'Call BG Image Added (Tap to change)' : 'Add Call Background Image',
+                              hasBg ? 'Wallpaper' : 'Add Wallpaper',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: GoogleFonts.plusJakartaSans(
@@ -2470,11 +1609,28 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
                               ),
                             ),
                           ),
-                          if (hasBg)
+                          if (hasBg) ...[
+                            GestureDetector(
+                              key: const ValueKey('clone_call_bg_crop_btn'),
+                              onTap: _recropExistingBg,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Icon(
+                                  Icons.crop_rounded,
+                                  size: 17,
+                                  color: theme.primary,
+                                ),
+                              ),
+                            ),
                             GestureDetector(
                               onTap: () => setState(() => _bgPath = ''),
-                              child: const Icon(Icons.close_rounded, size: 17, color: Color(0xFFEF4444)),
+                              child: const Icon(
+                                Icons.close_rounded,
+                                size: 17,
+                                color: Color(0xFFEF4444),
+                              ),
                             ),
+                          ],
                         ],
                       ),
                     ),
@@ -2484,9 +1640,9 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
                 TextButton(
                   onPressed: _saveCurrentAsNewProfile,
                   child: Text(
-                    '+ Save User',
+                    '+ Save',
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w800,
                       color: theme.primary,
                     ),
@@ -2496,7 +1652,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
             ),
             const SizedBox(height: 14),
 
-            _fieldLabel(theme, 'Call UI Style (Google Dialer default)'),
+            _fieldLabel(theme, 'Dialer Style'),
             _CallUiSelectorGrid(
               theme: theme,
               selected: _uiStyle,
@@ -2504,7 +1660,15 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
             ),
             const SizedBox(height: 14),
 
-            _fieldLabel(theme, 'Arrival Behavior (Home Screen vs Open App)'),
+            _fieldLabel(theme, 'Theme'),
+            _CloneThemeSelector(
+              theme: theme,
+              selected: _themeMode,
+              onSelect: (mode) => setState(() => _themeMode = mode),
+            ),
+            const SizedBox(height: 14),
+
+            _fieldLabel(theme, 'Delivery'),
             Row(
               children: CloneCallDeliveryMode.values.map((m) {
                 final active = _deliveryMode == m;
@@ -2539,18 +1703,9 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
                 );
               }).toList(),
             ),
-            const SizedBox(height: 6),
-            Text(
-              _deliveryMode.description,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: theme.textSecondary,
-              ),
-            ),
             const SizedBox(height: 14),
 
-            _fieldLabel(theme, 'Schedule Landing Time (Kab & Kitne Baje)'),
+            _fieldLabel(theme, 'Schedule'),
             Wrap(
               spacing: 7,
               runSpacing: 7,
@@ -2699,7 +1854,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  _selectedPresetSeconds == 0 ? 'Trigger Fake Call Now' : 'Assign & Schedule Fake Call',
+                  _selectedPresetSeconds == 0 ? 'Call Now' : 'Save & Schedule',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -2755,6 +1910,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
   late String _accentHex;
   late CloneCallUiStyle _uiStyle;
   late CloneMessageDeliveryMode _deliveryMode;
+  late String _themeMode;
   bool _sound = true;
   bool _vibrate = true;
 
@@ -2762,10 +1918,10 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
   int? _selectedPresetSeconds;
 
   static const List<String> _quickMessages = [
-    'Hey! Call me back as soon as you see this.',
-    'Where are you? Everyone is waiting outside.',
-    'Urgent: check this right now and reply.',
-    'I am outside your building, coming down?',
+    'Hey! Call me back when free.',
+    'Where are you? Waiting outside.',
+    'Urgent: check this right now.',
+    'Outside your building now.',
   ];
 
   @override
@@ -2785,6 +1941,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
     _accentHex = ed?.accentHex ?? prof?.accentHex ?? '#3B82F6';
     _uiStyle = ed?.uiStyle ?? prof?.preferredUi ?? CloneCallUiStyle.google;
     _deliveryMode = ed?.deliveryMode ?? CloneMessageDeliveryMode.smart;
+    _themeMode = normalizeCloneThemeMode(ed?.themeMode ?? prof?.themeMode);
     _sound = ed?.sound ?? true;
     _vibrate = ed?.vibrate ?? true;
 
@@ -2814,7 +1971,37 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
       _dpPath = p.dpPath;
       _accentHex = p.accentHex;
       _uiStyle = p.preferredUi;
+      _themeMode = normalizeCloneThemeMode(p.themeMode);
     });
+  }
+
+  Future<void> _pickAndCropDp() async {
+    final path = await widget.service.pickImage(kind: 'dp');
+    if (path == null || !mounted) return;
+    final cropped = await CloneImageCropperSheet.show(
+      context,
+      imagePath: path,
+      theme: widget.theme,
+      isCircular: true,
+      initialRatioKey: '1:1',
+    );
+    if (cropped != null && mounted) {
+      setState(() => _dpPath = cropped);
+    }
+  }
+
+  Future<void> _recropExistingDp() async {
+    if (_dpPath.isEmpty) return;
+    final cropped = await CloneImageCropperSheet.show(
+      context,
+      imagePath: _dpPath,
+      theme: widget.theme,
+      isCircular: true,
+      initialRatioKey: '1:1',
+    );
+    if (cropped != null && mounted) {
+      setState(() => _dpPath = cropped);
+    }
   }
 
   Future<void> _saveCurrentAsNewProfile() async {
@@ -2823,6 +2010,8 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
       name: _nameCtrl.text.trim().isEmpty ? 'Fake Contact' : _nameCtrl.text.trim(),
       phoneNumber: _numberCtrl.text.trim().isEmpty ? '+91 98765 43210' : _numberCtrl.text.trim(),
       dpPath: _dpPath,
+      preferredUi: _uiStyle,
+      themeMode: _themeMode,
       accentHex: _accentHex,
       createdAtMs: DateTime.now().millisecondsSinceEpoch,
     );
@@ -2895,11 +2084,12 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
       senderNumber: _numberCtrl.text.trim().isEmpty ? '+91 98765 43210' : _numberCtrl.text.trim(),
       dpPath: _dpPath,
       messageBody: _msgCtrl.text.trim().isEmpty
-          ? 'Hey, call me back when you get free!'
+          ? 'Hey, call me back when free!'
           : _msgCtrl.text.trim(),
       appLabel: _appLabelCtrl.text.trim().isEmpty ? 'Messages' : _appLabelCtrl.text.trim(),
       uiStyle: _uiStyle,
       deliveryMode: _deliveryMode,
+      themeMode: _themeMode,
       sound: _sound,
       vibrate: _vibrate,
       accentHex: _accentHex,
@@ -2957,9 +2147,9 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Fake Message Assign',
+                        'Fake Message',
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 18.5,
+                          fontSize: 18,
                           fontWeight: FontWeight.w800,
                           color: theme.text,
                         ),
@@ -2968,11 +2158,54 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                     TextButton(
                       onPressed: _saveCurrentAsNewProfile,
                       child: Text(
-                        '+ Save User',
+                        '+ Save',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                           color: theme.primary,
+                        ),
+                      ),
+                    ),
+                    BouncyTap(
+                      key: const ValueKey('clone_live_message_btn'),
+                      onTap: () {
+                        SoundService().playClick();
+                        widget.service.triggerMessageNow(
+                          _buildMessage(forceNow: true),
+                          isPreview: true,
+                          appIsDark: theme.isDark,
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: theme.primary.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.play_circle_fill_rounded,
+                              size: 16,
+                              color: theme.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Live Message',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: theme.primary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -2991,7 +2224,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
 
             if (_localProfiles.isNotEmpty) ...[
               const SizedBox(height: 6),
-              _fieldLabel(theme, 'Select Saved Fake User'),
+              _fieldLabel(theme, 'Contacts'),
               SizedBox(
                 height: 42,
                 child: ListView.separated(
@@ -3030,24 +2263,50 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
 
             Row(
               children: [
-                GestureDetector(
-                  onTap: () async {
-                    final path = await widget.service.pickImage(kind: 'dp');
-                    if (path != null && mounted) setState(() => _dpPath = path);
-                  },
-                  child: Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: theme.primary.withValues(alpha: 0.14),
-                      border: Border.all(color: theme.primary, width: 1.6),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    GestureDetector(
+                      key: const ValueKey('clone_msg_dp_pick_btn'),
+                      onTap: _pickAndCropDp,
+                      child: Container(
+                        width: 60,
+                        height: 60,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: theme.primary.withValues(alpha: 0.14),
+                          border: Border.all(color: theme.primary, width: 1.6),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: hasDp
+                            ? Image.file(File(_dpPath), fit: BoxFit.cover)
+                            : Icon(Icons.add_a_photo_rounded, color: theme.primary, size: 22),
+                      ),
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: hasDp
-                        ? Image.file(File(_dpPath), fit: BoxFit.cover)
-                        : Icon(Icons.add_a_photo_rounded, color: theme.primary, size: 22),
-                  ),
+                    if (hasDp)
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: GestureDetector(
+                          key: const ValueKey('clone_msg_dp_crop_btn'),
+                          onTap: _recropExistingDp,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: theme.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: theme.bg, width: 1.5),
+                            ),
+                            child: const Icon(
+                              Icons.crop_rounded,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -3060,7 +2319,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                           fontWeight: FontWeight.w700,
                           color: theme.text,
                         ),
-                        decoration: _inputDec(theme, 'Fake Sender Name'),
+                        decoration: _inputDec(theme, 'Sender Name'),
                       ),
                       const SizedBox(height: 8),
                       TextField(
@@ -3071,7 +2330,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                           fontWeight: FontWeight.w600,
                           color: theme.text,
                         ),
-                        decoration: _inputDec(theme, 'Fake Number'),
+                        decoration: _inputDec(theme, 'Phone Number'),
                       ),
                     ],
                   ),
@@ -3080,7 +2339,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
             ),
             const SizedBox(height: 12),
 
-            _fieldLabel(theme, 'Fake Message Content'),
+            _fieldLabel(theme, 'Message'),
             TextField(
               controller: _msgCtrl,
               maxLines: 3,
@@ -3090,7 +2349,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                 fontWeight: FontWeight.w600,
                 color: theme.text,
               ),
-              decoration: _inputDec(theme, 'Type the message to show in notification...'),
+              decoration: _inputDec(theme, 'Message text...'),
             ),
             const SizedBox(height: 8),
 
@@ -3123,7 +2382,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
             ),
             const SizedBox(height: 12),
 
-            _fieldLabel(theme, 'Notification Sub-label'),
+            _fieldLabel(theme, 'App Label'),
             TextField(
               controller: _appLabelCtrl,
               style: GoogleFonts.plusJakartaSans(
@@ -3131,11 +2390,66 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                 fontWeight: FontWeight.w600,
                 color: theme.text,
               ),
-              decoration: _inputDec(theme, 'Messages, SMS, Work...'),
+              decoration: _inputDec(theme, 'Messages'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
-            _fieldLabel(theme, 'Delivery Time'),
+            _fieldLabel(theme, 'Message UI'),
+            _CallUiSelectorGrid(
+              theme: theme,
+              selected: _uiStyle,
+              onSelect: (style) => setState(() => _uiStyle = style),
+            ),
+            const SizedBox(height: 14),
+
+            _fieldLabel(theme, 'Theme'),
+            _CloneThemeSelector(
+              theme: theme,
+              selected: _themeMode,
+              onSelect: (mode) => setState(() => _themeMode = mode),
+            ),
+            const SizedBox(height: 14),
+
+            _fieldLabel(theme, 'Delivery'),
+            Row(
+              children: CloneMessageDeliveryMode.values.map((m) {
+                final active = _deliveryMode == m;
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: m == CloneMessageDeliveryMode.values.last ? 0 : 6,
+                    ),
+                    child: GestureDetector(
+                      onTap: () => setState(() => _deliveryMode = m),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: active ? theme.primary : theme.cardBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: active ? theme.primary : theme.border,
+                          ),
+                        ),
+                        child: Text(
+                          m.label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: active ? Colors.white : theme.text,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+
+            _fieldLabel(theme, 'Schedule'),
             Wrap(
               spacing: 7,
               runSpacing: 7,
@@ -3258,75 +2572,6 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-
-            Container(
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(
-                color: const Color(0xFF10B981).withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.35)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Arrival Behavior (Same Situational Engine as Call)',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: theme.text,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: CloneMessageDeliveryMode.values.map((m) {
-                      final active = _deliveryMode == m;
-                      return Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            right: m == CloneMessageDeliveryMode.values.last ? 0 : 6,
-                          ),
-                          child: GestureDetector(
-                            onTap: () => setState(() => _deliveryMode = m),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: active ? const Color(0xFF10B981) : theme.cardBg,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: active ? const Color(0xFF10B981) : theme.border,
-                                ),
-                              ),
-                              child: Text(
-                                m.label,
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: active ? Colors.white : theme.text,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    _deliveryMode.description,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: theme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
@@ -3353,7 +2598,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                 ),
                 alignment: Alignment.center,
                 child: Text(
-                  _selectedPresetSeconds == 0 ? 'Send Fake Notification Now' : 'Assign & Schedule Message',
+                  _selectedPresetSeconds == 0 ? 'Send Now' : 'Save & Schedule',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -3384,6 +2629,19 @@ class _CallUiSelectorGrid extends StatelessWidget {
     required this.onSelect,
   });
 
+  IconData _iconFor(CloneCallUiStyle style) {
+    switch (style) {
+      case CloneCallUiStyle.google:
+        return Icons.dialpad_rounded;
+      case CloneCallUiStyle.apple:
+        return Icons.phone_iphone_rounded;
+      case CloneCallUiStyle.samsung:
+        return Icons.smartphone_rounded;
+      case CloneCallUiStyle.tooler:
+        return Icons.edit_note_rounded;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return GridView.count(
@@ -3392,13 +2650,14 @@ class _CallUiSelectorGrid extends StatelessWidget {
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
-      childAspectRatio: 2.35,
+      childAspectRatio: 3.1,
       children: CloneCallUiStyle.values.map((style) {
         final active = selected == style;
         return GestureDetector(
+          key: ValueKey('clone_ui_style_${style.key}'),
           onTap: () => onSelect(style),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: active ? theme.primary.withValues(alpha: 0.14) : theme.cardBg,
               borderRadius: BorderRadius.circular(14),
@@ -3407,40 +2666,109 @@ class _CallUiSelectorGrid extends StatelessWidget {
                 width: active ? 1.7 : 1.1,
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Row(
               children: [
-                Row(
+                Icon(
+                  _iconFor(style),
+                  size: 16,
+                  color: active ? theme.primary : theme.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    style.shortLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: active ? theme.primary : theme.text,
+                    ),
+                  ),
+                ),
+                if (active)
+                  Icon(Icons.check_circle_rounded, size: 15, color: theme.primary),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class _CloneThemeSelector extends StatelessWidget {
+  final StationeryTheme theme;
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  const _CloneThemeSelector({
+    required this.theme,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  IconData _iconFor(CloneThemePreference pref) {
+    switch (pref) {
+      case CloneThemePreference.auto:
+        return Icons.brightness_auto_rounded;
+      case CloneThemePreference.light:
+        return Icons.light_mode_rounded;
+      case CloneThemePreference.dark:
+        return Icons.dark_mode_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = normalizeCloneThemeMode(selected);
+    return Row(
+      children: CloneThemePreference.values.map((pref) {
+        final active = normalized == pref.key;
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(
+              right: pref == CloneThemePreference.values.last ? 0 : 6,
+            ),
+            child: GestureDetector(
+              key: ValueKey('clone_theme_${pref.key}'),
+              onTap: () {
+                SoundService().playClick();
+                onSelect(pref.key);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                decoration: BoxDecoration(
+                  color: active ? theme.primary : theme.cardBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: active ? theme.primary : theme.border,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Expanded(
+                    Icon(
+                      _iconFor(pref),
+                      size: 14,
+                      color: active ? Colors.white : theme.textSecondary,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
                       child: Text(
-                        style.displayName,
+                        pref.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: active ? theme.primary : theme.text,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: active ? Colors.white : theme.text,
                         ),
                       ),
                     ),
-                    if (active)
-                      Icon(Icons.check_circle_rounded, size: 15, color: theme.primary),
                   ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  style.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: theme.textSecondary,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -3514,28 +2842,13 @@ class _CloneBackendReadinessCardState
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Clone Situational Delivery ($missingCount setup item${missingCount == 1 ? '' : 's'})',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: theme.text,
-                        ),
-                      ),
-                      Text(
-                        'Enable Home Full-Screen, App Detection & Doze Bypass',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: theme.textSecondary,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    'Permissions ($missingCount missing)',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: theme.text,
+                    ),
                   ),
                 ),
                 Icon(
@@ -3550,10 +2863,7 @@ class _CloneBackendReadinessCardState
             _readinessRow(
               theme: theme,
               ok: s.canDrawOverlays,
-              title: 'Home Screen Full-Screen (Overlay)',
-              subtitle: s.isRestrictedOverlayLikely
-                  ? 'Android 13-15: Open App Info -> 3-dots -> Allow restricted settings first'
-                  : 'Required to pop Full Screen directly on Home Screen',
+              title: 'Display Over Other Apps',
               actionLabel: 'Enable',
               okColor: okCol,
               warnColor: warnCol,
@@ -3562,30 +2872,11 @@ class _CloneBackendReadinessCardState
                 widget.onRefresh();
               },
             ),
-            if (!s.canDrawOverlays && s.isRestrictedOverlayLikely)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () async {
-                    await NativeAlertService().openAppInfoSettings();
-                    widget.onRefresh();
-                  },
-                  child: Text(
-                    'Open App Info (Unlock Restricted Settings)',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: warnCol,
-                    ),
-                  ),
-                ),
-              ),
             const SizedBox(height: 6),
             _readinessRow(
               theme: theme,
               ok: s.hasUsageAccess,
-              title: 'Smart App Detection (Usage Access)',
-              subtitle: 'Detects Home Screen (Full Screen) vs Open App (Heads-Up Popup)',
+              title: 'Usage Access',
               actionLabel: 'Grant',
               okColor: okCol,
               warnColor: warnCol,
@@ -3598,8 +2889,7 @@ class _CloneBackendReadinessCardState
             _readinessRow(
               theme: theme,
               ok: s.batteryOptimizationIgnored,
-              title: 'Unrestricted Battery (Doze Bypass)',
-              subtitle: 'Delivers scheduled calls & messages cleanly after long sleep',
+              title: 'Unrestricted Battery',
               actionLabel: 'Allow',
               okColor: okCol,
               warnColor: warnCol,
@@ -3613,8 +2903,7 @@ class _CloneBackendReadinessCardState
               _readinessRow(
                 theme: theme,
                 ok: false,
-                title: 'Exact Timing (Alarms & Reminders)',
-                subtitle: 'Ensures exact-second call & message landing',
+                title: 'Exact Alarms',
                 actionLabel: 'Enable',
                 okColor: okCol,
                 warnColor: warnCol,
@@ -3629,8 +2918,7 @@ class _CloneBackendReadinessCardState
               _readinessRow(
                 theme: theme,
                 ok: false,
-                title: 'Lock-Screen Full Screen Intent',
-                subtitle: 'Shows incoming fake call directly over Lock Screen',
+                title: 'Full Screen Intent',
                 actionLabel: 'Enable',
                 okColor: okCol,
                 warnColor: warnCol,
@@ -3645,15 +2933,38 @@ class _CloneBackendReadinessCardState
               _readinessRow(
                 theme: theme,
                 ok: false,
-                title: 'Notifications Disabled',
-                subtitle: 'Turn on notifications so calls & messages can pop up',
-                actionLabel: 'App Info',
+                title: 'Notifications',
+                actionLabel: 'Allow',
                 okColor: okCol,
                 warnColor: warnCol,
                 onTap: () async {
                   await NativeAlertService().openAppInfoSettings();
                   widget.onRefresh();
                 },
+              ),
+            ],
+            if (s.isRestrictedOverlayLikely &&
+                (!s.canDrawOverlays ||
+                    !s.hasUsageAccess ||
+                    !s.canUseFullScreenIntent)) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const ValueKey('clone_restricted_settings_btn'),
+                  onPressed: () async {
+                    await NativeAlertService().openAppInfoSettings();
+                    widget.onRefresh();
+                  },
+                  child: Text(
+                    'App Info -> Allow Restricted Settings',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: warnCol,
+                    ),
+                  ),
+                ),
               ),
             ],
           ],
@@ -3666,7 +2977,6 @@ class _CloneBackendReadinessCardState
     required StationeryTheme theme,
     required bool ok,
     required String title,
-    required String subtitle,
     required String actionLabel,
     required Color okColor,
     required Color warnColor,
@@ -3688,25 +2998,13 @@ class _CloneBackendReadinessCardState
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11.8,
-                    fontWeight: FontWeight.w800,
-                    color: theme.text,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 10.5,
-                    color: theme.textSecondary,
-                  ),
-                ),
-              ],
+            child: Text(
+              title,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: theme.text,
+              ),
             ),
           ),
           if (!ok)

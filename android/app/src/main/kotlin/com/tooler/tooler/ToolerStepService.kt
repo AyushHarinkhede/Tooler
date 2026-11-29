@@ -227,6 +227,7 @@ class ToolerStepService : Service(), SensorEventListener {
 
                 checkBackgroundStepMilestonesStatic(context, p)
                 ToolerStepWidgetProvider.updateAllWidgets(context)
+                ToolerClockWidgetProvider.updateAllWidgets(context)
                 pushLiveTelemetry()
             } else if (currentHwVal != lastHwVal) {
                 p.edit().putInt(KEY_LAST_HARDWARE_VALUE, currentHwVal).apply()
@@ -607,6 +608,7 @@ class ToolerStepService : Service(), SensorEventListener {
         if (liveTodaySteps % 5 == 0 || count > 1) {
             checkBackgroundStepMilestonesStatic(this, p)
             ToolerStepWidgetProvider.updateAllWidgets(this)
+            ToolerClockWidgetProvider.updateAllWidgets(this)
         }
         pushLiveTelemetry()
     }

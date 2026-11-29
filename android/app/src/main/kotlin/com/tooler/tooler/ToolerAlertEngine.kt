@@ -678,7 +678,7 @@ object ToolerAlertEngine {
      * (including Display over other apps on API 35) behind App Info -> Allow restricted settings
      * when installed directly via APK rather than a recognized app store.
      */
-    private fun isRestrictedSideloadLikely(context: Context): Boolean {
+    fun isRestrictedSideloadLikely(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         return try {
             val installer = context.packageManager.getInstallSourceInfo(context.packageName)
@@ -694,84 +694,84 @@ object ToolerAlertEngine {
         }
     }
 
-    fun openOverlayPermissionSettings(context: Context): Boolean {
-        val pkgUri = Uri.parse("package:${context.packageName}")
-        val candidates = listOf(
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            },
-            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            },
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-        )
-        for (intent in candidates) {
+    internal fun launchFirstResolvableSettings(context: Context, intents: List<Intent>): Boolean {
+        val fromActivity = context is android.app.Activity
+        val pm = context.packageManager
+        for (rawIntent in intents) {
             try {
+                val intent = Intent(rawIntent)
+                if (!fromActivity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (intent.resolveActivity(pm) != null) {
+                    context.startActivity(intent)
+                    return true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        for (rawIntent in intents) {
+            try {
+                val intent = Intent(rawIntent)
+                if (!fromActivity) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 context.startActivity(intent)
                 return true
             } catch (_: Exception) {
             }
         }
         return false
+    }
+
+    fun openOverlayPermissionSettings(context: Context): Boolean {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        return launchFirstResolvableSettings(
+            context,
+            listOf(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri),
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+            )
+        )
     }
 
     fun openAppInfoSettings(context: Context): Boolean {
         val pkgUri = Uri.parse("package:${context.packageName}")
-        val candidates = listOf(
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            },
-            Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
+        return launchFirstResolvableSettings(
+            context,
+            listOf(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri),
+                Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
+            )
         )
-        for (intent in candidates) {
-            try {
-                context.startActivity(intent)
-                return true
-            } catch (_: Exception) {
-            }
-        }
-        return false
     }
 
     fun openFullScreenIntentSettings(context: Context): Boolean {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                    Uri.parse("package:${context.packageName}")
-                ).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
-                true
-            } else {
-                false
-            }
-        } catch (_: Exception) {
-            false
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = ArrayList<Intent>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            candidates.add(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, pkgUri))
+            candidates.add(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT))
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            candidates.add(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
+            )
+        }
+        candidates.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+        return launchFirstResolvableSettings(context, candidates)
     }
 
     fun openExactAlarmSettings(context: Context): Boolean {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val intent = Intent(
-                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                    Uri.parse("package:${context.packageName}")
-                ).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
-                true
-            } else {
-                false
-            }
-        } catch (_: Exception) {
-            false
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = ArrayList<Intent>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            candidates.add(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri))
         }
+        candidates.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+        return launchFirstResolvableSettings(context, candidates)
     }
 }

@@ -292,6 +292,19 @@
                 android:resource="@xml/tooler_widget_step_info" />
         </receiver>
 
+        <!-- Home Screen Clock Widget (Full Circular or Number + Date/Weather/Steps) -->
+        <receiver
+            android:name=".ToolerClockWidgetProvider"
+            android:exported="true"
+            android:label="Tooler Clock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tooler_widget_clock_info" />
+        </receiver>
+
         <!-- Home Screen Resizable Tasks & Notes Widget -->
         <receiver
             android:name=".ToolerTasksWidgetProvider"

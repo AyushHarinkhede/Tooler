@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum AppUpdateStatus {
   idle,
@@ -26,8 +27,11 @@ class AppUpdateService extends ChangeNotifier {
 
   static const String githubRepoUrl =
       'https://github.com/AyushHarinkhede/Tooler';
+  static const String _prefLastSyncDayKey = 'tooler_last_update_sync_day';
 
   StreamSubscription<dynamic>? _eventSub;
+  Future<bool>? _dailySyncFuture;
+  DateTime? _activeSyncDate;
 
   AppUpdateStatus _status = AppUpdateStatus.idle;
   double _progress = 0.0;
@@ -38,8 +42,8 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.50';
-  int _currentVersionCode = 40003;
+  String _currentVersionName = '1.0.51';
+  int _currentVersionCode = 40004;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
   String _commitSha = '';
@@ -208,7 +212,12 @@ class AppUpdateService extends ChangeNotifier {
         if (bytes > 0) _totalBytes = bytes;
         _commitSha = (meta['commitSha'] as String?) ?? _commitSha;
         _sourceLabel = (meta['sourceLabel'] as String?) ?? _sourceLabel;
-        _updateAvailable = meta['updateAvailable'] as bool? ?? false;
+        if (_remoteVersionCode > 0 && _remoteVersionCode < _currentVersionCode) {
+          _updateAvailable = false;
+        } else {
+          _updateAvailable = meta['updateAvailable'] as bool? ?? false;
+        }
+        await _persistSyncDay(_activeSyncDate ?? DateTime.now());
       }
     } catch (_) {
       // Offline / headless test fallback: fail quietly during passive metadata check
@@ -216,6 +225,58 @@ class AppUpdateService extends ChangeNotifier {
       _isCheckingRemote = false;
       notifyListeners();
     }
+  }
+
+  static String _formatDayKey(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Future<void> _persistSyncDay(DateTime dt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefLastSyncDayKey, _formatDayKey(dt));
+    } catch (_) {
+      // Safe fallback if SharedPreferences unavailable
+    }
+  }
+
+  /// Syncs GitHub update state at most ONCE per calendar day on app open.
+  /// Returns true only when the remote APK is strictly newer than the
+  /// currently installed APK so HomeScreen can present the update hover page.
+  Future<bool> syncOncePerDayIfNeeded({DateTime? now}) {
+    if (_dailySyncFuture != null) return _dailySyncFuture!;
+    final effectiveNow = now ?? DateTime.now();
+    _activeSyncDate = effectiveNow;
+    final future = _runDailySync(effectiveNow);
+    _dailySyncFuture = future;
+    future.whenComplete(() {
+      if (identical(_dailySyncFuture, future)) {
+        _dailySyncFuture = null;
+      }
+      _activeSyncDate = null;
+    });
+    return future;
+  }
+
+  Future<bool> _runDailySync(DateTime now) async {
+    if (isBusy) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastDay = prefs.getString(_prefLastSyncDayKey);
+      if (lastDay == _formatDayKey(now)) {
+        return false;
+      }
+    } catch (_) {
+      return false;
+    }
+
+    _hasCheckedRemote = false;
+    await checkForUpdate(fetchRemote: true);
+    if (!_hasCheckedRemote) return false;
+    return _updateAvailable;
   }
 
   Future<bool> startUpdate() async {
@@ -328,16 +389,20 @@ class AppUpdateService extends ChangeNotifier {
     return '$recMb MB';
   }
 
+  String formatSpeedOnly() {
+    if (_status != AppUpdateStatus.downloading) return '';
+    if (_speedBytesPerSec >= 1000 * 1000) {
+      return '${(_speedBytesPerSec / 1000000).toStringAsFixed(1)} MB/s';
+    }
+    if (_speedBytesPerSec > 0) {
+      return '${formatBytes(_speedBytesPerSec)}/s';
+    }
+    return '';
+  }
+
   String formatSpeedAndEta() {
     if (_status != AppUpdateStatus.downloading) return '';
-    final String speedStr;
-    if (_speedBytesPerSec >= 1000 * 1000) {
-      speedStr = '${(_speedBytesPerSec / 1000000).toStringAsFixed(1)} MB/s';
-    } else if (_speedBytesPerSec > 0) {
-      speedStr = '${formatBytes(_speedBytesPerSec)}/s';
-    } else {
-      speedStr = '';
-    }
+    final speedStr = formatSpeedOnly();
     final etaStr = _etaSeconds > 0
         ? (_etaSeconds >= 60
             ? '~${(_etaSeconds / 60).ceil()}m left'
@@ -351,6 +416,8 @@ class AppUpdateService extends ChangeNotifier {
   void resetForTest() {
     _eventSub?.cancel();
     _eventSub = null;
+    _dailySyncFuture = null;
+    _activeSyncDate = null;
     _status = AppUpdateStatus.idle;
     _progress = 0.0;
     _receivedBytes = 0;
@@ -359,8 +426,8 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.50';
-    _currentVersionCode = 40003;
+    _currentVersionName = '1.0.51';
+    _currentVersionCode = 40004;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
     _commitSha = '';
