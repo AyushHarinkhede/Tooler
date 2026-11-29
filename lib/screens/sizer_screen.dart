@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../theme/stationery_theme.dart';
 import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
+import '../services/tooler_input_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_hover_sheet.dart';
 import '../widgets_3d/tooler_svg_icons.dart';
@@ -59,12 +61,41 @@ class _SizerScreenState extends State<SizerScreen> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _updateCircumferenceTextFromRingDiameter();
     _updateKnuckleTextFromBangleDiameter();
   }
 
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted) return false;
+    if (_activeType == SizerToolType.ring) {
+      return ToolerKeyboardHelper.handleNumericControllerKey(
+        context: context,
+        event: event,
+        controller: _ringCircumferenceCtrl,
+        allowDecimal: true,
+        allowMinus: false,
+        maxLength: 8,
+        onChanged: () => _onRingCircumferenceInput(_ringCircumferenceCtrl.text),
+      );
+    }
+    if (_activeType == SizerToolType.bangle) {
+      return ToolerKeyboardHelper.handleNumericControllerKey(
+        context: context,
+        event: event,
+        controller: _bangleKnuckleCtrl,
+        allowDecimal: true,
+        allowMinus: false,
+        maxLength: 8,
+        onChanged: () => _onBangleKnuckleInput(_bangleKnuckleCtrl.text),
+      );
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     ToolerHoverSheet.setImmersive(context, false);
     _ringCircumferenceCtrl.dispose();
     _bangleKnuckleCtrl.dispose();

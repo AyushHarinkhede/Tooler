@@ -73,6 +73,7 @@ open class MainActivity : FlutterActivity() {
     private val QR_CHANNEL = "com.tooler.tooler/qr"
     private val QR_EVENTS_CHANNEL = "com.tooler.tooler/qr_events"
     private val CLONE_CHANNEL = "com.tooler.tooler/clone"
+    private val POINTER_CHANNEL = "com.tooler.tooler/pointer"
 
     companion object {
         @Volatile
@@ -90,6 +91,7 @@ open class MainActivity : FlutterActivity() {
     private var deviceTestEngine: ToolerDeviceTestEngine? = null
     private var sosEngine: ToolerSosEngine? = null
     private var qrEngine: ToolerQrEngine? = null
+    private var mousePointerManager: ToolerMousePointerManager? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingNfcLaunchUri: String? = null
 
@@ -355,6 +357,20 @@ open class MainActivity : FlutterActivity() {
                 resCallback.success(mapOf("ok" to false, "cancelled" to true))
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        try {
+            mousePointerManager?.attach(this, flutterEngine)
+        } catch (_: Throwable) {}
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        try {
+            mousePointerManager?.attach(this, flutterEngine)
+        } catch (_: Throwable) {}
     }
 
     override fun onResume() {
@@ -2266,6 +2282,28 @@ open class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Built-in UI-Matched Hardware Mouse Pointer Channel (Arrow / Hand / Block / Type)
+        val ptrManager = ToolerMousePointerManager(applicationContext).also {
+            it.attach(this, flutterEngine)
+        }
+        mousePointerManager = ptrManager
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, POINTER_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "updateThemePalette" -> {
+                    val args = call.arguments as? Map<*, *>
+                    ptrManager.updateThemePalette(args)
+                    result.success(true)
+                }
+                "setCursor" -> {
+                    val kind = call.argument<String>("kind")
+                    ptrManager.applyCursor(kind)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private data class HardwareSpec(
@@ -3583,6 +3621,7 @@ open class MainActivity : FlutterActivity() {
         try {
             appUpdater?.dispose()
         } catch (_: Exception) {}
+        mousePointerManager = null
         try {
             alarmSoundPool?.release()
             alarmSoundPool = null

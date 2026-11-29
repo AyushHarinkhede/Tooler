@@ -225,7 +225,9 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
   }
 
   Widget _buildDockBar(StationeryTheme theme, bool isDark) {
-    return GestureDetector(
+    return MouseRegion(
+      cursor: SystemMouseCursors.grab,
+      child: GestureDetector(
       key: const ValueKey('hover_sheet_dock'),
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) {
@@ -265,18 +267,19 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
                 ? theme.primary
                 : (isDark ? Colors.white.withValues(alpha: 0.32) : theme.border.withValues(alpha: 0.95)),
             borderRadius: BorderRadius.circular(3),
-            boxShadow: _isDockActive
-                ? [
-                    BoxShadow(
-                      color: theme.primary.withValues(alpha: 0.55),
-                      blurRadius: 12,
-                      spreadRadius: 1.5,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : null,
-          ),
-        ),
+                    boxShadow: _isDockActive
+                        ? [
+                            BoxShadow(
+                              color: theme.primary.withValues(alpha: 0.55),
+                              blurRadius: 12,
+                              spreadRadius: 1.5,
+                              offset: const Offset(0, 1),
+                            ),
+                          ]
+                        : null,
+                  ),
+                ),
+              ),
       ),
     );
   }
@@ -462,8 +465,16 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
       toggleFullScreen: _toggleFullScreen,
       isImmersive: _isImmersive,
       setImmersive: _setImmersive,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+              _dismissSheet();
+            }
+          },
+        },
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
         body: anim == null
             ? Stack(
                 children: [
@@ -538,6 +549,7 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
                   );
                 },
               ),
+        ),
       ),
     );
   }

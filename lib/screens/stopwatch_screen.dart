@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/stationery_theme.dart';
 import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/tooler_input_service.dart';
 import '../services/notification_service.dart';
 import '../widgets_3d/tooler_character.dart';
 
@@ -48,7 +50,35 @@ class _StopwatchScreenState extends State<StopwatchScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _restoreStopwatchState();
+  }
+
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted ||
+        !ToolerKeyboardHelper.canInterceptUnfocusedKeys(context) ||
+        !ToolerKeyboardHelper.isDownOrRepeat(event)) {
+      return false;
+    }
+    final logical = event.logicalKey;
+    if (logical == LogicalKeyboardKey.space ||
+        ToolerKeyboardHelper.isConfirmKey(event)) {
+      if (event is KeyRepeatEvent) return true;
+      _isRunning ? _pauseTimer() : _startTimer();
+      return true;
+    }
+    if (logical == LogicalKeyboardKey.keyL && _isRunning) {
+      if (event is KeyRepeatEvent) return true;
+      _lapTimer();
+      return true;
+    }
+    if ((logical == LogicalKeyboardKey.keyR ||
+            ToolerKeyboardHelper.isBackspaceOrDelete(event)) &&
+        !_isRunning) {
+      _resetTimer();
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -204,6 +234,7 @@ class _StopwatchScreenState extends State<StopwatchScreen>
       );
     }
     WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     _ticker?.cancel();
     super.dispose();
   }

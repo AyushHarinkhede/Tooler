@@ -8,6 +8,7 @@ import '../theme/notebook_painter.dart';
 import '../models/calc_history_model.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/tooler_input_service.dart';
 import '../widgets_3d/stationery_3d_modal.dart';
 import '../widgets_3d/tooler_character.dart';
 
@@ -65,6 +66,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _loadHistory();
     _loadCalculatorState();
     _slideUpController = AnimationController(
@@ -95,6 +97,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     _persistCalculatorState();
     _slideUpController.dispose();
     _clockTimer?.cancel();
@@ -306,58 +309,122 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     _scrollToEnd();
   }
 
-  // --- Hardware / Physical Keyboard Shortcuts Handler ---
-  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent) {
-      final logical = event.logicalKey;
-      final char = event.character;
+  // --- Hardware / Physical Keyboard Shortcuts Handler (Digits, Numpad & Operators) ---
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted || !ToolerKeyboardHelper.canInterceptUnfocusedKeys(context)) {
+      return false;
+    }
+    if (!ToolerKeyboardHelper.isDownOrRepeat(event)) {
+      return false;
+    }
 
-      if (logical == LogicalKeyboardKey.enter ||
-          logical == LogicalKeyboardKey.numpadEnter ||
-          char == '=') {
-        _onKeyPress('=');
-        return KeyEventResult.handled;
-      } else if (logical == LogicalKeyboardKey.backspace) {
-        _onKeyPress('⌫');
-        return KeyEventResult.handled;
-      } else if (logical == LogicalKeyboardKey.escape) {
-        _onKeyPress('AC');
-        return KeyEventResult.handled;
-      } else if (char != null) {
-        final upper = char.toUpperCase();
-        if (_calcMode == CalcMode.programmer && ['A', 'B', 'C', 'D', 'E', 'F'].contains(upper)) {
-          if (_isProgKeyAllowed(upper)) {
-            _onKeyPress(upper);
-            return KeyEventResult.handled;
-          }
-        } else if (upper == 'C') {
-          _onKeyPress('C');
-          return KeyEventResult.handled;
-        } else if (['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '+', '-', '%', '(', ')', '^'].contains(char)) {
-          if (_calcMode == CalcMode.programmer && !_isProgKeyAllowed(char)) {
-            return KeyEventResult.ignored;
-          }
-          _onKeyPress(char);
-          return KeyEventResult.handled;
-        } else if (char == '*' || char == 'x' || char == 'X') {
-          _onKeyPress('×');
-          return KeyEventResult.handled;
-        } else if (char == '/') {
-          _onKeyPress('÷');
-          return KeyEventResult.handled;
-        } else if (char == '&') {
-          _onKeyPress('AND');
-          return KeyEventResult.handled;
-        } else if (char == '|') {
-          _onKeyPress('OR');
-          return KeyEventResult.handled;
-        } else if (char == '~') {
-          _onKeyPress('NOT');
-          return KeyEventResult.handled;
+    final logical = event.logicalKey;
+    final String? char = event.character;
+
+    if (logical == LogicalKeyboardKey.enter ||
+        logical == LogicalKeyboardKey.numpadEnter ||
+        logical == LogicalKeyboardKey.numpadEqual ||
+        char == '=') {
+      _onKeyPress('=');
+      return true;
+    }
+    if (ToolerKeyboardHelper.isBackspaceOrDelete(event)) {
+      _onKeyPress('⌫');
+      return true;
+    }
+    if (logical == LogicalKeyboardKey.escape) {
+      _onKeyPress('AC');
+      return true;
+    }
+
+    // Explicit shifted / symbol operators FIRST so Shift+8 becomes '×' rather than '8'
+    if (char != null && char.isNotEmpty) {
+      final upper = char.toUpperCase();
+      if (_calcMode == CalcMode.programmer &&
+          ['A', 'B', 'C', 'D', 'E', 'F'].contains(upper)) {
+        if (_isProgKeyAllowed(upper)) {
+          _onKeyPress(upper);
+          return true;
         }
+        return false;
+      }
+      if (upper == 'C' && char.length == 1) {
+        _onKeyPress('C');
+        return true;
+      }
+      if (char == '+' || char == '-' || char == '%' || char == '^') {
+        _onKeyPress(char);
+        return true;
+      }
+      if (char == '(' || char == ')') {
+        if (_calcMode == CalcMode.programmer && !_isProgKeyAllowed(char)) {
+          return false;
+        }
+        _onKeyPress(char);
+        return true;
+      }
+      if (char == '*' || char == 'x' || char == 'X') {
+        _onKeyPress('×');
+        return true;
+      }
+      if (char == '/') {
+        _onKeyPress('÷');
+        return true;
+      }
+      if (char == '&') {
+        _onKeyPress('AND');
+        return true;
+      }
+      if (char == '|') {
+        _onKeyPress('OR');
+        return true;
+      }
+      if (char == '~') {
+        _onKeyPress('NOT');
+        return true;
       }
     }
-    return KeyEventResult.ignored;
+
+    // Logical numpad / hardware fallback when Android omits event.character
+    if (logical == LogicalKeyboardKey.numpadAdd ||
+        logical == LogicalKeyboardKey.add) {
+      _onKeyPress('+');
+      return true;
+    }
+    if (logical == LogicalKeyboardKey.numpadSubtract) {
+      _onKeyPress('-');
+      return true;
+    }
+    if (logical == LogicalKeyboardKey.numpadMultiply ||
+        logical == LogicalKeyboardKey.asterisk) {
+      _onKeyPress('×');
+      return true;
+    }
+    if (logical == LogicalKeyboardKey.numpadDivide ||
+        logical == LogicalKeyboardKey.slash) {
+      _onKeyPress('÷');
+      return true;
+    }
+    if (logical == LogicalKeyboardKey.equal &&
+        !HardwareKeyboard.instance.isShiftPressed) {
+      _onKeyPress('=');
+      return true;
+    }
+
+    final digit = ToolerKeyboardHelper.extractDigit(
+      event,
+      allowDecimal: _calcMode != CalcMode.programmer,
+      allowMinus: true,
+      allowHex: _calcMode == CalcMode.programmer,
+    );
+    if (digit != null) {
+      if (_calcMode == CalcMode.programmer && !_isProgKeyAllowed(digit)) {
+        return false;
+      }
+      _onKeyPress(digit);
+      return true;
+    }
+    return false;
   }
 
   bool _isErrorState() {
@@ -1180,7 +1247,6 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     return Focus(
       focusNode: _focusNode,
       autofocus: true,
-      onKeyEvent: _handleKeyEvent,
       child: Scaffold(
         backgroundColor: widget.theme.bg,
         body: Stack(
@@ -1318,28 +1384,31 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   }
 
   Widget _buildModeTab(String label, bool isSelected, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-        decoration: BoxDecoration(
-          color: isSelected ? widget.theme.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: AnimatedSize(
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
-          child: Text(
-            label,
-            style: widget.theme.fontDisplay(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: isSelected ? Colors.white : widget.theme.textSecondary,
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+          decoration: BoxDecoration(
+            color: isSelected ? widget.theme.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: Text(
+              label,
+              style: widget.theme.fontDisplay(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: isSelected ? Colors.white : widget.theme.textSecondary,
+              ),
             ),
           ),
         ),
@@ -2240,19 +2309,22 @@ class _AnimatedCalcButtonState extends State<_AnimatedCalcButton> with SingleTic
   @override
   Widget build(BuildContext context) {
     if (!widget.isEnabled) {
-      return Container(
-        decoration: BoxDecoration(
-          color: widget.bg,
-          borderRadius: BorderRadius.circular(16),
-          border: widget.border,
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          widget.label,
-          style: widget.theme.fontDisplay(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: widget.text,
+      return MouseRegion(
+        cursor: SystemMouseCursors.forbidden,
+        child: Container(
+          decoration: BoxDecoration(
+            color: widget.bg,
+            borderRadius: BorderRadius.circular(16),
+            border: widget.border,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            widget.label,
+            style: widget.theme.fontDisplay(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: widget.text,
+            ),
           ),
         ),
       );
@@ -2260,54 +2332,57 @@ class _AnimatedCalcButtonState extends State<_AnimatedCalcButton> with SingleTic
 
     // When 3-second hold is supported (e.g. 'C' or 'AC' button to activate live clock)
     if (widget.onThreeSecondHold != null) {
-      return Listener(
-        onPointerDown: _onPointerDown,
-        onPointerMove: _onPointerMove,
-        onPointerUp: _onPointerUp,
-        onPointerCancel: _onPointerCancel,
-        child: AnimatedScale(
-          scale: _isPressed ? 0.92 : 1.0,
-          duration: const Duration(milliseconds: 90),
-          curve: Curves.easeOutBack,
-          child: AnimatedBuilder(
-            animation: _pulseController,
-            builder: (context, child) {
-              final double glow = _isPressed ? _pulseController.value : 0.0;
-              return Container(
-                decoration: BoxDecoration(
-                  color: Color.lerp(widget.bg, widget.theme.primary, glow * 0.4) ?? widget.bg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Color.lerp(
-                      (widget.border as Border?)?.top.color ?? widget.theme.border,
-                      widget.theme.primary,
-                      glow,
-                    ) ?? widget.theme.primary,
-                    width: (widget.border as Border?)?.top.width ?? 2.0,
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Listener(
+          onPointerDown: _onPointerDown,
+          onPointerMove: _onPointerMove,
+          onPointerUp: _onPointerUp,
+          onPointerCancel: _onPointerCancel,
+          child: AnimatedScale(
+            scale: _isPressed ? 0.92 : 1.0,
+            duration: const Duration(milliseconds: 90),
+            curve: Curves.easeOutBack,
+            child: AnimatedBuilder(
+              animation: _pulseController,
+              builder: (context, child) {
+                final double glow = _isPressed ? _pulseController.value : 0.0;
+                return Container(
+                  decoration: BoxDecoration(
+                    color: Color.lerp(widget.bg, widget.theme.primary, glow * 0.4) ?? widget.bg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Color.lerp(
+                        (widget.border as Border?)?.top.color ?? widget.theme.border,
+                        widget.theme.primary,
+                        glow,
+                      ) ?? widget.theme.primary,
+                      width: (widget.border as Border?)?.top.width ?? 2.0,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: widget.theme.primary.withValues(alpha: glow * 0.45),
+                        blurRadius: glow * 10,
+                        spreadRadius: glow * 1.5,
+                      ),
+                      BoxShadow(
+                        color: widget.theme.border.withValues(alpha: _isPressed ? 0.1 : 0.3),
+                        offset: _isPressed ? const Offset(0, 1) : const Offset(0, 3),
+                        blurRadius: _isPressed ? 1 : 0,
+                      ),
+                    ],
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: widget.theme.primary.withValues(alpha: glow * 0.45),
-                      blurRadius: glow * 10,
-                      spreadRadius: glow * 1.5,
-                    ),
-                    BoxShadow(
-                      color: widget.theme.border.withValues(alpha: _isPressed ? 0.1 : 0.3),
-                      offset: _isPressed ? const Offset(0, 1) : const Offset(0, 3),
-                      blurRadius: _isPressed ? 1 : 0,
-                    ),
-                  ],
+                  alignment: Alignment.center,
+                  child: child,
+                );
+              },
+              child: Text(
+                widget.label,
+                style: widget.theme.fontDisplay(
+                  fontSize: 22,
+                  fontWeight: widget.isEquals || widget.isOp ? FontWeight.w900 : FontWeight.bold,
+                  color: widget.text,
                 ),
-                alignment: Alignment.center,
-                child: child,
-              );
-            },
-            child: Text(
-              widget.label,
-              style: widget.theme.fontDisplay(
-                fontSize: 22,
-                fontWeight: widget.isEquals || widget.isOp ? FontWeight.w900 : FontWeight.bold,
-                color: widget.text,
               ),
             ),
           ),
@@ -2316,38 +2391,41 @@ class _AnimatedCalcButtonState extends State<_AnimatedCalcButton> with SingleTic
     }
 
     // Standard button handling
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        widget.onTap();
-      },
-      onTapCancel: () => setState(() => _isPressed = false),
-      onLongPress: widget.onLongPress,
-      child: AnimatedScale(
-        scale: _isPressed ? 0.91 : 1.0,
-        duration: const Duration(milliseconds: 90),
-        curve: Curves.easeOutBack,
-        child: Container(
-          decoration: BoxDecoration(
-            color: widget.bg,
-            borderRadius: BorderRadius.circular(16),
-            border: widget.border,
-            boxShadow: [
-              BoxShadow(
-                color: widget.theme.border.withValues(alpha: _isPressed ? 0.1 : 0.3),
-                offset: _isPressed ? const Offset(0, 1) : const Offset(0, 3),
-                blurRadius: _isPressed ? 1 : 0,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) {
+          setState(() => _isPressed = false);
+          widget.onTap();
+        },
+        onTapCancel: () => setState(() => _isPressed = false),
+        onLongPress: widget.onLongPress,
+        child: AnimatedScale(
+          scale: _isPressed ? 0.91 : 1.0,
+          duration: const Duration(milliseconds: 90),
+          curve: Curves.easeOutBack,
+          child: Container(
+            decoration: BoxDecoration(
+              color: widget.bg,
+              borderRadius: BorderRadius.circular(16),
+              border: widget.border,
+              boxShadow: [
+                BoxShadow(
+                  color: widget.theme.border.withValues(alpha: _isPressed ? 0.1 : 0.3),
+                  offset: _isPressed ? const Offset(0, 1) : const Offset(0, 3),
+                  blurRadius: _isPressed ? 1 : 0,
+                ),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              widget.label,
+              style: widget.theme.fontDisplay(
+                fontSize: 22,
+                fontWeight: widget.isEquals || widget.isOp ? FontWeight.w900 : FontWeight.bold,
+                color: widget.text,
               ),
-            ],
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            widget.label,
-            style: widget.theme.fontDisplay(
-              fontSize: 22,
-              fontWeight: widget.isEquals || widget.isOp ? FontWeight.w900 : FontWeight.bold,
-              color: widget.text,
             ),
           ),
         ),

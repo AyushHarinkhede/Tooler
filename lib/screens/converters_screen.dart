@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/stationery_theme.dart';
 import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
+import '../services/tooler_input_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 
 enum ConverterType { length, weight, temperature, height, area, volume, speed, data }
@@ -17,6 +19,7 @@ class ConvertersScreen extends StatefulWidget {
 class _ConvertersScreenState extends State<ConvertersScreen> {
   ConverterType _activeType = ConverterType.length;
   final TextEditingController _inputCtrl = TextEditingController(text: '1');
+  final FocusNode _inputFocus = FocusNode();
 
   String _fromUnit = 'Meters';
   String _toUnit = 'Feet';
@@ -36,8 +39,30 @@ class _ConvertersScreenState extends State<ConvertersScreen> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _resetUnitsForType();
     _convert();
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
+    _inputFocus.dispose();
+    _inputCtrl.dispose();
+    super.dispose();
+  }
+
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted) return false;
+    return ToolerKeyboardHelper.handleNumericControllerKey(
+      context: context,
+      event: event,
+      controller: _inputCtrl,
+      focusNode: _inputFocus,
+      allowDecimal: true,
+      allowMinus: _activeType == ConverterType.temperature,
+      onChanged: _convert,
+    );
   }
 
   void _resetUnitsForType() {
@@ -315,6 +340,7 @@ class _ConvertersScreenState extends State<ConvertersScreen> {
                         const SizedBox(height: 6),
                         TextField(
                           controller: _inputCtrl,
+                          focusNode: _inputFocus,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           style: widget.theme.fontMono(
                             fontSize: 24,

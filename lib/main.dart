@@ -5,6 +5,7 @@ import 'theme/stationery_theme.dart';
 import 'services/storage_service.dart';
 import 'services/notification_service.dart';
 import 'services/sound_service.dart';
+import 'services/tooler_input_service.dart';
 import 'screens/home_screen.dart';
 import 'screens/widget_popup_screen.dart';
 
@@ -74,6 +75,7 @@ class _ToolerAppState extends State<ToolerApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _currentTheme = widget.initialTheme ??
         StationeryTheme(widget.initialThemeMode ?? StationeryThemeMode.classicDoodle);
+    ToolerPointerBridge.syncTheme(_currentTheme);
   }
 
   @override
@@ -106,6 +108,7 @@ class _ToolerAppState extends State<ToolerApp> with WidgetsBindingObserver {
     final theme = await StorageService().loadTheme();
     if (!mounted) return;
     _applySystemUiStyle(theme.isDark);
+    ToolerPointerBridge.syncTheme(theme);
     setState(() {
       _currentTheme = theme;
     });
@@ -113,6 +116,7 @@ class _ToolerAppState extends State<ToolerApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    ToolerPointerBridge.syncTheme(_currentTheme);
     final bool isPopup = widget.popupToolId != null && widget.popupToolId!.isNotEmpty;
     final bool isDark = _currentTheme.isDark;
     final overlayStyle = SystemUiOverlayStyle(

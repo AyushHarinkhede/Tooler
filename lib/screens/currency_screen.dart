@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/stationery_theme.dart';
+import '../services/tooler_input_service.dart';
 import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
 
@@ -83,6 +84,7 @@ class CurrencyScreen extends StatefulWidget {
 
 class _CurrencyScreenState extends State<CurrencyScreen> {
   final TextEditingController _amountCtrl = TextEditingController(text: '100');
+  final FocusNode _amountFocus = FocusNode();
   String _fromCurrency = 'USD';
   String _toCurrency = 'INR';
   double _convertedAmount = 0.0;
@@ -130,6 +132,7 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _loadCachedExchangeRates().then((_) {
       _calculate();
       // If internet/data is active, automatically fetch real-time rates
@@ -139,8 +142,23 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
+    _amountFocus.dispose();
     _amountCtrl.dispose();
     super.dispose();
+  }
+
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted) return false;
+    return ToolerKeyboardHelper.handleNumericControllerKey(
+      context: context,
+      event: event,
+      controller: _amountCtrl,
+      focusNode: _amountFocus,
+      allowDecimal: true,
+      allowMinus: false,
+      onChanged: _calculate,
+    );
   }
 
   // --- PERSISTENCE: LOAD CACHED RATES ---
@@ -362,6 +380,7 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
                         // Amount Input Box
                         TextField(
                           controller: _amountCtrl,
+                          focusNode: _amountFocus,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           style: GoogleFonts.spaceGrotesk(
                             fontSize: 28,

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/stationery_theme.dart';
+import '../services/tooler_input_service.dart';
 import '../services/sound_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 
@@ -718,6 +719,7 @@ class _NumberScreenState extends State<NumberScreen> {
   final TextEditingController _controller = TextEditingController(text: '2026');
   final TextEditingController _romanController = TextEditingController();
   final TextEditingController _binaryController = TextEditingController();
+  final FocusNode _decimalFocus = FocusNode();
   NumberAnalysis? _analysis;
   bool _useInternationalPrimary = false;
   bool _showMoreDetails = false;
@@ -738,15 +740,32 @@ class _NumberScreenState extends State<NumberScreen> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _recompute(_controller.text);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
+    _decimalFocus.dispose();
     _controller.dispose();
     _romanController.dispose();
     _binaryController.dispose();
     super.dispose();
+  }
+
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted) return false;
+    return ToolerKeyboardHelper.handleNumericControllerKey(
+      context: context,
+      event: event,
+      controller: _controller,
+      focusNode: _decimalFocus,
+      allowDecimal: false,
+      allowMinus: true,
+      maxLength: 40,
+      onChanged: () => _recompute(_controller.text),
+    );
   }
 
   void _syncFieldsFromAnalysis(
@@ -1049,6 +1068,7 @@ class _NumberScreenState extends State<NumberScreen> {
                   child: TextField(
                     key: const ValueKey('number_input_field'),
                     controller: _controller,
+                    focusNode: _decimalFocus,
                     keyboardType:
                         const TextInputType.numberWithOptions(signed: true),
                     inputFormatters: [

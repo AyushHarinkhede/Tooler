@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import '../theme/stationery_theme.dart';
 import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/tooler_input_service.dart';
 import '../services/notification_service.dart';
 import '../services/native_alert_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
@@ -38,6 +40,7 @@ class _TimerScreenState extends State<TimerScreen>
   int _customSeconds = 0;
   bool _showCustomInput = false;
   AlertPermissionStatus? _alertPermStatus;
+  String _digitEntryBuffer = '';
 
   void _syncStaticTargetProgress() {
     _targetProgressNotifier.value = _initialSeconds > 0
@@ -62,6 +65,7 @@ class _TimerScreenState extends State<TimerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -508,9 +512,74 @@ class _TimerScreenState extends State<TimerScreen>
     return "${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}";
   }
 
+  void _applyKeyboardTimerDigits(String buffer) {
+    final padded = buffer.padLeft(4, '0');
+    final int mins = int.tryParse(padded.substring(0, 2)) ?? 0;
+    final int secs = int.tryParse(padded.substring(2, 4)) ?? 0;
+    final int total = (mins * 60 + secs).clamp(0, 5999);
+    setState(() {
+      _digitEntryBuffer = buffer;
+      if (total > 0) {
+        _initialSeconds = total;
+        _currentSeconds = total;
+        _customHours = total ~/ 3600;
+        _customMinutes = (total % 3600) ~/ 60;
+        _customSeconds = total % 60;
+      }
+    });
+    _syncStaticTargetProgress();
+  }
+
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted ||
+        !ToolerKeyboardHelper.canInterceptUnfocusedKeys(context) ||
+        !ToolerKeyboardHelper.isDownOrRepeat(event)) {
+      return false;
+    }
+
+    final logical = event.logicalKey;
+    if (logical == LogicalKeyboardKey.space ||
+        ToolerKeyboardHelper.isConfirmKey(event)) {
+      if (event is KeyRepeatEvent) return true;
+      _digitEntryBuffer = '';
+      _isRunning ? _pauseTimer() : _startTimer();
+      return true;
+    }
+    if (logical == LogicalKeyboardKey.keyR && event is KeyDownEvent) {
+      _digitEntryBuffer = '';
+      _resetTimer();
+      return true;
+    }
+
+    if (!_isRunning) {
+      if (ToolerKeyboardHelper.isBackspaceOrDelete(event)) {
+        if (_digitEntryBuffer.isNotEmpty) {
+          final next =
+              _digitEntryBuffer.substring(0, _digitEntryBuffer.length - 1);
+          _applyKeyboardTimerDigits(next);
+        } else {
+          _resetTimer();
+        }
+        return true;
+      }
+      final digit = ToolerKeyboardHelper.extractDigit(
+        event,
+        allowDecimal: false,
+        allowMinus: false,
+      );
+      if (digit != null && _digitEntryBuffer.length < 4) {
+        final next = '$_digitEntryBuffer$digit';
+        _applyKeyboardTimerDigits(next);
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     _timer?.cancel();
     _countdownTicker?.dispose();
     _targetProgressNotifier.dispose();

@@ -12,6 +12,7 @@ import '../services/weather_telemetry_service.dart';
 import '../services/pedometer_sensor_service.dart';
 import '../services/widget_service.dart';
 import '../services/sos_service.dart';
+import '../services/tooler_input_service.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
 import '../widgets_3d/tooler_character.dart';
@@ -185,6 +186,7 @@ class _HomeScreenState extends State<HomeScreen>
         });
       }
     });
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _initTools();
     _orderedToolIds = _reconcileToolOrder(_defaultToolOrder);
     _loadToolOrder();
@@ -320,8 +322,31 @@ class _HomeScreenState extends State<HomeScreen>
     return false;
   }
 
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted || !ToolerKeyboardHelper.isDownOrRepeat(event)) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+
+    final logical = event.logicalKey;
+    if (logical == LogicalKeyboardKey.escape &&
+        (_searchFocusNode.hasFocus || _searchQuery.isNotEmpty)) {
+      _searchController.clear();
+      _searchFocusNode.unfocus();
+      return true;
+    }
+    if (ToolerKeyboardHelper.canInterceptUnfocusedKeys(context) &&
+        event.character == '/') {
+      _searchFocusNode.requestFocus();
+      return true;
+    }
+    return false;
+  }
+
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     _clockTimer?.cancel();
     _autoScrollTimer?.cancel();
     _stepSub?.cancel();

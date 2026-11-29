@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/stationery_theme.dart';
 import '../theme/notebook_painter.dart';
 import '../models/counter_model.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/tooler_input_service.dart';
 import '../services/widget_service.dart';
 import '../services/notification_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
@@ -27,14 +29,50 @@ class _CountersScreenState extends State<CountersScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _loadCounters();
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     _nameCtrl.dispose();
     super.dispose();
+  }
+
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (!mounted ||
+        !ToolerKeyboardHelper.canInterceptUnfocusedKeys(context) ||
+        !ToolerKeyboardHelper.isDownOrRepeat(event) ||
+        _counters.isEmpty) {
+      return false;
+    }
+
+    final active = _counters.firstWhere(
+      (c) => c.id == _linkedWidgetCounterId,
+      orElse: () => _counters.first,
+    );
+    final logical = event.logicalKey;
+    final ch = event.character;
+
+    if (logical == LogicalKeyboardKey.arrowUp ||
+        logical == LogicalKeyboardKey.numpadAdd ||
+        logical == LogicalKeyboardKey.add ||
+        logical == LogicalKeyboardKey.space ||
+        ch == '+' ||
+        ch == '=') {
+      _updateCounter(active.id, active.step);
+      return true;
+    }
+    if (logical == LogicalKeyboardKey.arrowDown ||
+        logical == LogicalKeyboardKey.numpadSubtract ||
+        logical == LogicalKeyboardKey.minus ||
+        ch == '-') {
+      _updateCounter(active.id, -active.step);
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -439,7 +477,10 @@ class _CountersScreenState extends State<CountersScreen> with WidgetsBindingObse
                                           ],
                                         ),
                                         const SizedBox(height: 4),
-                                        Row(
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 2,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
                                           children: [
                                             Text(
                                               "Step: ±${c.step}",
@@ -448,7 +489,6 @@ class _CountersScreenState extends State<CountersScreen> with WidgetsBindingObse
                                                 color: widget.theme.text.withValues(alpha: 0.6),
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
                                             InkWell(
                                               onTap: () => _changeStep(c.id),
                                               child: Text(

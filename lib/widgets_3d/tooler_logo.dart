@@ -192,37 +192,42 @@ class _ToolerLogoState extends State<ToolerLogo> with TickerProviderStateMixin {
         (isDark ? const Color(0xFFF4F4F5) : const Color(0xFF18181B));
     final pupilColor = widget.accentColor ?? const Color(0xFFA855F7);
 
-    return GestureDetector(
-      onTap: _handleTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([
-          _anticController,
-          _gazeController,
-          _breatheController,
-        ]),
-        builder: (context, child) {
-          final gazeEase = Curves.easeInOutCubic.transform(_gazeController.value);
-          final baseGazeX = _fromGazeX + (_toGazeX - _fromGazeX) * gazeEase;
-          final baseGazeY = _fromGazeY + (_toGazeY - _fromGazeY) * gazeEase;
+    return MouseRegion(
+      cursor: (widget.interactive || widget.onTap != null)
+          ? SystemMouseCursors.click
+          : MouseCursor.defer,
+      child: GestureDetector(
+        onTap: _handleTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([
+            _anticController,
+            _gazeController,
+            _breatheController,
+          ]),
+          builder: (context, child) {
+            final gazeEase = Curves.easeInOutCubic.transform(_gazeController.value);
+            final baseGazeX = _fromGazeX + (_toGazeX - _fromGazeX) * gazeEase;
+            final baseGazeY = _fromGazeY + (_toGazeY - _fromGazeY) * gazeEase;
 
-          return SizedBox(
-            width: effectiveWidth,
-            height: effectiveHeight,
-            child: CustomPaint(
-              painter: _ToolerWordmarkPainter(
-                textColor: letterColor,
-                pupilColor: pupilColor,
-                isDark: isDark,
-                antic: _activeAntic,
-                anticT: _anticController.value,
-                baseGazeX: baseGazeX,
-                baseGazeY: baseGazeY,
-                breatheT: _breatheController.value,
+            return SizedBox(
+              width: effectiveWidth,
+              height: effectiveHeight,
+              child: CustomPaint(
+                painter: _ToolerWordmarkPainter(
+                  textColor: letterColor,
+                  pupilColor: pupilColor,
+                  isDark: isDark,
+                  antic: _activeAntic,
+                  anticT: _anticController.value,
+                  baseGazeX: baseGazeX,
+                  baseGazeY: baseGazeY,
+                  breatheT: _breatheController.value,
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

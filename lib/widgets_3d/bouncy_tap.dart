@@ -20,6 +20,7 @@ class BouncyTap extends StatefulWidget {
   final bool enableHaptic;
   final bool enableSound;
   final HitTestBehavior behavior;
+  final MouseCursor? cursor;
 
   const BouncyTap({
     super.key,
@@ -32,6 +33,7 @@ class BouncyTap extends StatefulWidget {
     this.enableHaptic = true,
     this.enableSound = false,
     this.behavior = HitTestBehavior.opaque,
+    this.cursor,
   });
 
   @override
@@ -96,17 +98,24 @@ class _BouncyTapState extends State<BouncyTap> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: widget.behavior,
-      onTapDown: _onTapDown,
-      onTapUp: _onTapUp,
-      onTapCancel: _onTapCancel,
-      onLongPress: widget.onLongPress,
-      child: RepaintBoundary(
-        child: ScaleTransition(
-          scale: _scaleAnimation,
-          alignment: Alignment.center,
-          child: widget.child,
+    final bool isInteractive = widget.onTap != null || widget.onLongPress != null;
+    final MouseCursor effectiveCursor = widget.cursor ??
+        (isInteractive ? SystemMouseCursors.click : SystemMouseCursors.forbidden);
+
+    return MouseRegion(
+      cursor: effectiveCursor,
+      child: GestureDetector(
+        behavior: widget.behavior,
+        onTapDown: _onTapDown,
+        onTapUp: _onTapUp,
+        onTapCancel: _onTapCancel,
+        onLongPress: widget.onLongPress,
+        child: RepaintBoundary(
+          child: ScaleTransition(
+            scale: _scaleAnimation,
+            alignment: Alignment.center,
+            child: widget.child,
+          ),
         ),
       ),
     );
