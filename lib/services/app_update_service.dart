@@ -38,8 +38,8 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.48';
-  int _currentVersionCode = 40001;
+  String _currentVersionName = '1.0.49';
+  int _currentVersionCode = 40002;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
   String _commitSha = '';
@@ -359,8 +359,8 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.48';
-    _currentVersionCode = 40001;
+    _currentVersionName = '1.0.49';
+    _currentVersionCode = 40002;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
     _commitSha = '';

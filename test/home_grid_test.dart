@@ -229,13 +229,38 @@ void main() {
         tester.getRect(find.byKey(const ValueKey('tool_card_calc'))).top;
     expect(initialCalcTop, greaterThan(headerRect.bottom));
 
-    // Scrolling moves content smoothly behind the blurred faded header toward the top edge
-    await tester.drag(scrollFinder, const Offset(0, -320));
-    await tester.pump(const Duration(milliseconds: 200));
+    // Multi-band progressive blur has multiple feathered BackdropFilter tiers
+    final blurCount = tester
+        .widgetList<BackdropFilter>(
+          find.descendant(
+            of: headerFinder,
+            matching: find.byType(BackdropFilter),
+          ),
+        )
+        .length;
+    expect(blurCount, greaterThanOrEqualTo(6));
+
+    // A tiny initial scroll does NOT immediately hide the header (threshold guard)
+    await tester.drag(scrollFinder, const Offset(0, -45));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
+
+    // Sustained upward scroll moves content further -> header smoothly slides up & hides off-screen
+    await tester.drag(scrollFinder, const Offset(0, -280));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     final double scrolledCalcTop =
         tester.getRect(find.byKey(const ValueKey('tool_card_calc'))).top;
     expect(scrolledCalcTop, lessThan(headerRect.bottom));
+    expect(tester.getRect(headerFinder).bottom, lessThanOrEqualTo(0.0));
+
+    // Downward scroll immediately slides the header back down into view
+    await tester.drag(scrollFinder, const Offset(0, 60));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 340));
+    expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
+    expect(tester.getRect(headerFinder).bottom, greaterThan(40.0));
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

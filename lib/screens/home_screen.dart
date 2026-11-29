@@ -73,11 +73,23 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _gridKey = GlobalKey();
+
+  static const double _hideAfterPixelsFromTop = 44.0;
+  static const double _hideScrollThreshold = 58.0;
+  static const double _showScrollThreshold = 8.0;
+
+  late final AnimationController _headerAnimController;
+  late final Animation<Offset> _headerSlideAnim;
+  late final Animation<double> _headerFadeAnim;
+  bool _isHeaderVisible = true;
+  double _upwardSwipeAccum = 0.0;
+  double _downwardSwipeAccum = 0.0;
 
   static const List<String> _defaultToolOrder = [
     'calc',
@@ -137,6 +149,27 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _headerAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 240),
+      value: 1.0,
+    );
+    _headerSlideAnim = Tween<Offset>(
+      begin: const Offset(0.0, -1.08),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _headerAnimController,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
+    );
+    _headerFadeAnim = CurvedAnimation(
+      parent: _headerAnimController,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
     WeatherTelemetryService().init();
     PedometerSensorService().initialize();
     SosService().syncOnceIfNeeded();
@@ -234,11 +267,65 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _setHeaderVisible(bool visible) {
+    if (_isHeaderVisible == visible) return;
+    _isHeaderVisible = visible;
+    if (visible) {
+      _headerAnimController.forward();
+    } else {
+      _headerAnimController.reverse();
+    }
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is ScrollUpdateNotification) {
+      final metrics = notification.metrics;
+      final double pixels = metrics.pixels;
+      final double delta = notification.scrollDelta ?? 0.0;
+
+      if (pixels <= 16.0) {
+        _upwardSwipeAccum = 0.0;
+        _downwardSwipeAccum = 0.0;
+        _setHeaderVisible(true);
+        return false;
+      }
+
+      if (delta.abs() < 0.4) return false;
+
+      if (delta > 0.0) {
+        // User scrolls content UP (pixels increasing): require a bit of extra
+        // travel after leaving top before smoothly sliding the header up & out.
+        _downwardSwipeAccum = 0.0;
+        if (pixels > _hideAfterPixelsFromTop && _draggingToolId == null) {
+          _upwardSwipeAccum += delta;
+          if (_upwardSwipeAccum >= _hideScrollThreshold) {
+            _setHeaderVisible(false);
+          }
+        }
+      } else {
+        // Ignore passive bouncing-back at the bottom overscroll limit.
+        if (pixels > metrics.maxScrollExtent - 2.0 &&
+            notification.dragDetails == null) {
+          return false;
+        }
+        // User scrolls content DOWN (delta < 0): immediately slide header down into view.
+        _upwardSwipeAccum = 0.0;
+        _downwardSwipeAccum += -delta;
+        if (_downwardSwipeAccum >= _showScrollThreshold) {
+          _setHeaderVisible(true);
+        }
+      }
+    }
+    return false;
+  }
+
   @override
   void dispose() {
     _clockTimer?.cancel();
     _autoScrollTimer?.cancel();
     _stepSub?.cancel();
+    _headerAnimController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     _scrollController.dispose();
@@ -1137,43 +1224,61 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             // Edge-to-edge scrollable content passing cleanly behind status bar & blurred Tooler header
             Positioned.fill(
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  topInset + 70.0,
-                  20,
-                  bottomInset + 40.0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
-                    RepaintBoundary(
-                      child: _buildHeroBanner(isDark),
-                    ),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _handleScrollNotification,
+                child: SingleChildScrollView(
+                  controller: _scrollController,
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    topInset + 70.0,
+                    20,
+                    bottomInset + 40.0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
+                      RepaintBoundary(
+                        child: _buildHeroBanner(isDark),
+                      ),
 
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 16),
 
-                    // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
-                    _buildToolsGrid(isDark),
+                      // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
+                      _buildToolsGrid(isDark),
 
-                    const SizedBox(height: 12),
-                  ],
+                      const SizedBox(height: 12),
+                    ],
+                  ),
                 ),
               ),
             ),
 
-            // 1. Floating Blurred, Translucent & Soft-Faded Header (no solid background or hard edge)
+            // 1. Auto-hiding Floating Header: Progressive Soft Blur & Fade + Slide Up/Down
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              child: _buildTopBar(isDark, topInset: topInset),
+              child: AnimatedBuilder(
+                animation: _headerAnimController,
+                builder: (context, child) {
+                  return IgnorePointer(
+                    ignoring: _headerAnimController.value < 0.08,
+                    child: child,
+                  );
+                },
+                child: SlideTransition(
+                  position: _headerSlideAnim,
+                  child: FadeTransition(
+                    opacity: _headerFadeAnim,
+                    child: _buildTopBar(isDark, topInset: topInset),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -1181,8 +1286,17 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  static const List<({double bottomFrac, double sigma})> _headerBlurBands = [
+    (bottomFrac: 0.00, sigma: 1.4),
+    (bottomFrac: 0.09, sigma: 2.2),
+    (bottomFrac: 0.19, sigma: 3.4),
+    (bottomFrac: 0.30, sigma: 5.0),
+    (bottomFrac: 0.42, sigma: 7.2),
+    (bottomFrac: 0.56, sigma: 10.0),
+  ];
+
   /// -------------------------------------------------------------------------
-  /// 1. Floating Header: Frosted Glass Blur + Soft Bottom Fade + Logo & Settings
+  /// 1. Floating Header: Progressive Soft Blur + Seamless Bottom Fade + Logo
   /// -------------------------------------------------------------------------
   Widget _buildTopBar(bool isDark, {required double topInset}) {
     final theme = widget.theme;
@@ -1191,59 +1305,72 @@ class _HomeScreenState extends State<HomeScreen> {
       key: const ValueKey<String>('home_blurred_header'),
       clipBehavior: Clip.none,
       children: [
-        // Progressive soft-feathered frosted blur backdrop (lets touches pass through to scroll view)
+        // Fine 6-tier progressive feathered frosted blur backdrop (lets touches pass through)
         Positioned.fill(
           child: IgnorePointer(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 18,
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                      child: const ColoredBox(color: Colors.transparent),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final double h =
+                    constraints.maxHeight.isFinite ? constraints.maxHeight : 110.0;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (final band in _headerBlurBands)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: h * band.bottomFrac,
+                        child: ClipRect(
+                          child: BackdropFilter(
+                            filter: ui.ImageFilter.blur(
+                              sigmaX: band.sigma,
+                              sigmaY: band.sigma,
+                            ),
+                            child: const ColoredBox(color: Colors.transparent),
+                          ),
+                        ),
+                      ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            theme.bg.withValues(alpha: isDark ? 0.74 : 0.80),
+                            theme.bg.withValues(alpha: isDark ? 0.64 : 0.70),
+                            theme.bg.withValues(alpha: isDark ? 0.50 : 0.56),
+                            theme.bg.withValues(alpha: isDark ? 0.34 : 0.40),
+                            theme.bg.withValues(alpha: isDark ? 0.20 : 0.25),
+                            theme.bg.withValues(alpha: isDark ? 0.10 : 0.13),
+                            theme.bg.withValues(alpha: isDark ? 0.035 : 0.05),
+                            theme.bg.withValues(alpha: isDark ? 0.01 : 0.015),
+                            theme.bg.withValues(alpha: 0.0),
+                          ],
+                          stops: const [
+                            0.0,
+                            0.18,
+                            0.36,
+                            0.52,
+                            0.66,
+                            0.78,
+                            0.88,
+                            0.95,
+                            1.0,
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 6,
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                      child: const ColoredBox(color: Colors.transparent),
-                    ),
-                  ),
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        theme.bg.withValues(alpha: isDark ? 0.58 : 0.68),
-                        theme.bg.withValues(alpha: isDark ? 0.34 : 0.42),
-                        theme.bg.withValues(alpha: isDark ? 0.12 : 0.16),
-                        theme.bg.withValues(alpha: 0.0),
-                      ],
-                      stops: const [0.0, 0.52, 0.80, 1.0],
-                    ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ),
 
-        // Crisp Tooler Monogram & Settings Control floating above the frosted fade
+        // Crisp Tooler Monogram & Settings Control floating above the progressive fade
         Padding(
-          padding: EdgeInsets.fromLTRB(20, topInset + 10, 20, 22),
+          padding: EdgeInsets.fromLTRB(20, topInset + 10, 20, 30),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1252,6 +1379,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: theme.text,
                 accentColor: theme.primary,
                 onTap: () {
+                  _setHeaderVisible(true);
                   if (_scrollController.hasClients) {
                     _scrollController.animateTo(
                       0,
