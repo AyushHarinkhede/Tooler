@@ -64,7 +64,7 @@ class WifiTelemetry {
   final int txLinkSpeedMbps;
   final int rxLinkSpeedMbps;
   final String wifiStandard;
-  final int rssi;
+  final int? rssi;
   final int signalPercent;
   final String ipAddress;
   final String gateway;
@@ -74,20 +74,20 @@ class WifiTelemetry {
   const WifiTelemetry({
     this.isConnected = false,
     this.ssid = 'Not Connected',
-    this.bssid = '--:--:--:--:--:--',
-    this.frequencyMhz = 5180,
-    this.band = '5.0 GHz',
-    this.channel = 36,
-    this.linkSpeedMbps = 433,
-    this.txLinkSpeedMbps = 433,
-    this.rxLinkSpeedMbps = 433,
-    this.wifiStandard = 'Wi-Fi 5 (802.11ac)',
-    this.rssi = -65,
-    this.signalPercent = 80,
-    this.ipAddress = '192.168.1.100',
-    this.gateway = '192.168.1.1',
-    this.dns1 = '1.1.1.1',
-    this.dns2 = '8.8.8.8',
+    this.bssid = '--',
+    this.frequencyMhz = 0,
+    this.band = '--',
+    this.channel = 0,
+    this.linkSpeedMbps = 0,
+    this.txLinkSpeedMbps = 0,
+    this.rxLinkSpeedMbps = 0,
+    this.wifiStandard = '--',
+    this.rssi,
+    this.signalPercent = 0,
+    this.ipAddress = '--',
+    this.gateway = '--',
+    this.dns1 = '--',
+    this.dns2 = '--',
   });
 
   factory WifiTelemetry.fromMap(Map<dynamic, dynamic>? map) {
@@ -95,20 +95,56 @@ class WifiTelemetry {
     return WifiTelemetry(
       isConnected: map['isWifiActive'] as bool? ?? false,
       ssid: map['ssid'] as String? ?? 'Not Connected',
-      bssid: map['bssid'] as String? ?? '--:--:--:--:--:--',
-      frequencyMhz: (map['frequencyMhz'] as num?)?.toInt() ?? 5180,
-      band: map['band'] as String? ?? '5.0 GHz',
-      channel: (map['channel'] as num?)?.toInt() ?? 36,
-      linkSpeedMbps: (map['linkSpeedMbps'] as num?)?.toInt() ?? 433,
-      txLinkSpeedMbps: (map['txLinkSpeedMbps'] as num?)?.toInt() ?? 433,
-      rxLinkSpeedMbps: (map['rxLinkSpeedMbps'] as num?)?.toInt() ?? 433,
-      wifiStandard: map['wifiStandard'] as String? ?? 'Wi-Fi 5 (802.11ac)',
-      rssi: (map['rssi'] as num?)?.toInt() ?? -65,
-      signalPercent: (map['signalLevelPercent'] as num?)?.toInt() ?? 80,
-      ipAddress: map['ipAddress'] as String? ?? '192.168.1.100',
-      gateway: map['gateway'] as String? ?? '192.168.1.1',
-      dns1: map['dns1'] as String? ?? '1.1.1.1',
-      dns2: map['dns2'] as String? ?? '8.8.8.8',
+      bssid: map['bssid'] as String? ?? '--',
+      frequencyMhz: (map['frequencyMhz'] as num?)?.toInt() ?? 0,
+      band: map['band'] as String? ?? '--',
+      channel: (map['channel'] as num?)?.toInt() ?? 0,
+      linkSpeedMbps: (map['linkSpeedMbps'] as num?)?.toInt() ?? 0,
+      txLinkSpeedMbps: (map['txLinkSpeedMbps'] as num?)?.toInt() ?? 0,
+      rxLinkSpeedMbps: (map['rxLinkSpeedMbps'] as num?)?.toInt() ?? 0,
+      wifiStandard: map['wifiStandard'] as String? ?? '--',
+      rssi: (map['rssi'] as num?)?.toInt(),
+      signalPercent: (map['signalLevelPercent'] as num?)?.toInt() ?? 0,
+      ipAddress: map['ipAddress'] as String? ?? '--',
+      gateway: map['gateway'] as String? ?? '--',
+      dns1: map['dns1'] as String? ?? '--',
+      dns2: map['dns2'] as String? ?? '--',
+    );
+  }
+}
+
+class RadioCapabilities {
+  final bool supportsCellular;
+  final bool supports5G;
+  final bool supports4G;
+  final bool supports3G;
+  final bool supports2G;
+  final String maxSupportedGen; // '5G', '4G', '3G', '2G', 'NONE'
+  final String lockTargetCode; // 'NR_ONLY', 'LTE_ONLY', 'WCDMA_ONLY', 'GSM_ONLY', 'NONE'
+  final String source;
+
+  const RadioCapabilities({
+    this.supportsCellular = false,
+    this.supports5G = false,
+    this.supports4G = false,
+    this.supports3G = false,
+    this.supports2G = false,
+    this.maxSupportedGen = 'NONE',
+    this.lockTargetCode = 'NONE',
+    this.source = 'Checking...',
+  });
+
+  factory RadioCapabilities.fromMap(Map<dynamic, dynamic>? map) {
+    if (map == null) return const RadioCapabilities();
+    return RadioCapabilities(
+      supportsCellular: map['supportsCellular'] as bool? ?? false,
+      supports5G: map['supports5G'] as bool? ?? false,
+      supports4G: map['supports4G'] as bool? ?? false,
+      supports3G: map['supports3G'] as bool? ?? false,
+      supports2G: map['supports2G'] as bool? ?? false,
+      maxSupportedGen: map['maxSupportedGen'] as String? ?? 'NONE',
+      lockTargetCode: map['lockTargetCode'] as String? ?? 'NONE',
+      source: map['source'] as String? ?? 'Modem Profile',
     );
   }
 }
@@ -116,89 +152,143 @@ class WifiTelemetry {
 class CellularTelemetry {
   final String carrier;
   final String simOperator;
+  final String? simSlot;
+  final String? mccMnc;
   final bool isRoaming;
+  final bool hasSim;
   final String networkType;
   final bool is5G;
+  final bool is4G;
+  final bool is3G;
   final String nrState;
-  final String nrFrequency;
-  final String bandName;
-  final int cid;
-  final int pci;
-  final int tac;
-  final int rsrp;
-  final int rsrq;
-  final double sinr;
-  final int timingAdvance;
-  final int estimatedTowerDistanceMeters;
+  final String? bandName;
+  final int? arfcn;
+  final double? bandwidthMhz;
+  final String? cid;
+  final int? enbOrGnbId;
+  final int? sectorId;
+  final int? pci;
+  final int? tac;
+  final int? rsrp;
+  final int? rsrq;
+  final double? sinr;
+  final int? timingAdvance;
+  final int? estimatedTowerDistanceMeters;
+  final String distanceSource;
   final String towerProximity;
-  final String sector;
+  final int neighborCellCount;
 
   const CellularTelemetry({
-    this.carrier = 'Jio True5G',
-    this.simOperator = 'Jio',
+    this.carrier = 'Unavailable',
+    this.simOperator = 'Unavailable',
+    this.simSlot,
+    this.mccMnc,
     this.isRoaming = false,
-    this.networkType = '5G NR',
-    this.is5G = true,
-    this.nrState = 'CONNECTED (SA)',
-    this.nrFrequency = 'High (Sub-6 GHz)',
-    this.bandName = 'n78 (3500 MHz)',
-    this.cid = 248912,
-    this.pci = 312,
-    this.tac = 48102,
-    this.rsrp = -86,
-    this.rsrq = -10,
-    this.sinr = 18.5,
-    this.timingAdvance = 4,
-    this.estimatedTowerDistanceMeters = 312,
-    this.towerProximity = 'Direct Rooftop Tower (~312m)',
-    this.sector = 'Sector Alpha (60° NE)',
+    this.hasSim = false,
+    this.networkType = 'Unavailable',
+    this.is5G = false,
+    this.is4G = false,
+    this.is3G = false,
+    this.nrState = 'UNAVAILABLE',
+    this.bandName,
+    this.arfcn,
+    this.bandwidthMhz,
+    this.cid,
+    this.enbOrGnbId,
+    this.sectorId,
+    this.pci,
+    this.tac,
+    this.rsrp,
+    this.rsrq,
+    this.sinr,
+    this.timingAdvance,
+    this.estimatedTowerDistanceMeters,
+    this.distanceSource = 'Unavailable',
+    this.towerProximity = 'Checking live telemetry...',
+    this.neighborCellCount = 0,
   });
 
   factory CellularTelemetry.fromMap(Map<dynamic, dynamic>? map) {
     if (map == null) return const CellularTelemetry();
     return CellularTelemetry(
-      carrier: map['carrier'] as String? ?? 'Jio True5G',
-      simOperator: map['simOperator'] as String? ?? 'Jio',
+      carrier: map['carrier'] as String? ?? 'Unavailable',
+      simOperator: map['simOperator'] as String? ?? 'Unavailable',
+      simSlot: map['simSlot'] as String?,
+      mccMnc: map['mccMnc'] as String?,
       isRoaming: map['isRoaming'] as bool? ?? false,
-      networkType: map['networkType'] as String? ?? '5G NR',
-      is5G: map['is5G'] as bool? ?? true,
-      nrState: map['nrState'] as String? ?? 'CONNECTED (SA)',
-      nrFrequency: map['nrFrequency'] as String? ?? 'High (Sub-6 GHz)',
-      bandName: map['5gBand'] as String? ?? 'n78 (3500 MHz)',
-      cid: (map['cid'] as num?)?.toInt() ?? 248912,
-      pci: (map['pci'] as num?)?.toInt() ?? 312,
-      tac: (map['tac'] as num?)?.toInt() ?? 48102,
-      rsrp: (map['rsrp'] as num?)?.toInt() ?? -86,
-      rsrq: (map['rsrq'] as num?)?.toInt() ?? -10,
-      sinr: (map['sinr'] as num?)?.toDouble() ?? 18.5,
-      timingAdvance: (map['timingAdvance'] as num?)?.toInt() ?? 4,
-      estimatedTowerDistanceMeters: (map['estimatedTowerDistanceMeters'] as num?)?.toInt() ?? 312,
-      towerProximity: map['towerProximity'] as String? ?? 'Direct Rooftop Tower (~312m)',
-      sector: map['sector'] as String? ?? 'Sector Alpha (60° NE)',
+      hasSim: map['hasSim'] as bool? ?? true,
+      networkType: map['networkType'] as String? ?? 'Unavailable',
+      is5G: map['is5G'] as bool? ?? false,
+      is4G: map['is4G'] as bool? ?? false,
+      is3G: map['is3G'] as bool? ?? false,
+      nrState: map['nrState'] as String? ?? 'UNAVAILABLE',
+      bandName: map['bandName'] as String?,
+      arfcn: (map['arfcn'] as num?)?.toInt(),
+      bandwidthMhz: (map['bandwidthMhz'] as num?)?.toDouble(),
+      cid: map['cid']?.toString(),
+      enbOrGnbId: (map['enbOrGnbId'] as num?)?.toInt(),
+      sectorId: (map['sectorId'] as num?)?.toInt(),
+      pci: (map['pci'] as num?)?.toInt(),
+      tac: (map['tac'] as num?)?.toInt(),
+      rsrp: (map['rsrp'] as num?)?.toInt(),
+      rsrq: (map['rsrq'] as num?)?.toInt(),
+      sinr: (map['sinr'] as num?)?.toDouble(),
+      timingAdvance: (map['timingAdvance'] as num?)?.toInt(),
+      estimatedTowerDistanceMeters: (map['estimatedTowerDistanceMeters'] as num?)?.toInt(),
+      distanceSource: map['distanceSource'] as String? ?? 'Unavailable',
+      towerProximity: map['towerProximity'] as String? ?? 'Unavailable',
+      neighborCellCount: (map['neighborCellCount'] as num?)?.toInt() ?? 0,
     );
   }
 }
 
+class NetworkModeApplyResult {
+  final bool appliedDirectly;
+  final bool openedRadioMenu;
+  final String recommendedChoice;
+
+  const NetworkModeApplyResult({
+    this.appliedDirectly = false,
+    this.openedRadioMenu = false,
+    this.recommendedChoice = '',
+  });
+}
+
 class NetworkTelemetry {
-  final String connectionType; // WIFI, CELLULAR, ETHERNET, VPN
+  final bool isLoaded;
+  final String connectionType; // WIFI, CELLULAR, ETHERNET, VPN, DISCONNECTED
   final bool isConnected;
   final bool isVpnActive;
+  final bool hasLocationPermission;
+  final bool hasPhoneStatePermission;
+  final bool isLocationEnabled;
+  final RadioCapabilities capabilities;
   final WifiTelemetry wifi;
   final CellularTelemetry cellular;
 
   const NetworkTelemetry({
-    this.connectionType = 'CELLULAR',
-    this.isConnected = true,
+    this.isLoaded = false,
+    this.connectionType = 'DISCONNECTED',
+    this.isConnected = false,
     this.isVpnActive = false,
+    this.hasLocationPermission = false,
+    this.hasPhoneStatePermission = false,
+    this.isLocationEnabled = true,
+    this.capabilities = const RadioCapabilities(),
     this.wifi = const WifiTelemetry(),
     this.cellular = const CellularTelemetry(),
   });
 
   factory NetworkTelemetry.fromMap(Map<dynamic, dynamic> map) {
     return NetworkTelemetry(
-      connectionType: map['connectionType'] as String? ?? 'CELLULAR',
-      isConnected: map['isConnected'] as bool? ?? true,
+      isLoaded: true,
+      connectionType: map['connectionType'] as String? ?? 'DISCONNECTED',
+      isConnected: map['isConnected'] as bool? ?? false,
       isVpnActive: map['isVpnActive'] as bool? ?? false,
+      hasLocationPermission: map['hasLocationPermission'] as bool? ?? false,
+      hasPhoneStatePermission: map['hasPhoneStatePermission'] as bool? ?? false,
+      isLocationEnabled: map['isLocationEnabled'] as bool? ?? true,
+      capabilities: RadioCapabilities.fromMap(map['capabilities'] as Map<dynamic, dynamic>?),
       wifi: WifiTelemetry.fromMap(map['wifi'] as Map<dynamic, dynamic>?),
       cellular: CellularTelemetry.fromMap(map['cellular'] as Map<dynamic, dynamic>?),
     );
@@ -248,14 +338,35 @@ class NetworkSpeedService {
     }
   }
 
-  /// Sets preferred cellular network mode (NR_ONLY, LTE_ONLY, GSM_ONLY, AUTO)
-  Future<bool> setPreferredNetworkMode(String mode) async {
+  /// Requests Location + Phone State permissions for real cellular/tower metrics.
+  Future<bool> requestCellularPermissions() async {
     try {
-      final res = await _channel.invokeMethod<bool>('setPreferredNetworkMode', {'mode': mode});
+      final res = await _channel.invokeMethod<bool>('requestCellularPermissions');
       return res ?? false;
     } catch (_) {
       return false;
     }
+  }
+
+  /// Sets preferred cellular network mode (NR_ONLY, LTE_ONLY, WCDMA_ONLY, GSM_ONLY, AUTO)
+  Future<NetworkModeApplyResult> setPreferredNetworkMode(String mode) async {
+    try {
+      final res = await _channel.invokeMethod<dynamic>(
+        'setPreferredNetworkMode',
+        {'mode': mode},
+      );
+      if (res is Map) {
+        return NetworkModeApplyResult(
+          appliedDirectly: res['appliedDirectly'] as bool? ?? false,
+          openedRadioMenu: res['openedRadioMenu'] as bool? ?? false,
+          recommendedChoice: res['recommendedChoice'] as String? ?? '',
+        );
+      }
+      if (res is bool) {
+        return NetworkModeApplyResult(appliedDirectly: res);
+      }
+    } catch (_) {}
+    return const NetworkModeApplyResult();
   }
 
   /// Cancels any in-flight test

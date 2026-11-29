@@ -52,8 +52,8 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
   Ticker? _gaugeTicker;
   Duration _lastTickerElapsed = Duration.zero;
 
-  // Preferred Network Modes: 'LOCK_5G', 'BATTERY_SAVER', 'ULTRA_SAVER', 'GLOBAL_AUTO'
-  String _selectedNetworkMode = 'LOCK_5G';
+  // Preferred Network Modes: 'LOCK_5G', 'LOCK_4G', 'LOCK_3G', 'ULTRA_SAVER', 'GLOBAL_AUTO'
+  String _selectedNetworkMode = 'GLOBAL_AUTO';
   bool _isRefreshingNetwork = false;
 
   @override
@@ -220,34 +220,39 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     );
   }
 
-  /// In-App Preferred Network Mode Selection & Force 5G
+  /// Opens or requests preferred cellular mode strictly tailored to device hardware.
   Future<void> _selectNetworkMode(String modeKey) async {
     SoundService().playTap();
     setState(() {
       _selectedNetworkMode = modeKey;
     });
 
+    final caps = _telemetry.capabilities;
     String technicalMode = 'AUTO';
-    String message = 'Global Auto Roaming enabled';
-    if (modeKey == 'LOCK_5G') {
+    if (modeKey == 'LOCK_5G' && caps.supports5G) {
       technicalMode = 'NR_ONLY';
-      message = 'Locked to 5G Standalone (NR Only)';
-    } else if (modeKey == 'BATTERY_SAVER') {
-      technicalMode = 'LTE_ONLY';
-      message = 'Battery Saver: 4G LTE Only Active';
+    } else if (modeKey == 'LOCK_4G' || modeKey == 'BATTERY_SAVER') {
+      technicalMode = caps.supports4G ? 'LTE_ONLY' : 'AUTO';
+    } else if (modeKey == 'LOCK_3G') {
+      technicalMode = caps.supports3G ? 'WCDMA_ONLY' : 'AUTO';
     } else if (modeKey == 'ULTRA_SAVER') {
-      technicalMode = 'GSM_ONLY';
-      message = 'Ultra Battery Saver: 2G GSM Only Active';
+      technicalMode = caps.supports2G ? 'GSM_ONLY' : 'AUTO';
     }
 
-    await _speedService.setPreferredNetworkMode(technicalMode);
+    final applyRes = await _speedService.setPreferredNetworkMode(technicalMode);
     if (!mounted) return;
 
     _fetchTelemetry();
+    final String msg = applyRes.appliedDirectly
+        ? 'Preferred network updated (${applyRes.recommendedChoice})'
+        : applyRes.openedRadioMenu
+            ? 'In Phone Info, choose "${applyRes.recommendedChoice}" under Preferred Network Type'
+            : 'System restricts direct radio locking; select ${applyRes.recommendedChoice} in Mobile Network settings';
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          message,
+          msg,
           style: GoogleFonts.plusJakartaSans(
             color: Colors.white,
             fontWeight: FontWeight.w700,
@@ -257,9 +262,17 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
         backgroundColor: widget.theme.primary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 2),
+        duration: const Duration(seconds: 3),
       ),
     );
+  }
+
+  Future<void> _requestPermissions() async {
+    SoundService().playClick();
+    await _speedService.requestCellularPermissions();
+    if (mounted) {
+      await _fetchTelemetry();
+    }
   }
 
   @override
@@ -534,10 +547,113 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
   }
 
   // ===========================================================================
-  // 2. REFRESH NETWORK & FORCE 5G ACTIONS + PREFERRED NETWORK MODES
+  // 2. REFRESH NETWORK & HARDWARE-CAPABLE RADIO LOCK OPTIONS (5G / 4G / 3G)
   // ===========================================================================
   Widget _buildNetworkActionsAndModes(StationeryTheme theme) {
-    final is5gLocked = _selectedNetworkMode == 'LOCK_5G';
+    final caps = _telemetry.capabilities;
+
+    // Determine primary hardware-supported generation lock option
+    String? primaryModeKey;
+    String primaryBtnLabel = 'Radio Info';
+    IconData primaryBtnIcon = Icons.cell_tower_rounded;
+    if (_telemetry.isLoaded && caps.supportsCellular) {
+      if (caps.supports5G) {
+        primaryModeKey = 'LOCK_5G';
+        primaryBtnLabel = _selectedNetworkMode == 'LOCK_5G'
+            ? '5G Lock (NR Only)'
+            : 'Force 5G';
+        primaryBtnIcon = Icons.five_g_rounded;
+      } else if (caps.supports4G) {
+        primaryModeKey = 'LOCK_4G';
+        primaryBtnLabel = _selectedNetworkMode == 'LOCK_4G'
+            ? '4G Lock (LTE)'
+            : 'Force 4G';
+        primaryBtnIcon = Icons.four_g_mobiledata_rounded;
+      } else if (caps.supports3G) {
+        primaryModeKey = 'LOCK_3G';
+        primaryBtnLabel = _selectedNetworkMode == 'LOCK_3G'
+            ? '3G Lock (WCDMA)'
+            : 'Force 3G';
+        primaryBtnIcon = Icons.three_g_mobiledata_rounded;
+      } else if (caps.supports2G) {
+        primaryModeKey = 'ULTRA_SAVER';
+        primaryBtnLabel = 'Force 2G';
+        primaryBtnIcon = Icons.signal_cellular_alt_1_bar_rounded;
+      }
+    }
+
+    final bool primarySelected =
+        primaryModeKey != null && _selectedNetworkMode == primaryModeKey;
+
+    // Build only mode tiles supported by THIS device's actual modem
+    final List<Widget> modeTiles = [];
+    if (caps.supports5G) {
+      modeTiles.add(_buildNetworkModeTile(
+        key: const ValueKey('mode_tile_5g'),
+        modeKey: 'LOCK_5G',
+        title: 'Lock 5G',
+        meaning: '5G Standalone (NR)',
+        genBadge: '5G',
+        techAcronym: 'NR only',
+        accentColor: const Color(0xFF10B981),
+        theme: theme,
+      ));
+    }
+    if (caps.supports4G) {
+      modeTiles.add(_buildNetworkModeTile(
+        key: const ValueKey('mode_tile_4g'),
+        modeKey: 'LOCK_4G',
+        title: caps.supports5G ? '4G LTE Saver' : 'Lock 4G',
+        meaning: '4G LTE Only',
+        genBadge: '4G',
+        techAcronym: 'LTE only',
+        accentColor: const Color(0xFFF59E0B),
+        theme: theme,
+      ));
+    }
+    if (caps.supports3G) {
+      modeTiles.add(_buildNetworkModeTile(
+        key: const ValueKey('mode_tile_3g'),
+        modeKey: 'LOCK_3G',
+        title: (!caps.supports5G && !caps.supports4G) ? 'Lock 3G' : '3G WCDMA',
+        meaning: '3G UMTS / HSPA',
+        genBadge: '3G',
+        techAcronym: 'WCDMA only',
+        accentColor: const Color(0xFF8B5CF6),
+        theme: theme,
+      ));
+    }
+    if (caps.supports2G && modeTiles.length < 3) {
+      modeTiles.add(_buildNetworkModeTile(
+        key: const ValueKey('mode_tile_2g'),
+        modeKey: 'ULTRA_SAVER',
+        title: 'Emergency 2G',
+        meaning: 'Low Power Voice',
+        genBadge: '2G',
+        techAcronym: 'GSM only',
+        accentColor: const Color(0xFFEF4444),
+        theme: theme,
+      ));
+    }
+
+    final List<String> autoGens = [
+      if (caps.supports5G) '5G',
+      if (caps.supports4G) '4G',
+      if (caps.supports3G) '3G',
+      if (caps.supports2G) '2G',
+    ];
+    if (_telemetry.isLoaded && caps.supportsCellular) {
+      modeTiles.add(_buildNetworkModeTile(
+        key: const ValueKey('mode_tile_auto'),
+        modeKey: 'GLOBAL_AUTO',
+        title: 'Auto Mode',
+        meaning: 'Best Coverage',
+        genBadge: autoGens.isEmpty ? 'AUTO' : autoGens.join('/'),
+        techAcronym: 'Preferred Auto',
+        accentColor: const Color(0xFF3B82F6),
+        theme: theme,
+      ));
+    }
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -549,10 +665,9 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Row with Refresh Network & Force 5G buttons side by side
           Row(
             children: [
-              // A. Refresh Network Button (In-app, no external settings thrown)
+              // A. Refresh Network Button
               Expanded(
                 child: BouncyTap(
                   onTap: _isRefreshingNetwork ? null : _handleRefreshNetwork,
@@ -598,118 +713,133 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
                 ),
               ),
 
-              const SizedBox(width: 8),
-
-              // B. Force 5G Toggle Action Button
-              Expanded(
-                child: BouncyTap(
-                  onTap: () => _selectNetworkMode(
-                      is5gLocked ? 'GLOBAL_AUTO' : 'LOCK_5G'),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 11),
-                    decoration: BoxDecoration(
-                      color: is5gLocked
-                          ? const Color(0xFF10B981)
-                          : theme.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(13),
-                      border: Border.all(
-                        color: is5gLocked
-                            ? const Color(0xFF10B981)
-                            : theme.primary.withValues(alpha: 0.35),
-                        width: 1.1,
-                      ),
+              if (primaryModeKey != null) ...[
+                const SizedBox(width: 8),
+                // B. Hardware-Matched Radio Lock Action Button (5G ONLY on 5G devices)
+                Expanded(
+                  child: BouncyTap(
+                    key: const ValueKey('primary_radio_lock_btn'),
+                    onTap: () => _selectNetworkMode(
+                      primarySelected ? 'GLOBAL_AUTO' : primaryModeKey!,
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.five_g_rounded,
-                          size: 18,
-                          color: is5gLocked ? Colors.white : theme.primary,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      decoration: BoxDecoration(
+                        color: primarySelected
+                            ? const Color(0xFF10B981)
+                            : theme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(
+                          color: primarySelected
+                              ? const Color(0xFF10B981)
+                              : theme.primary.withValues(alpha: 0.35),
+                          width: 1.1,
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          is5gLocked ? '5G Locked (SA)' : 'Force 5G',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: is5gLocked ? Colors.white : theme.primary,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            primaryBtnIcon,
+                            size: 18,
+                            color: primarySelected ? Colors.white : theme.primary,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              primaryBtnLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: primarySelected
+                                    ? Colors.white
+                                    : theme.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
 
-          const SizedBox(height: 12),
-
-          // Preferred Network Modes Grid (4 distinct modes with meaning & network badges)
-          Row(
-            children: [
-              Expanded(
-                child: _buildNetworkModeTile(
-                  modeKey: 'LOCK_5G',
-                  title: 'Lock 5G',
-                  meaning: '5G Standalone (NR)',
-                  genBadge: '5G',
-                  techAcronym: 'NR only',
-                  accentColor: const Color(0xFF10B981),
-                  theme: theme,
+          if (!_telemetry.isLoaded) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Checking device cellular capabilities...',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: theme.textSecondary,
+              ),
+            ),
+          ] else if (!caps.supportsCellular) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: theme.bg,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: theme.border),
+              ),
+              child: Text(
+                'No cellular modem detected on this device (Wi-Fi / Ethernet only).',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: theme.textSecondary,
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildNetworkModeTile(
-                  modeKey: 'BATTERY_SAVER',
-                  title: 'Battery Saver',
-                  meaning: '4G LTE Stable',
-                  genBadge: '4G',
-                  techAcronym: 'LTE only',
-                  accentColor: const Color(0xFFF59E0B),
-                  theme: theme,
+            ),
+          ] else ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Icon(Icons.verified_rounded, size: 13, color: theme.primary),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    caps.supports5G
+                        ? '5G NR Hardware Supported · ${caps.source}'
+                        : 'Max Hardware Support: ${caps.maxSupportedGen} (5G not supported) · ${caps.source}',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.textSecondary,
+                    ),
+                  ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < modeTiles.length; i += 2) ...[
+              if (i > 0) const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: modeTiles[i]),
+                  if (i + 1 < modeTiles.length) ...[
+                    const SizedBox(width: 8),
+                    Expanded(child: modeTiles[i + 1]),
+                  ] else
+                    const Spacer(),
+                ],
               ),
             ],
-          ),
-
-          const SizedBox(height: 8),
-
-          Row(
-            children: [
-              Expanded(
-                child: _buildNetworkModeTile(
-                  modeKey: 'ULTRA_SAVER',
-                  title: 'Ultra Saver',
-                  meaning: 'Low Power Emergency',
-                  genBadge: '2G',
-                  techAcronym: 'GSM only',
-                  accentColor: const Color(0xFFEF4444),
-                  theme: theme,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildNetworkModeTile(
-                  modeKey: 'GLOBAL_AUTO',
-                  title: 'Auto Roaming',
-                  meaning: 'Best Coverage',
-                  genBadge: '5G/4G/2G',
-                  techAcronym: 'NR/LTE/GSM',
-                  accentColor: const Color(0xFF3B82F6),
-                  theme: theme,
-                ),
-              ),
-            ],
-          ),
+          ],
         ],
       ),
     );
   }
 
   Widget _buildNetworkModeTile({
+    Key? key,
     required String modeKey,
     required String title,
     required String meaning,
@@ -721,6 +851,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     final isSelected = _selectedNetworkMode == modeKey;
 
     return BouncyTap(
+      key: key,
       onTap: () => _selectNetworkMode(modeKey),
       scaleFraction: 0.96,
       child: AnimatedContainer(
@@ -799,12 +930,43 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
   }
 
   // ===========================================================================
-  // 3. CELLULAR RADIO 5G/4G TELEMETRY CARD
+  // 3. ACCURATE CARRIER & CELLULAR RADIO TELEMETRY CARD
   // ===========================================================================
   Widget _buildCellularRadioCard(StationeryTheme theme) {
     final cell = _telemetry.cellular;
+    final caps = _telemetry.capabilities;
+    final bool needsPerm = _telemetry.isLoaded &&
+        caps.supportsCellular &&
+        (!_telemetry.hasLocationPermission || !_telemetry.hasPhoneStatePermission);
+    final bool locOff = _telemetry.isLoaded &&
+        caps.supportsCellular &&
+        _telemetry.hasLocationPermission &&
+        !_telemetry.isLocationEnabled;
+
+    final String statusBadge = !_telemetry.isLoaded
+        ? 'CHECKING...'
+        : !caps.supportsCellular
+            ? 'NO MODEM'
+            : !cell.hasSim
+                ? 'NO SIM'
+                : cell.networkType.toUpperCase();
+
+    final String simDisplay = cell.simSlot != null
+        ? '${cell.simOperator} (${cell.simSlot})'
+        : cell.simOperator;
+    final String channelBw = cell.arfcn != null
+        ? (cell.bandwidthMhz != null
+            ? '${cell.arfcn} · ${cell.bandwidthMhz!.toStringAsFixed(0)} MHz'
+            : '${cell.arfcn}')
+        : '--';
+    final String signalStr = cell.rsrp != null ? '${cell.rsrp} dBm' : '--';
+    final String qualityStr = [
+      if (cell.rsrq != null) 'RSRQ ${cell.rsrq} dB',
+      if (cell.sinr != null) 'SINR ${cell.sinr!.toStringAsFixed(1)} dB',
+    ].join(' · ');
 
     return Container(
+      key: const ValueKey('cellular_radio_card'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: theme.cardBg,
@@ -826,7 +988,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'CELLULAR RADIO 5G/4G',
+                    'CARRIER & CELLULAR',
                     style: GoogleFonts.jetBrainsMono(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
@@ -836,37 +998,124 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
                   ),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: theme.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  cell.is5G ? '5G SA ACTIVE' : '4G LTE-A',
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: theme.primary,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: theme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    statusBadge,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.primary,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
 
+          if (needsPerm || locOff) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline_rounded,
+                      size: 16, color: Color(0xFFF59E0B)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      needsPerm
+                          ? 'Grant Location & Phone permissions to read live Band, Tower ID & Signal.'
+                          : 'Turn on Device Location so Android reports live Tower ID & Band.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: theme.text,
+                      ),
+                    ),
+                  ),
+                  if (needsPerm) ...[
+                    const SizedBox(width: 8),
+                    BouncyTap(
+                      onTap: _requestPermissions,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF59E0B),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'GRANT',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
           const SizedBox(height: 12),
 
           _buildSpecRow(
-              'Carrier', cell.carrier, 'Radio Tech', cell.networkType, theme),
+            'Carrier Network',
+            cell.isRoaming ? '${cell.carrier} (Roaming)' : cell.carrier,
+            'Data SIM',
+            simDisplay,
+            theme,
+          ),
           const SizedBox(height: 7),
-          _buildSpecRow('5G NR State', cell.nrState, 'NR Frequency',
-              cell.nrFrequency, theme),
+          _buildSpecRow(
+            'Active Radio',
+            cell.networkType,
+            'PLMN (MCC-MNC)',
+            cell.mccMnc ?? '--',
+            theme,
+          ),
           const SizedBox(height: 7),
-          _buildSpecRow('Operating Band', cell.bandName, 'Signal Quality',
-              '${cell.rsrp} dBm (RSRQ: ${cell.rsrq})', theme),
+          _buildSpecRow(
+            caps.supports5G ? '5G NR State' : 'Max Radio Support',
+            caps.supports5G ? cell.nrState : '${caps.maxSupportedGen} Only (No 5G)',
+            'Operating Band',
+            cell.bandName ?? '--',
+            theme,
+          ),
           const SizedBox(height: 7),
-          _buildSpecRow('Cell Identifiers', 'CID: ${cell.cid} • PCI: ${cell.pci}',
-              'TAC / Area', 'TAC: ${cell.tac}', theme),
+          _buildSpecRow(
+            'ARFCN / Bandwidth',
+            channelBw,
+            'Signal Strength',
+            signalStr,
+            theme,
+          ),
+          const SizedBox(height: 7),
+          _buildSpecRow(
+            'Signal Quality',
+            qualityStr.isNotEmpty ? qualityStr : '--',
+            'Cell ID / PCI · TAC',
+            '${cell.cid ?? "--"} / ${cell.pci ?? "--"} · ${cell.tac ?? "--"}',
+            theme,
+          ),
         ],
       ),
     );
@@ -950,13 +1199,37 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
   }
 
   // ===========================================================================
-  // 4. NEAREST CELL TOWER DISTANCE & RF TRIANGULATION CARD
+  // 4. ACCURATE CELL TOWER & SIGNAL TELEMETRY CARD (ZERO FAKE NUMBERS)
   // ===========================================================================
   Widget _buildNearestTowerCard(StationeryTheme theme) {
     final cell = _telemetry.cellular;
-    final distanceMeters = cell.estimatedTowerDistanceMeters;
+    final int? distanceMeters = cell.estimatedTowerDistanceMeters;
+
+    final String heroValue;
+    final String heroUnit;
+    if (distanceMeters != null) {
+      heroValue = distanceMeters < 1000
+          ? '$distanceMeters'
+          : (distanceMeters / 1000.0).toStringAsFixed(2);
+      heroUnit = distanceMeters < 1000 ? 'm (via TA)' : 'km (via TA)';
+    } else if (cell.rsrp != null) {
+      heroValue = '${cell.rsrp}';
+      heroUnit = 'dBm';
+    } else {
+      heroValue = '--';
+      heroUnit = '';
+    }
+
+    final String nodeLabel = cell.is5G ? 'gNB' : 'eNB';
+    final String nodePart =
+        cell.enbOrGnbId != null ? '$nodeLabel ${cell.enbOrGnbId}' : '$nodeLabel --';
+    final String sectorPart =
+        cell.sectorId != null ? 'Sector ${cell.sectorId}' : 'PCI ${cell.pci ?? "--"}';
+    final String taPart =
+        cell.timingAdvance != null ? 'TA=${cell.timingAdvance}' : 'TA N/A';
 
     return Container(
+      key: const ValueKey('cell_tower_card'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: theme.cardBg,
@@ -971,15 +1244,33 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
               const Icon(Icons.radar_rounded,
                   size: 19, color: Color(0xFF10B981)),
               const SizedBox(width: 8),
-              Text(
-                'NEAREST CELL TOWER DISTANCE',
-                style: GoogleFonts.jetBrainsMono(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                  color: theme.textSecondary,
+              Expanded(
+                child: Text(
+                  'SERVING CELL TOWER INFO',
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: theme.textSecondary,
+                  ),
                 ),
               ),
+              if (cell.neighborCellCount > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(
+                    '${cell.neighborCellCount} CELLS',
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF10B981),
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -1008,32 +1299,32 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
                       textBaseline: TextBaseline.alphabetic,
                       children: [
                         Text(
-                          distanceMeters < 1000
-                              ? '$distanceMeters'
-                              : (distanceMeters / 1000.0).toStringAsFixed(2),
+                          heroValue,
                           style: GoogleFonts.jetBrainsMono(
                             fontSize: 26,
                             fontWeight: FontWeight.w900,
                             color: theme.text,
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Text(
-                          distanceMeters < 1000 ? 'meters away' : 'kilometers',
-                          style: GoogleFonts.jetBrainsMono(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF10B981),
+                        if (heroUnit.isNotEmpty) ...[
+                          const SizedBox(width: 5),
+                          Text(
+                            heroUnit,
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF10B981),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 2),
                     Text(
                       cell.towerProximity,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
                         color: theme.textSecondary,
                       ),
                     ),
@@ -1057,7 +1348,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${cell.sector} · Timing Advance: TA=${cell.timingAdvance} · 3GPP 38.901 RF Path-Loss',
+                    '$nodePart · $sectorPart · $taPart · ${cell.distanceSource}',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
