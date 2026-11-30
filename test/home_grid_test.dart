@@ -193,4 +193,52 @@ void main() {
     PedometerSensorService().dispose();
     await WeatherTelemetryService().resetFromCacheForTest();
   });
+
+  testWidgets(
+      'HomeScreen uses a blurred translucent faded header above full edge-to-edge scrollable content',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final headerFinder = find.byKey(const ValueKey<String>('home_blurred_header'));
+    expect(headerFinder, findsOneWidget);
+    expect(
+      find.descendant(of: headerFinder, matching: find.byType(BackdropFilter)),
+      findsWidgets,
+    );
+
+    final scrollFinder = find.byType(SingleChildScrollView).first;
+    final scrollRect = tester.getRect(scrollFinder);
+    final headerRect = tester.getRect(headerFinder);
+    // Scroll container starts edge-to-edge at y=0 directly behind the blurred header
+    expect(scrollRect.top, closeTo(0.0, 1.0));
+    expect(headerRect.top, closeTo(0.0, 1.0));
+
+    final double initialCalcTop =
+        tester.getRect(find.byKey(const ValueKey('tool_card_calc'))).top;
+    expect(initialCalcTop, greaterThan(headerRect.bottom));
+
+    // Scrolling moves content smoothly behind the blurred faded header toward the top edge
+    await tester.drag(scrollFinder, const Offset(0, -320));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final double scrolledCalcTop =
+        tester.getRect(find.byKey(const ValueKey('tool_card_calc'))).top;
+    expect(scrolledCalcTop, lessThan(headerRect.bottom));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
 }

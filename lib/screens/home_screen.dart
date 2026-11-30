@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -1095,6 +1096,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final isDark = theme.isDark;
+    final mqPadding = MediaQuery.paddingOf(context);
+    final double topInset = mqPadding.top;
+    final double bottomInset = mqPadding.bottom;
 
     return GestureDetector(
       onTap: () {
@@ -1106,21 +1110,23 @@ class _HomeScreenState extends State<HomeScreen> {
       behavior: HitTestBehavior.translucent,
       child: Scaffold(
         backgroundColor: theme.bg,
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              // 1. Top Bar with Logo & Settings Button
-              _buildTopBar(isDark),
-
-              // 2. Main Scrollable Content (No bottom nav bar!)
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  child: Column(
+        body: Stack(
+          children: [
+            // Edge-to-edge scrollable content passing cleanly behind status bar & blurred Tooler header
+            Positioned.fill(
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: BouncingScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  topInset + 70.0,
+                  20,
+                  bottomInset + 40.0,
+                ),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
@@ -1133,73 +1139,137 @@ class _HomeScreenState extends State<HomeScreen> {
                     // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
                     _buildToolsGrid(isDark),
 
-                    const SizedBox(height: 40),
+                    const SizedBox(height: 12),
                   ],
                 ),
               ),
             ),
+
+            // 1. Floating Blurred, Translucent & Soft-Faded Header (no solid background or hard edge)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: _buildTopBar(isDark, topInset: topInset),
+            ),
           ],
         ),
-      ),
       ),
     );
   }
 
   /// -------------------------------------------------------------------------
-  /// 1. Top Bar: Custom 2D Monogram + Brand + Settings Button
+  /// 1. Floating Header: Frosted Glass Blur + Soft Bottom Fade + Logo & Settings
   /// -------------------------------------------------------------------------
-  Widget _buildTopBar(bool isDark) {
+  Widget _buildTopBar(bool isDark, {required double topInset}) {
     final theme = widget.theme;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      color: theme.bg,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          ToolerLogo(
-            height: 36,
-            color: theme.text,
-            accentColor: theme.primary,
-            onTap: () {
-              if (_scrollController.hasClients) {
-                _scrollController.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeOutCubic,
-                );
-              }
-            },
-          ),
-
-          // Settings Action Button (opens modern settings with bouncy tactile pop)
-          BouncyTap(
-            onTap: _openSettings,
-            scaleFraction: 0.88,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: theme.cardBg,
-                shape: BoxShape.circle,
-                border: Border.all(color: theme.border, width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
+    return Stack(
+      key: const ValueKey<String>('home_blurred_header'),
+      clipBehavior: Clip.none,
+      children: [
+        // Progressive soft-feathered frosted blur backdrop (lets touches pass through to scroll view)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 18,
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                      child: const ColoredBox(color: Colors.transparent),
+                    ),
                   ),
-                ],
-              ),
-              child: Icon(
-                Icons.tune_rounded,
-                size: 20,
-                color: theme.text,
-              ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 6,
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                      child: const ColoredBox(color: Colors.transparent),
+                    ),
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        theme.bg.withValues(alpha: isDark ? 0.58 : 0.68),
+                        theme.bg.withValues(alpha: isDark ? 0.34 : 0.42),
+                        theme.bg.withValues(alpha: isDark ? 0.12 : 0.16),
+                        theme.bg.withValues(alpha: 0.0),
+                      ],
+                      stops: const [0.0, 0.52, 0.80, 1.0],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+
+        // Crisp Tooler Monogram & Settings Control floating above the frosted fade
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, topInset + 10, 20, 22),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              ToolerLogo(
+                height: 36,
+                color: theme.text,
+                accentColor: theme.primary,
+                onTap: () {
+                  if (_scrollController.hasClients) {
+                    _scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 320),
+                      curve: Curves.easeOutCubic,
+                    );
+                  }
+                },
+              ),
+
+              // Settings Action Button with translucent frosted finish
+              BouncyTap(
+                onTap: _openSettings,
+                scaleFraction: 0.88,
+                child: ClipOval(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: theme.cardBg.withValues(alpha: isDark ? 0.55 : 0.70),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: theme.border.withValues(alpha: 0.72),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.tune_rounded,
+                        size: 20,
+                        color: theme.text,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
