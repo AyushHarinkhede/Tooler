@@ -1035,6 +1035,9 @@ open class MainActivity : FlutterActivity() {
                 "requestOverlayPermission" -> {
                     result.success(ToolerAlertEngine.openOverlayPermissionSettings(applicationContext))
                 }
+                "openAppInfoSettings" -> {
+                    result.success(ToolerAlertEngine.openAppInfoSettings(applicationContext))
+                }
                 "requestFullScreenIntentPermission" -> {
                     result.success(ToolerAlertEngine.openFullScreenIntentSettings(applicationContext))
                 }

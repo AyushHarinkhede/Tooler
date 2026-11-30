@@ -216,11 +216,10 @@ class ToolerAlertService : Service() {
             val canOverlay = Settings.canDrawOverlays(this)
             if (isLockedOrOff || canOverlay) {
                 startActivity(uiIntent)
-            } else {
-                // On unlocked Home Screen without overlay grant, still try launching from AlarmClock context;
-                // high-priority fullScreenIntent heads-up banner remains immediately accessible if OS defers it.
-                startActivity(uiIntent)
             }
+            // When unlocked without Display over other apps (e.g. Android 15 Restricted Settings),
+            // foreground service + PRIORITY_MAX CATEGORY_ALARM notification with DISMISS/SNOOZE &
+            // fullScreenIntent delivers the alert banner cleanly without requiring overlay access.
         } catch (_: Exception) {
         }
     }

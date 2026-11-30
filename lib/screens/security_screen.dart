@@ -519,9 +519,12 @@ class _SecurityScreenState extends State<SecurityScreen>
     final theme = widget.theme;
     final isUsage = targetPermission == 'usage';
     final isNotif = targetPermission == 'notifications';
-    final permName = isUsage
-        ? 'Usage Access (Active Apps)'
-        : (isNotif ? 'Notification Access' : 'Usage & Notification Access');
+    final isOverlay = targetPermission == 'overlay';
+    final permName = isOverlay
+        ? 'Display over other apps'
+        : (isUsage
+            ? 'Usage Access (Active Apps)'
+            : (isNotif ? 'Notification Access' : 'Usage & Notification Access'));
 
     await showModalBottomSheet(
       context: context,
@@ -596,11 +599,10 @@ class _SecurityScreenState extends State<SecurityScreen>
                 border: Border.all(color: theme.border),
               ),
               child: Text(
-                'Android 13+ locks Usage & Notification toggles ("Controlled by restricted setting") for APK-installed apps.\n\n'
-                '1. Tap "Open Tooler App Info" below.\n'
-                '2. Tap the 3-dot menu (⋮) in the top-right corner.\n'
-                '3. Tap "Allow restricted settings" and verify with PIN/fingerprint.\n'
-                '4. Return and turn ON the toggle.',
+                'Android 13-15 locks Usage, Notification & Display over other apps toggles ("App was denied access / Controlled by restricted setting") for APK-installed apps.\n\n'
+                '1. Attempt opening the permission toggle once so Android registers the request.\n'
+                '2. Tap "Open Tooler App Info" below, then tap the 3-dot menu (⋮) -> "Allow restricted settings" and verify PIN/fingerprint.\n'
+                '3. Return to the permission screen and turn ON the toggle.',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 12.5,
                   height: 1.45,

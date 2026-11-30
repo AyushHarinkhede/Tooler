@@ -463,4 +463,78 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets(
+      'AlarmScreen shows Android 13-15 Display over other apps Restricted Unlock guide with App Info (⋮) and dismiss option',
+      (WidgetTester tester) async {
+    const MethodChannel alertsChannel =
+        MethodChannel('com.tooler.tooler/alerts');
+    final List<String> invokedMethods = [];
+
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      alertsChannel,
+      (MethodCall call) async {
+        invokedMethods.add(call.method);
+        if (call.method == 'getAlertPermissionsStatus') {
+          return {
+            'canScheduleExactAlarms': true,
+            'canUseFullScreenIntent': true,
+            'canDrawOverlays': false,
+            'notificationsEnabled': true,
+            'batteryOptimizationIgnored': true,
+            'isRestrictedOverlayLikely': true,
+            'sdkInt': 35,
+          };
+        }
+        if (call.method == 'consumePendingMutations') {
+          return {
+            'dismissedOnceIds': <String>[],
+            'timerActive': false,
+            'timerTargetMs': 0,
+            'timerLabel': '',
+          };
+        }
+        return true;
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AlarmScreen(theme: darkTheme),
+      ),
+    );
+    await _settleUi(tester);
+
+    expect(find.text('Home-App Popup (Optional)'), findsOneWidget);
+    expect(find.text('UNLOCK ⋮'), findsOneWidget);
+
+    await tester.tap(find.text('UNLOCK ⋮'));
+    await _settleUi(tester);
+
+    expect(find.text('UNLOCK DISPLAY OVER OTHER APPS'), findsOneWidget);
+    expect(find.text('Fix "App was denied access"'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('overlay_unlock_step1_btn')));
+    await _settleUi(tester, duration: const Duration(milliseconds: 120));
+    expect(invokedMethods, contains('requestOverlayPermission'));
+
+    await tester.tap(find.byKey(const ValueKey('overlay_unlock_step2_btn')));
+    await _settleUi(tester, duration: const Duration(milliseconds: 120));
+    expect(invokedMethods, contains('openAppInfoSettings'));
+
+    invokedMethods.clear();
+    await tester.tap(find.byKey(const ValueKey('overlay_unlock_step3_btn')));
+    await _settleUi(tester);
+    expect(invokedMethods, contains('requestOverlayPermission'));
+    expect(find.text('UNLOCK DISPLAY OVER OTHER APPS'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('overlay_banner_dismiss_btn')));
+    await _settleUi(tester);
+    expect(find.text('Home-App Popup (Optional)'), findsNothing);
+
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(alertsChannel, null);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

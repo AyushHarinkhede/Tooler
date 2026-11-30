@@ -660,29 +660,81 @@ object ToolerAlertEngine {
             pm.isIgnoringBatteryOptimizations(appCtx.packageName)
         } else true
 
+        val isRestrictedOverlayLikely = isRestrictedSideloadLikely(appCtx) && !canOverlay
+
         return mapOf(
             "canScheduleExactAlarms" to canExact,
             "canUseFullScreenIntent" to canFullScreen,
             "canDrawOverlays" to canOverlay,
             "notificationsEnabled" to notifEnabled,
             "batteryOptimizationIgnored" to batteryIgnored,
+            "isRestrictedOverlayLikely" to isRestrictedOverlayLikely,
             "sdkInt" to Build.VERSION.SDK_INT
         )
     }
 
-    fun openOverlayPermissionSettings(context: Context): Boolean {
+    /**
+     * Android 13+/15 Enhanced Confirmation Mode places restricted settings
+     * (including Display over other apps on API 35) behind App Info -> Allow restricted settings
+     * when installed directly via APK rather than a recognized app store.
+     */
+    private fun isRestrictedSideloadLikely(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         return try {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${context.packageName}")
-            ).apply {
+            val installer = context.packageManager.getInstallSourceInfo(context.packageName)
+                .installingPackageName
+            val trustedStores = setOf(
+                "com.android.vending",
+                "com.amazon.venezia",
+                "com.sec.android.app.samsungapps"
+            )
+            installer == null || installer !in trustedStores
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    fun openOverlayPermissionSettings(context: Context): Boolean {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = listOf(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            },
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            },
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
-            context.startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
+        )
+        for (intent in candidates) {
+            try {
+                context.startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
         }
+        return false
+    }
+
+    fun openAppInfoSettings(context: Context): Boolean {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = listOf(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            },
+            Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        )
+        for (intent in candidates) {
+            try {
+                context.startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
     }
 
     fun openFullScreenIntentSettings(context: Context): Boolean {
