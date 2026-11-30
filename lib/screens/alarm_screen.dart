@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:sensors_plus/sensors_plus.dart';
 
 import '../theme/stationery_theme.dart';
@@ -226,9 +226,11 @@ class AlarmScreen extends StatefulWidget {
 
 class _AlarmScreenState extends State<AlarmScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
-  Timer? _secondTimer;
+  Timer? _quartzStepTimer;
+  Timer? _quartzSnapTimer;
   Timer? _alarmCheckTimer;
   Timer? _batteryPollTimer;
+  StreamSubscription<ClockBatteryState>? _batteryStreamSub;
   Ticker? _sweepTicker;
   late DateTime _now;
   late final ValueNotifier<DateTime> _clockTickNotifier;
@@ -262,6 +264,7 @@ class _AlarmScreenState extends State<AlarmScreen>
     WorldClockService().ensureTimeZonesInitialized();
 
     _configureClockMotion();
+    _bindBatteryStream();
     _refreshClockBatteryState();
     _batteryPollTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -273,25 +276,71 @@ class _AlarmScreenState extends State<AlarmScreen>
     _refreshAlertPermissions();
   }
 
+  void _bindBatteryStream() {
+    try {
+      _batteryStreamSub = WorldClockService().batteryStateStream.listen(
+        _applyBatteryState,
+        onError: (_) {},
+      );
+    } catch (_) {}
+  }
+
+  void _stopQuartzTimers() {
+    _quartzStepTimer?.cancel();
+    _quartzStepTimer = null;
+    _quartzSnapTimer?.cancel();
+    _quartzSnapTimer = null;
+  }
+
+  void _scheduleNextQuartzTick() {
+    if (!mounted || !_batteryState.isQuartzMode) return;
+    _quartzStepTimer?.cancel();
+    final current = _currentNow();
+    final int delayMs = widget.nowProvider != null
+        ? 1000
+        : (1002 - current.millisecond).clamp(20, 1002);
+
+    _quartzStepTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (!mounted || !_batteryState.isQuartzMode) return;
+      _triggerQuartzStepBurst();
+      _scheduleNextQuartzTick();
+    });
+  }
+
+  void _triggerQuartzStepBurst() {
+    final startNow = _currentNow();
+    _clockTickNotifier.value = startNow.toUtc();
+    if (startNow.second != _lastUiSecond) {
+      _lastUiSecond = startNow.second;
+      setState(() => _now = startNow);
+    }
+    _quartzSnapTimer?.cancel();
+    if (widget.nowProvider != null) return;
+
+    int frame = 0;
+    _quartzSnapTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      frame++;
+      if (!mounted || !_batteryState.isQuartzMode || frame > 6) {
+        timer.cancel();
+        if (mounted && _batteryState.isQuartzMode) {
+          _clockTickNotifier.value = _currentNow().toUtc();
+        }
+        return;
+      }
+      _clockTickNotifier.value = _currentNow().toUtc();
+    });
+  }
+
   void _configureClockMotion() {
     if (_batteryState.isQuartzMode) {
-      // Low Power / <=20% mode: halt VSync ticker and snap once per second (Quartz).
+      // Low Power or <=20% battery: stop continuous VSync ticker and drive
+      // exact second-aligned Quartz tick impulses with zero idle overhead.
       _sweepTicker?.stop();
-      if (_secondTimer == null || !_secondTimer!.isActive) {
-        _secondTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-          if (!mounted) return;
-          final current = _currentNow();
-          _clockTickNotifier.value = current.toUtc();
-          if (current.second != _lastUiSecond) {
-            _lastUiSecond = current.second;
-            setState(() => _now = current);
-          }
-        });
-      }
+      _clockTickNotifier.value = _currentNow().toUtc();
+      _scheduleNextQuartzTick();
     } else {
-      // Normal (>20%, no Battery Saver): smooth continuous mechanical Sweep via VSync Ticker.
-      _secondTimer?.cancel();
-      _secondTimer = null;
+      // Normal mode (>20% battery, Power Saver off): high-beat Automatic Sweep via VSync Ticker.
+      _stopQuartzTimers();
       _sweepTicker ??= createTicker((_) {
         if (!mounted) return;
         final current = _currentNow();
@@ -307,12 +356,12 @@ class _AlarmScreenState extends State<AlarmScreen>
     }
   }
 
-  Future<void> _refreshClockBatteryState() async {
-    final next = await WorldClockService().fetchBatteryState();
+  void _applyBatteryState(ClockBatteryState next) {
     if (!mounted) return;
     final bool modeChanged = next.isQuartzMode != _batteryState.isQuartzMode;
     final bool pctChanged = next.percentage != _batteryState.percentage ||
-        next.isPowerSaveMode != _batteryState.isPowerSaveMode;
+        next.isPowerSaveMode != _batteryState.isPowerSaveMode ||
+        next.isCharging != _batteryState.isCharging;
     if (pctChanged || modeChanged) {
       setState(() {
         _batteryState = next;
@@ -323,12 +372,20 @@ class _AlarmScreenState extends State<AlarmScreen>
     }
   }
 
+  Future<void> _refreshClockBatteryState() async {
+    final next = await WorldClockService().fetchBatteryState();
+    _applyBatteryState(next);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshAlertPermissions();
       _syncPendingNativeMutations();
       _refreshClockBatteryState();
+      if (_batteryState.isQuartzMode) {
+        _scheduleNextQuartzTick();
+      }
     }
   }
 
@@ -357,7 +414,8 @@ class _AlarmScreenState extends State<AlarmScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sweepTicker?.dispose();
-    _secondTimer?.cancel();
+    _stopQuartzTimers();
+    _batteryStreamSub?.cancel();
     _batteryPollTimer?.cancel();
     _alarmCheckTimer?.cancel();
     _clockPageController.dispose();
@@ -419,8 +477,8 @@ class _AlarmScreenState extends State<AlarmScreen>
     if (mounted && _clockPageController.hasClients) {
       await _clockPageController.animateToPage(
         targetPage,
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 460),
+        curve: Curves.easeOutQuart,
       );
     } else if (mounted) {
       setState(() => _currentClockPage = targetPage);
@@ -445,8 +503,8 @@ class _AlarmScreenState extends State<AlarmScreen>
     if (mounted && _clockPageController.hasClients) {
       _clockPageController.animateToPage(
         nextPage,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 340),
+        curve: Curves.easeOutQuart,
       );
     }
     _showQuickSnack('${city.city} clock removed');
@@ -462,6 +520,9 @@ class _AlarmScreenState extends State<AlarmScreen>
         onCitySelected: (city) {
           Navigator.of(ctx).pop();
           _addOrFocusWorldClock(city);
+        },
+        onCityRemoved: (city) {
+          _removeWorldClock(city);
         },
       ),
     );
@@ -703,21 +764,32 @@ class _AlarmScreenState extends State<AlarmScreen>
       barrierLabel: 'Close',
       barrierColor: Colors.black.withValues(alpha: 0.62),
       transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (ctx, anim, secAnim) => Center(
-        child: Material(
-          color: Colors.transparent,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 440,
-                maxHeight: MediaQuery.of(ctx).size.height * 0.84,
+      pageBuilder: (ctx, anim, secAnim) {
+        final mq = MediaQuery.of(ctx);
+        final bottomInset = mq.viewInsets.bottom;
+        final maxDialogH =
+            (mq.size.height - bottomInset - 48.0).clamp(240.0, mq.size.height * 0.84);
+        return AnimatedPadding(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: Center(
+            child: Material(
+              color: Colors.transparent,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 440,
+                    maxHeight: maxDialogH,
+                  ),
+                  child: builder(ctx),
+                ),
               ),
-              child: builder(ctx),
             ),
           ),
-        ),
-      ),
+        );
+      },
       transitionBuilder: (ctx, anim, secAnim, child) {
         final curved = CurvedAnimation(
           parent: anim,
@@ -1307,7 +1379,7 @@ class _AlarmScreenState extends State<AlarmScreen>
     return Column(
       children: [
         SizedBox(
-          height: 236,
+          height: 244,
           child: PageView.builder(
             controller: _clockPageController,
             physics: const BouncingScrollPhysics(),
@@ -1315,6 +1387,7 @@ class _AlarmScreenState extends State<AlarmScreen>
             itemCount: totalClocks,
             onPageChanged: (index) {
               if (mounted) {
+                SoundService().playTap();
                 setState(() => _currentClockPage = index);
               }
             },
@@ -1331,24 +1404,29 @@ class _AlarmScreenState extends State<AlarmScreen>
                   }
                   final double pageOffset = (page - index).clamp(-1.0, 1.0);
                   final double absOffset = pageOffset.abs();
-                  final double scale = 1.0 - (absOffset * 0.06);
-                  final double opacity = (1.0 - absOffset * 0.42).clamp(0.45, 1.0);
+                  final double eased = Curves.easeOutCubic.transform(absOffset);
+                  final double scale = 1.0 - (eased * 0.11);
+                  final double opacity = (1.0 - eased * 0.45).clamp(0.42, 1.0);
                   final matrix = Matrix4.identity()
-                    ..setEntry(3, 2, 0.0012)
-                    ..rotateY(pageOffset * 0.08);
+                    ..setEntry(3, 2, 0.0014)
+                    ..rotateY(pageOffset * 0.24);
 
                   return Opacity(
                     opacity: opacity,
-                    child: Transform.scale(
-                      scale: scale,
-                      child: Transform(
-                        transform: matrix,
-                        alignment: Alignment.center,
-                        child: _buildSingleClockCard(
-                          index: index,
-                          isDark: isDark,
-                          worldCity: worldCity,
-                          dialParallaxX: pageOffset * -14.0,
+                    child: Transform.translate(
+                      offset: Offset(pageOffset * 18.0, eased * 10.0),
+                      child: Transform.scale(
+                        scale: scale,
+                        child: Transform(
+                          transform: matrix,
+                          alignment: Alignment.center,
+                          child: _buildSingleClockCard(
+                            index: index,
+                            isDark: isDark,
+                            worldCity: worldCity,
+                            pageOffset: pageOffset,
+                            easedOffset: eased,
+                          ),
                         ),
                       ),
                     ),
@@ -1360,67 +1438,117 @@ class _AlarmScreenState extends State<AlarmScreen>
         ),
         if (totalClocks > 1) ...[
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              GestureDetector(
-                onTap: _currentClockPage > 0
-                    ? () => _clockPageController.previousPage(
-                          duration: const Duration(milliseconds: 360),
-                          curve: Curves.easeOutCubic,
-                        )
-                    : null,
-                child: Icon(
-                  Icons.chevron_left_rounded,
-                  size: 18,
-                  color: _currentClockPage > 0
-                      ? theme.textSecondary
-                      : theme.border,
-                ),
-              ),
-              const SizedBox(width: 6),
-              ...List.generate(totalClocks, (dotIdx) {
-                final bool isActive = dotIdx == _currentClockPage;
-                return GestureDetector(
-                  onTap: () {
-                    _clockPageController.animateToPage(
-                      dotIdx,
-                      duration: const Duration(milliseconds: 380),
-                      curve: Curves.easeOutCubic,
-                    );
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: isActive ? 22 : 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: isActive
-                          ? theme.primary
-                          : theme.border.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(99),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                GestureDetector(
+                  onTap: _currentClockPage > 0
+                      ? () => _clockPageController.previousPage(
+                            duration: const Duration(milliseconds: 420),
+                            curve: Curves.easeOutQuart,
+                          )
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Icon(
+                      Icons.chevron_left_rounded,
+                      size: 18,
+                      color: _currentClockPage > 0
+                          ? theme.textSecondary
+                          : theme.border,
                     ),
                   ),
-                );
-              }),
-              const SizedBox(width: 6),
-              GestureDetector(
-                onTap: _currentClockPage < totalClocks - 1
-                    ? () => _clockPageController.nextPage(
-                          duration: const Duration(milliseconds: 360),
-                          curve: Curves.easeOutCubic,
-                        )
-                    : null,
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  size: 18,
-                  color: _currentClockPage < totalClocks - 1
-                      ? theme.textSecondary
-                      : theme.border,
                 ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                ...List.generate(totalClocks, (dotIdx) {
+                  final bool isActive = dotIdx == _currentClockPage;
+                  final String pillLabel = dotIdx == 0
+                      ? 'Local'
+                      : _worldClocks[dotIdx - 1].city;
+                  return GestureDetector(
+                    onTap: () {
+                      SoundService().playTap();
+                      _clockPageController.animateToPage(
+                        dotIdx,
+                        duration: const Duration(milliseconds: 460),
+                        curve: Curves.easeOutQuart,
+                      );
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isActive ? 10 : 7,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? theme.primary
+                            : theme.cardBg,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(
+                          color: isActive ? theme.primary : theme.border,
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: isActive ? 6 : 5,
+                            height: isActive ? 6 : 5,
+                            decoration: BoxDecoration(
+                              color: isActive ? Colors.white : theme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 74),
+                            child: Text(
+                              pillLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10.5,
+                                fontWeight:
+                                    isActive ? FontWeight.w800 : FontWeight.w600,
+                                color: isActive
+                                    ? Colors.white
+                                    : theme.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+                const SizedBox(width: 4),
+                GestureDetector(
+                  onTap: _currentClockPage < totalClocks - 1
+                      ? () => _clockPageController.nextPage(
+                            duration: const Duration(milliseconds: 420),
+                            curve: Curves.easeOutQuart,
+                          )
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: _currentClockPage < totalClocks - 1
+                          ? theme.textSecondary
+                          : theme.border,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ],
@@ -1431,7 +1559,8 @@ class _AlarmScreenState extends State<AlarmScreen>
     required int index,
     required bool isDark,
     required WorldClockCity? worldCity,
-    double dialParallaxX = 0.0,
+    double pageOffset = 0.0,
+    double easedOffset = 0.0,
   }) {
     final theme = widget.theme;
     final utcNow = _now.toUtc();
@@ -1441,12 +1570,20 @@ class _AlarmScreenState extends State<AlarmScreen>
     final secStr = DateFormat('ss').format(wall);
     final amPm = DateFormat('a').format(wall);
     final dateStr = DateFormat('EEEE, d MMMM').format(wall);
+    final bool isDaytime = wall.hour >= 6 && wall.hour < 18;
 
     final bool isLocal = worldCity == null;
     final String locationTitle = isLocal ? 'Local Time' : worldCity.city;
     final String locationSub = isLocal
         ? snapshot.utcOffsetLabel
         : '${worldCity.country} • ${snapshot.relativeToLocalLabel}';
+
+    final Color activeBorderColor = Color.lerp(
+          theme.primary.withValues(alpha: isDark ? 0.42 : 0.36),
+          theme.border,
+          easedOffset,
+        ) ??
+        theme.border;
 
     return Container(
       key: ValueKey(isLocal ? 'clock_card_local' : 'clock_card_${worldCity.timeZoneId}'),
@@ -1455,239 +1592,271 @@ class _AlarmScreenState extends State<AlarmScreen>
       decoration: BoxDecoration(
         color: theme.cardBg,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: theme.border, width: 1.2),
+        border: Border.all(
+          color: activeBorderColor,
+          width: easedOffset < 0.15 ? 1.4 : 1.1,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: (easedOffset < 0.15 ? theme.primary : Colors.black)
+                .withValues(alpha: isDark ? 0.24 : 0.06),
+            blurRadius: 16 - (easedOffset * 6),
+            offset: Offset(0, 5 - (easedOffset * 2)),
           ),
         ],
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Upper header inside watch card: location label + bordered '+' icon
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.lavenderBubble.withValues(alpha: 0.72),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            isLocal
-                                ? Icons.my_location_rounded
-                                : Icons.public_rounded,
-                            size: 13,
-                            color: theme.primary,
-                          ),
-                          const SizedBox(width: 5),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 118),
-                            child: Text(
-                              locationTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: theme.text,
+          // Upper header inside watch card: location label + bordered SVG '+' icon
+          Transform.translate(
+            offset: Offset(-pageOffset * 8.0, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.lavenderBubble.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _ClockLocationSvgIcon(
+                              isLocal: isLocal,
+                              size: 13,
+                              color: theme.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 118),
+                              child: Text(
+                                locationTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.text,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        locationSub,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: theme.textSecondary,
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          locationSub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (!isLocal) ...[
-                const SizedBox(width: 6),
-                BouncyTap(
-                  key: ValueKey('clock_remove_world_${worldCity.timeZoneId}'),
-                  onTap: () => _removeWorldClock(worldCity),
-                  scaleFraction: 0.90,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444).withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: const Color(0xFFEF4444).withValues(alpha: 0.35),
-                        width: 1.2,
+                if (!isLocal) ...[
+                  const SizedBox(width: 6),
+                  BouncyTap(
+                    key: ValueKey('clock_remove_world_${worldCity.timeZoneId}'),
+                    onTap: () => _removeWorldClock(worldCity),
+                    scaleFraction: 0.90,
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444).withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: const Color(0xFFEF4444).withValues(alpha: 0.42),
+                          width: 1.3,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const _ClockTrashSvgIcon(
+                        size: 15,
+                        color: Color(0xFFEF4444),
                       ),
                     ),
-                    child: const Icon(
-                      Icons.delete_outline_rounded,
-                      size: 16,
-                      color: Color(0xFFEF4444),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                BouncyTap(
+                  key: ValueKey('clock_add_world_btn_$index'),
+                  onTap: _showWorldClockPickerDialog,
+                  scaleFraction: 0.90,
+                  child: Semantics(
+                    button: true,
+                    label: 'Add World Clock',
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: theme.lavenderBubble.withValues(
+                          alpha: isDark ? 0.65 : 0.85,
+                        ),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: theme.primary.withValues(alpha: 0.72),
+                          width: 1.6,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: _ClockPlusSvgIcon(
+                        size: 16,
+                        color: theme.primary,
+                      ),
                     ),
                   ),
                 ),
               ],
-              const SizedBox(width: 6),
-              BouncyTap(
-                key: ValueKey('clock_add_world_btn_$index'),
-                onTap: _showWorldClockPickerDialog,
-                scaleFraction: 0.90,
-                child: Semantics(
-                  button: true,
-                  label: 'Add World Clock',
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: theme.lavenderBubble.withValues(alpha: isDark ? 0.55 : 0.78),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: theme.primary.withValues(alpha: 0.48),
-                        width: 1.4,
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.add_rounded,
-                      size: 19,
-                      color: theme.primary,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
 
-          // Center Watch Dial + Digital Time Readout
+          // Center Watch Dial + Digital Time Readout with Multi-Plane Kinetic Parallax
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Transform.translate(
-                offset: Offset(dialParallaxX, 0),
-                child: SizedBox(
-                  width: 90,
-                  height: 90,
-                  child: CustomPaint(
-                    painter: AnalogClockPainter(
-                      utcNowListenable: _clockTickNotifier,
-                      timeZoneId: worldCity?.timeZoneId,
-                      theme: theme,
-                      isDark: isDark,
-                      isQuartzMode: _batteryState.isQuartzMode,
+                offset: Offset(-pageOffset * 32.0, 0),
+                child: Transform.rotate(
+                  angle: pageOffset * -0.18,
+                  child: Transform.scale(
+                    scale: 1.0 - (easedOffset * 0.10),
+                    child: SizedBox(
+                      width: 92,
+                      height: 92,
+                      child: CustomPaint(
+                        painter: AnalogClockPainter(
+                          utcNowListenable: _clockTickNotifier,
+                          timeZoneId: worldCity?.timeZoneId,
+                          theme: theme,
+                          isDark: isDark,
+                          isQuartzMode: _batteryState.isQuartzMode,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 18),
               Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
+                child: Transform.translate(
+                  offset: Offset(-pageOffset * 16.0, 0),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          timeStr,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 35,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -1.4,
-                            height: 1.0,
-                            color: theme.text,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              timeStr,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 35,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -1.4,
+                                height: 1.0,
+                                color: theme.text,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              ':$secStr',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: theme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              amPm,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: _ClockDayNightSvgIcon(
+                                isDaytime: isDaytime,
+                                size: 15,
+                                primaryColor: theme.primary,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(height: 5),
                         Text(
-                          ':$secStr',
+                          dateStr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: theme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          amPm,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                             color: theme.textSecondary,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      dateStr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],
           ),
 
           // Bottom Info Pill (Next alarm on local, timezone summary on world clocks)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            decoration: BoxDecoration(
-              color: theme.lavenderBubble,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  isLocal ? Icons.alarm_on_rounded : Icons.schedule_rounded,
-                  size: 15,
-                  color: theme.primary,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    isLocal
-                        ? _timeUntilNextAlarm()
-                        : '${snapshot.utcOffsetLabel} • ${snapshot.zoneAbbr} • ${snapshot.dayRelationLabel}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: theme.text,
+          Transform.translate(
+            offset: Offset(-pageOffset * 8.0, 0),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: theme.lavenderBubble,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isLocal ? Icons.alarm_on_rounded : Icons.schedule_rounded,
+                    size: 15,
+                    color: theme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      isLocal
+                          ? _timeUntilNextAlarm()
+                          : '${snapshot.utcOffsetLabel} • ${snapshot.zoneAbbr} • ${snapshot.dayRelationLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: theme.text,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -2142,7 +2311,7 @@ class _AlarmScreenState extends State<AlarmScreen>
 /// ---------------------------------------------------------------------------
 /// 2D CUSTOM PAINTER: ADAPTIVE HOROLOGY ANALOG CLOCK
 /// - Normal (>20% battery & no Battery Saver): continuous automatic mechanical Sweep
-/// - Low Power / <=20% battery: discrete 1Hz Quartz ("tik tik") stepping motion
+/// - Low Power / <=20% battery: crisp 1Hz Swiss Quartz detent tick animation ("tik tik")
 /// ---------------------------------------------------------------------------
 class AnalogClockPainter extends CustomPainter {
   final ValueListenable<DateTime> utcNowListenable;
@@ -2160,15 +2329,25 @@ class AnalogClockPainter extends CustomPainter {
   }) : super(repaint: utcNowListenable);
 
   /// Computes exact second-hand angle in radians:
-  /// - Quartz mode: locks strictly to integer seconds (1Hz step)
-  /// - Sweep mode: smooth fractional seconds + sub-second automatic sweep
+  /// - Quartz mode: crisp ~75ms mechanical detent kick at integer second edge,
+  ///   then locked steady at [wallTime.second] for the remainder of the second
+  /// - Sweep mode: smooth fractional automatic mechanical sweep
   static double secondHandAngle(DateTime wallTime, {required bool isQuartzMode}) {
-    final double seconds = isQuartzMode
-        ? wallTime.second.toDouble()
-        : (wallTime.second +
-            wallTime.millisecond / 1000.0 +
-            wallTime.microsecond / 1000000.0);
-    return seconds * 6.0 * math.pi / 180.0;
+    if (!isQuartzMode) {
+      final double seconds = wallTime.second +
+          wallTime.millisecond / 1000.0 +
+          wallTime.microsecond / 1000000.0;
+      return seconds * 6.0 * math.pi / 180.0;
+    }
+
+    final double ms = wallTime.millisecond + wallTime.microsecond / 1000.0;
+    if (ms < 75.0) {
+      final double t = (ms / 75.0).clamp(0.0, 1.0);
+      final double eased = Curves.easeOutBack.transform(t);
+      final double seconds = (wallTime.second - 1) + eased;
+      return seconds * 6.0 * math.pi / 180.0;
+    }
+    return wallTime.second.toDouble() * 6.0 * math.pi / 180.0;
   }
 
   @override
@@ -2184,6 +2363,12 @@ class AnalogClockPainter extends CustomPainter {
       ..style = PaintingStyle.fill;
     canvas.drawCircle(center, radius, bgPaint);
 
+    final innerChapterPaint = Paint()
+      ..color = theme.border.withValues(alpha: 0.45)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8;
+    canvas.drawCircle(center, radius * 0.78, innerChapterPaint);
+
     final ringPaint = Paint()
       ..color = theme.border
       ..style = PaintingStyle.stroke
@@ -2191,7 +2376,7 @@ class AnalogClockPainter extends CustomPainter {
     canvas.drawCircle(center, radius, ringPaint);
 
     final minorTickPaint = Paint()
-      ..color = theme.textSecondary.withValues(alpha: 0.32)
+      ..color = theme.textSecondary.withValues(alpha: 0.30)
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 0.85;
@@ -2200,22 +2385,52 @@ class AnalogClockPainter extends CustomPainter {
       ..color = theme.textSecondary
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.45;
+      ..strokeWidth = 1.4;
+
+    final cardinalTickPaint = Paint()
+      ..color = theme.text
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.9;
 
     for (int i = 0; i < 60; i++) {
+      final bool isCardinal = i % 15 == 0;
       final bool isHour = i % 5 == 0;
       final angle = (i * 6) * math.pi / 180;
       final outerX = center.dx + (radius - 3.5) * math.sin(angle);
       final outerY = center.dy - (radius - 3.5) * math.cos(angle);
-      final tickLen = isHour ? ((i % 15 == 0) ? 7.0 : 4.5) : 2.0;
+      final tickLen = isCardinal ? 7.2 : (isHour ? 4.8 : 2.1);
       final innerX = center.dx + (radius - 3.5 - tickLen) * math.sin(angle);
       final innerY = center.dy - (radius - 3.5 - tickLen) * math.cos(angle);
       canvas.drawLine(
         Offset(innerX, innerY),
         Offset(outerX, outerY),
-        isHour ? majorTickPaint : minorTickPaint,
+        isCardinal
+            ? cardinalTickPaint
+            : (isHour ? majorTickPaint : minorTickPaint),
       );
     }
+
+    // Subtle horological dial engraving revealing Automatic vs Quartz movement
+    final engravingPainter = TextPainter(
+      text: TextSpan(
+        text: isQuartzMode ? 'QUARTZ' : 'AUTOMATIC',
+        style: TextStyle(
+          fontSize: 5.4,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.75,
+          color: theme.textSecondary.withValues(alpha: 0.56),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    engravingPainter.paint(
+      canvas,
+      Offset(
+        center.dx - engravingPainter.width / 2,
+        center.dy + radius * 0.34,
+      ),
+    );
 
     final hourAngle =
         ((wall.hour % 12) + wall.minute / 60.0) * 30 * math.pi / 180;
@@ -2223,7 +2438,7 @@ class AnalogClockPainter extends CustomPainter {
       ..color = theme.text
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..strokeWidth = 3.0;
+      ..strokeWidth = 3.1;
     canvas.drawLine(
       center,
       Offset(
@@ -2257,20 +2472,27 @@ class AnalogClockPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 1.45;
     final tailStart = Offset(
-      center.dx - radius * 0.20 * math.sin(secAngle),
-      center.dy + radius * 0.20 * math.cos(secAngle),
+      center.dx - radius * 0.24 * math.sin(secAngle),
+      center.dy + radius * 0.24 * math.cos(secAngle),
     );
     final tipEnd = Offset(
-      center.dx + radius * 0.78 * math.sin(secAngle),
-      center.dy - radius * 0.78 * math.cos(secAngle),
+      center.dx + radius * 0.80 * math.sin(secAngle),
+      center.dy - radius * 0.80 * math.cos(secAngle),
     );
     canvas.drawLine(tailStart, tipEnd, secHandPaint);
 
     canvas.drawCircle(
       center,
-      3.5,
+      3.8,
       Paint()
         ..color = theme.primary
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawCircle(
+      center,
+      1.4,
+      Paint()
+        ..color = isDark ? const Color(0xFF18181B) : Colors.white
         ..style = PaintingStyle.fill,
     );
   }
@@ -2292,12 +2514,14 @@ class _WorldClockPickerHoverCard extends StatefulWidget {
   final Set<String> addedTimeZoneIds;
   final DateTime Function() nowProvider;
   final ValueChanged<WorldClockCity> onCitySelected;
+  final ValueChanged<WorldClockCity>? onCityRemoved;
 
   const _WorldClockPickerHoverCard({
     required this.theme,
     required this.addedTimeZoneIds,
     required this.nowProvider,
     required this.onCitySelected,
+    this.onCityRemoved,
   });
 
   @override
@@ -2309,10 +2533,13 @@ class _WorldClockPickerHoverCardState extends State<_WorldClockPickerHoverCard> 
   final TextEditingController _searchController = TextEditingController();
   Timer? _previewTimer;
   String _query = '';
+  String _selectedRegion = 'All';
+  late Set<String> _addedTzIds;
 
   @override
   void initState() {
     super.initState();
+    _addedTzIds = Set<String>.from(widget.addedTimeZoneIds);
     _previewTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -2329,7 +2556,8 @@ class _WorldClockPickerHoverCardState extends State<_WorldClockPickerHoverCard> 
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final isDark = theme.isDark;
-    final cities = WorldClockService().searchCities(_query);
+    final cities =
+        WorldClockService().searchCities(_query, region: _selectedRegion);
     final utcNow = widget.nowProvider().toUtc();
 
     return Container(
@@ -2357,7 +2585,11 @@ class _WorldClockPickerHoverCardState extends State<_WorldClockPickerHoverCard> 
                   color: theme.lavenderBubble,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(Icons.public_rounded, color: theme.primary, size: 20),
+                child: _ClockLocationSvgIcon(
+                  isLocal: false,
+                  size: 20,
+                  color: theme.primary,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -2432,6 +2664,47 @@ class _WorldClockPickerHoverCardState extends State<_WorldClockPickerHoverCard> 
               ),
             ),
           ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 32,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              itemCount: WorldClockService.kRegionFilters.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (ctx, idx) {
+                final region = WorldClockService.kRegionFilters[idx];
+                final selected = _selectedRegion == region;
+                return GestureDetector(
+                  onTap: () {
+                    SoundService().playTap();
+                    setState(() => _selectedRegion = region);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: selected ? theme.primary : theme.bg,
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(
+                        color: selected ? theme.primary : theme.border,
+                        width: 1.1,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      region,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected ? Colors.white : theme.textSecondary,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
           const SizedBox(height: 12),
           Flexible(
             child: cities.isEmpty
@@ -2464,8 +2737,10 @@ class _WorldClockPickerHoverCardState extends State<_WorldClockPickerHoverCard> 
                       final snapshot =
                           WorldClockService().resolveTime(city.timeZoneId, utcNow);
                       final bool alreadyAdded =
-                          widget.addedTimeZoneIds.contains(city.timeZoneId);
+                          _addedTzIds.contains(city.timeZoneId);
                       final liveTime = DateFormat('hh:mm a').format(snapshot.wallTime);
+                      final bool isDaytime =
+                          snapshot.wallTime.hour >= 6 && snapshot.wallTime.hour < 18;
 
                       return BouncyTap(
                         onTap: () => widget.onCitySelected(city),
@@ -2488,6 +2763,14 @@ class _WorldClockPickerHoverCardState extends State<_WorldClockPickerHoverCard> 
                           ),
                           child: Row(
                             children: [
+                              Padding(
+                                padding: const EdgeInsets.only(right: 10),
+                                child: _ClockDayNightSvgIcon(
+                                  isDaytime: isDaytime,
+                                  size: 16,
+                                  primaryColor: theme.primary,
+                                ),
+                              ),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2564,6 +2847,35 @@ class _WorldClockPickerHoverCardState extends State<_WorldClockPickerHoverCard> 
                                   ),
                                 ],
                               ),
+                              if (alreadyAdded && widget.onCityRemoved != null) ...[
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  onTap: () {
+                                    widget.onCityRemoved!(city);
+                                    setState(() {
+                                      _addedTzIds.remove(city.timeZoneId);
+                                    });
+                                  },
+                                  child: Container(
+                                    width: 28,
+                                    height: 28,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEF4444)
+                                          .withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: const Color(0xFFEF4444)
+                                            .withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const _ClockTrashSvgIcon(
+                                      size: 13,
+                                      color: Color(0xFFEF4444),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -4978,5 +5290,276 @@ class _RemWaveNapSvgPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RemWaveNapSvgPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _ClockPlusSvgIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const _ClockPlusSvgIcon({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _ClockPlusSvgPainter(color: color),
+    );
+  }
+}
+
+class _ClockPlusSvgPainter extends CustomPainter {
+  final Color color;
+  const _ClockPlusSvgPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.1
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(size.width * 0.50, size.height * 0.16),
+      Offset(size.width * 0.50, size.height * 0.84),
+      p,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.16, size.height * 0.50),
+      Offset(size.width * 0.84, size.height * 0.50),
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClockPlusSvgPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _ClockLocationSvgIcon extends StatelessWidget {
+  final bool isLocal;
+  final double size;
+  final Color color;
+  const _ClockLocationSvgIcon({
+    required this.isLocal,
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _ClockLocationSvgPainter(isLocal: isLocal, color: color),
+    );
+  }
+}
+
+class _ClockLocationSvgPainter extends CustomPainter {
+  final bool isLocal;
+  final Color color;
+  const _ClockLocationSvgPainter({required this.isLocal, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.width * 0.34;
+    canvas.drawCircle(c, r, stroke);
+
+    if (isLocal) {
+      canvas.drawCircle(c, size.width * 0.12, fill);
+      canvas.drawLine(
+        Offset(c.dx, size.height * 0.06),
+        Offset(c.dx, size.height * 0.18),
+        stroke,
+      );
+      canvas.drawLine(
+        Offset(c.dx, size.height * 0.82),
+        Offset(c.dx, size.height * 0.94),
+        stroke,
+      );
+      canvas.drawLine(
+        Offset(size.width * 0.06, c.dy),
+        Offset(size.width * 0.18, c.dy),
+        stroke,
+      );
+      canvas.drawLine(
+        Offset(size.width * 0.82, c.dy),
+        Offset(size.width * 0.94, c.dy),
+        stroke,
+      );
+    } else {
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: r * 0.95, height: r * 2),
+        stroke,
+      );
+      canvas.drawLine(
+        Offset(c.dx - r, c.dy),
+        Offset(c.dx + r, c.dy),
+        stroke,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClockLocationSvgPainter oldDelegate) =>
+      oldDelegate.isLocal != isLocal || oldDelegate.color != color;
+}
+
+class _ClockDayNightSvgIcon extends StatelessWidget {
+  final bool isDaytime;
+  final double size;
+  final Color primaryColor;
+  const _ClockDayNightSvgIcon({
+    required this.isDaytime,
+    required this.size,
+    required this.primaryColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _ClockDayNightSvgPainter(
+        isDaytime: isDaytime,
+        primaryColor: primaryColor,
+      ),
+    );
+  }
+}
+
+class _ClockDayNightSvgPainter extends CustomPainter {
+  final bool isDaytime;
+  final Color primaryColor;
+  const _ClockDayNightSvgPainter({
+    required this.isDaytime,
+    required this.primaryColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    if (isDaytime) {
+      const sunCol = Color(0xFFF59E0B);
+      final fill = Paint()
+        ..color = sunCol.withValues(alpha: 0.25)
+        ..style = PaintingStyle.fill;
+      final stroke = Paint()
+        ..color = sunCol
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round;
+      final r = size.width * 0.22;
+      canvas.drawCircle(c, r, fill);
+      canvas.drawCircle(c, r, stroke);
+      for (int i = 0; i < 8; i++) {
+        final a = i * (math.pi / 4);
+        canvas.drawLine(
+          Offset(c.dx + math.cos(a) * (r + 1.8), c.dy + math.sin(a) * (r + 1.8)),
+          Offset(c.dx + math.cos(a) * (r + 3.8), c.dy + math.sin(a) * (r + 3.8)),
+          stroke,
+        );
+      }
+    } else {
+      final stroke = Paint()
+        ..color = primaryColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final fill = Paint()
+        ..color = primaryColor.withValues(alpha: 0.22)
+        ..style = PaintingStyle.fill;
+      final moon = Path()
+        ..moveTo(size.width * 0.56, size.height * 0.16)
+        ..arcToPoint(
+          Offset(size.width * 0.56, size.height * 0.84),
+          radius: Radius.circular(size.width * 0.36),
+          clockwise: false,
+        )
+        ..arcToPoint(
+          Offset(size.width * 0.56, size.height * 0.16),
+          radius: Radius.circular(size.width * 0.26),
+          clockwise: true,
+        );
+      canvas.drawPath(moon, fill);
+      canvas.drawPath(moon, stroke);
+      canvas.drawCircle(
+        Offset(size.width * 0.72, size.height * 0.32),
+        1.2,
+        Paint()..color = primaryColor,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClockDayNightSvgPainter oldDelegate) =>
+      oldDelegate.isDaytime != isDaytime ||
+      oldDelegate.primaryColor != primaryColor;
+}
+
+class _ClockTrashSvgIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const _ClockTrashSvgIcon({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _ClockTrashSvgPainter(color: color),
+    );
+  }
+}
+
+class _ClockTrashSvgPainter extends CustomPainter {
+  final Color color;
+  const _ClockTrashSvgPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawLine(
+      Offset(size.width * 0.18, size.height * 0.26),
+      Offset(size.width * 0.82, size.height * 0.26),
+      p,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.38, size.height * 0.14),
+      Offset(size.width * 0.62, size.height * 0.14),
+      p,
+    );
+    final body = Path()
+      ..moveTo(size.width * 0.26, size.height * 0.26)
+      ..lineTo(size.width * 0.31, size.height * 0.84)
+      ..lineTo(size.width * 0.69, size.height * 0.84)
+      ..lineTo(size.width * 0.74, size.height * 0.26);
+    canvas.drawPath(body, p);
+    canvas.drawLine(
+      Offset(size.width * 0.43, size.height * 0.44),
+      Offset(size.width * 0.44, size.height * 0.70),
+      p,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.57, size.height * 0.44),
+      Offset(size.width * 0.56, size.height * 0.70),
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClockTrashSvgPainter oldDelegate) =>
       oldDelegate.color != color;
 }

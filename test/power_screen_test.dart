@@ -50,8 +50,33 @@ void main() {
     expect(parsed.display, contains('P-OLED'));
     expect(parsed.chipset, 'MediaTek Dimensity 7030');
     expect(parsed.gpu, 'Mali-G610 MC3');
+    expect(parsed.npu, 'MediaTek APU / NPU AI Core');
     expect(parsed.rearCamera, contains('50 MP'));
     expect(parsed.frontCamera, '32 MP');
+    expect(parsed.battery, '5000 mAh');
+
+    // Multiline infobox camera & display list parsing
+    final multiline = DeviceSpecLookupService.parseWikitextInfobox(
+      title: 'Test Flagship 5G',
+      summary: 'A flagship Android smartphone.',
+      sourceUrl: 'https://en.wikipedia.org/wiki/Test_Flagship_5G',
+      wikitext: '''
+| display = 6.78 in AMOLED<br>
+144 Hz, HDR10+, Wide Color
+| resolution = 1260 × 2800 px (453 ppi)
+| soc = Qualcomm Snapdragon 8 Elite
+| camera =
+* 50 MP, f/1.6, OIS
+* 50 MP (ultrawide)
+| front_camera = 32 MP, f/2.0
+''',
+    );
+    expect(multiline, isNotNull);
+    expect(multiline!.display, contains('144 Hz'));
+    expect(multiline.resolution, contains('453 ppi'));
+    expect(multiline.npu, 'Qualcomm Hexagon NPU');
+    expect(multiline.rearCamera, contains('50 MP, f/1.6, OIS'));
+    expect(multiline.rearCamera, contains('ultrawide'));
   });
 
   testWidgets(
@@ -194,13 +219,22 @@ void main() {
       find.byKey(const ValueKey('power_battery_health_sheet')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const ValueKey('power_half_circle_gauge')),
+      findsOneWidget,
+    );
     expect(find.text('94%'), findsOneWidget);
     expect(find.text('BATTERY HEALTH'), findsOneWidget);
+    expect(find.text('Li-Poly'), findsOneWidget);
+    expect(find.text('Li-Ion'), findsOneWidget);
+    expect(find.text('Silicon-Carbon'), findsOneWidget);
     expect(find.text('Li-Polymer (Li-poly)'), findsWidgets);
     expect(find.text('5,000 mAh'), findsOneWidget);
     expect(find.text('4,720 mAh'), findsOneWidget);
     expect(find.text('142 / 800 Cycles'), findsOneWidget);
-    expect(find.text('658 cycles'), findsOneWidget);
+    expect(find.text('142'), findsOneWidget);
+    expect(find.text('800'), findsOneWidget);
+    expect(find.text('658 cycles'), findsWidgets);
 
     // Close Battery Health hover dialog
     await tester.tap(find.byIcon(Icons.close_rounded).last);

@@ -360,13 +360,16 @@ void main() {
   });
 
   test(
-      'AnalogClockPainter uses continuous Sweep above 20% normal and integer 1Hz Quartz step when Quartz mode active',
+      'AnalogClockPainter uses continuous Sweep above 20% normal and Quartz detent impulse + 1Hz lock when Quartz mode active',
       () {
+    final tPulse = DateTime(2026, 11, 30, 12, 0, 10, 30);
     final tMid = DateTime(2026, 11, 30, 12, 0, 10, 500);
     final sweepAngle = AnalogClockPainter.secondHandAngle(tMid, isQuartzMode: false);
+    final quartzPulse = AnalogClockPainter.secondHandAngle(tPulse, isQuartzMode: true);
     final quartzAngle = AnalogClockPainter.secondHandAngle(tMid, isQuartzMode: true);
 
     expect(sweepAngle, closeTo(10.5 * 6.0 * math.pi / 180.0, 1e-4));
+    expect(quartzPulse, greaterThan(9.0 * 6.0 * math.pi / 180.0));
     expect(quartzAngle, closeTo(10.0 * 6.0 * math.pi / 180.0, 1e-6));
     expect(sweepAngle, greaterThan(quartzAngle));
   });
@@ -413,10 +416,13 @@ void main() {
     expect(find.text('Local Time'), findsOneWidget);
     expect(currentPainter().isQuartzMode, isFalse);
 
-    // 2. Tap bordered '+' icon in upper clock card -> opens Add World Clock hover popup -> Search Tokyo -> add & slide to Tokyo
+    // 2. Tap bordered '+' icon in upper clock card -> opens Add World Clock hover popup -> Filter option & Search Tokyo -> add & slide to Tokyo
     await tester.tap(find.byKey(const ValueKey('clock_add_world_btn_0')));
     await _settleUi(tester);
     expect(find.text('Add World Clock'), findsOneWidget);
+    expect(find.text('Asia'), findsOneWidget);
+    await tester.tap(find.text('Asia'));
+    await _settleUi(tester, duration: const Duration(milliseconds: 120));
 
     await tester.enterText(find.byType(TextField).last, 'Tokyo');
     await _settleUi(tester, duration: const Duration(milliseconds: 120));
@@ -424,12 +430,19 @@ void main() {
     expect(find.textContaining('Japan'), findsWidgets);
 
     await tester.tap(find.text('Tokyo').last);
-    await _settleUi(tester, duration: const Duration(milliseconds: 520));
+    await _settleUi(tester, duration: const Duration(milliseconds: 560));
     expect(find.byKey(const ValueKey('clock_card_Asia/Tokyo')), findsOneWidget);
 
     // Swipe right back to Local Time
     await tester.drag(find.byType(PageView), const Offset(500.0, 0.0));
-    await _settleUi(tester, duration: const Duration(milliseconds: 520));
+    await _settleUi(tester, duration: const Duration(milliseconds: 560));
+    expect(find.byKey(const ValueKey('clock_card_local')), findsOneWidget);
+
+    // Tap Tokyo city pill to slide back and verify remove world clock works
+    await tester.tap(find.text('Tokyo').last);
+    await _settleUi(tester, duration: const Duration(milliseconds: 560));
+    await tester.tap(find.byKey(const ValueKey('clock_remove_world_Asia/Tokyo')));
+    await _settleUi(tester, duration: const Duration(milliseconds: 420));
     expect(find.byKey(const ValueKey('clock_card_local')), findsOneWidget);
 
     // 3. Battery <= 20% triggers Quartz movement; Power Saver mode also triggers Quartz even at 85%

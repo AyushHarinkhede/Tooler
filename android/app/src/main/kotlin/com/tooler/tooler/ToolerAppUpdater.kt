@@ -494,7 +494,7 @@ class ToolerAppUpdater(
                     tempFile.delete()
                 }
 
-                mirrorToDownloadsFolder(finalApk)
+                val mirroredLoc = mirrorToDownloadsFolder(finalApk)
 
                 pendingInstallApkPath = finalApk.absolutePath
 
@@ -503,7 +503,11 @@ class ToolerAppUpdater(
                     progress = 1.0,
                     receivedBytes = received,
                     totalBytes = received,
-                    message = "Verified v${updatedSource.versionName} • Launching Android Installer...",
+                    message = if (mirroredLoc.isNotEmpty()) {
+                        "Verified v${updatedSource.versionName} • Saved to $mirroredLoc • Launching Installer..."
+                    } else {
+                        "Verified v${updatedSource.versionName} • Launching Android Installer..."
+                    },
                     apkPath = finalApk.absolutePath,
                     source = updatedSource
                 )
@@ -1015,44 +1019,83 @@ class ToolerAppUpdater(
         }
     }
 
-    private fun mirrorToDownloadsFolder(apkFile: File) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val resolver = context.contentResolver
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, APK_FILE_NAME)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Tooler")
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+    private fun mirrorToDownloadsFolder(apkFile: File): String {
+        val resolver = context.contentResolver
+        val apkMime = "application/vnd.android.package-archive"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val candidates = listOf(APK_FILE_NAME, "Tooler_${System.currentTimeMillis() / 1000L}.apk")
+            for (displayName in candidates) {
                 try {
-                    resolver.openOutputStream(uri)?.use { out ->
-                        FileInputStream(apkFile).use { input ->
-                            input.copyTo(out)
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, apkMime)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: continue
+                    try {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            FileInputStream(apkFile).use { input ->
+                                input.copyTo(out)
+                                out.flush()
+                            }
+                        } ?: throw IllegalStateException("Cannot open Downloads stream")
+
+                        val done = ContentValues().apply {
+                            put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            put(MediaStore.MediaColumns.MIME_TYPE, apkMime)
                         }
+                        resolver.update(uri, done, null, null)
+
+                        val resolvedPath = resolvePhysicalPath(uri)
+                            ?: "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/$displayName"
+                        MediaScannerConnection.scanFile(
+                            context,
+                            arrayOf(resolvedPath),
+                            arrayOf(apkMime),
+                            null
+                        )
+                        return "Downloads/$displayName"
+                    } catch (_: Exception) {
+                        try { resolver.delete(uri, null, null) } catch (_: Exception) {}
                     }
-                    val done = ContentValues().apply {
-                        put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    }
-                    resolver.update(uri, done, null, null)
                 } catch (_: Exception) {
-                    resolver.delete(uri, null, null)
                 }
-            } else {
-                val dlDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Tooler")
-                if (!dlDir.exists()) dlDir.mkdirs()
-                val dest = File(dlDir, APK_FILE_NAME)
-                if (dest.exists()) dest.delete()
-                apkFile.copyTo(dest, overwrite = true)
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(dest.absolutePath),
-                    arrayOf("application/vnd.android.package-archive"),
-                    null
-                )
+            }
+        }
+
+        return try {
+            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!dlDir.exists()) dlDir.mkdirs()
+            val dest = File(dlDir, APK_FILE_NAME)
+            if (dest.exists()) dest.delete()
+            apkFile.copyTo(dest, overwrite = true)
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(dest.absolutePath),
+                arrayOf(apkMime),
+                null
+            )
+            "Downloads/$APK_FILE_NAME"
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun resolvePhysicalPath(uri: Uri): String? {
+        return try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.DATA),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
             }
         } catch (_: Exception) {
+            null
         }
     }
 }

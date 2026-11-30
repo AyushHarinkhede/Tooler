@@ -75,6 +75,8 @@ class WorldClockService {
 
   static const MethodChannel _powerChannel =
       MethodChannel('com.tooler.tooler/power_telemetry');
+  static const EventChannel _clockBatteryEventChannel =
+      EventChannel('com.tooler.tooler/clock_battery_events');
 
   bool _tzInitialized = false;
 
@@ -86,21 +88,34 @@ class WorldClockService {
     } catch (_) {}
   }
 
+  ClockBatteryState? parseBatteryStateMap(dynamic raw) {
+    if (raw is! Map) return null;
+    final pctRaw = raw['percentage'];
+    final pct = pctRaw is num ? pctRaw.toInt().clamp(0, 100) : 100;
+    final powerSave = raw['isPowerSaveMode'] == true;
+    final charging = raw['isCharging'] == true;
+    return ClockBatteryState(
+      percentage: pct,
+      isPowerSaveMode: powerSave,
+      isCharging: charging,
+    );
+  }
+
+  /// Streams instant Android Battery Saver & percentage changes when available.
+  Stream<ClockBatteryState> get batteryStateStream {
+    return _clockBatteryEventChannel
+        .receiveBroadcastStream()
+        .map(parseBatteryStateMap)
+        .where((s) => s != null)
+        .cast<ClockBatteryState>();
+  }
+
   /// Queries lightweight battery percentage and Low Power Mode state from Android.
   Future<ClockBatteryState> fetchBatteryState() async {
     try {
       final raw = await _powerChannel.invokeMethod<dynamic>('getClockBatteryState');
-      if (raw is Map) {
-        final pctRaw = raw['percentage'];
-        final pct = pctRaw is num ? pctRaw.toInt().clamp(0, 100) : 100;
-        final powerSave = raw['isPowerSaveMode'] == true;
-        final charging = raw['isCharging'] == true;
-        return ClockBatteryState(
-          percentage: pct,
-          isPowerSaveMode: powerSave,
-          isCharging: charging,
-        );
-      }
+      final parsed = parseBatteryStateMap(raw);
+      if (parsed != null) return parsed;
     } catch (_) {}
     return const ClockBatteryState(
       percentage: 100,
@@ -190,19 +205,49 @@ class WorldClockService {
     return '$sign${m}m';
   }
 
-  List<WorldClockCity> searchCities(String query) {
+  static const List<String> kRegionFilters = [
+    'All',
+    'Popular',
+    'Asia',
+    'Europe',
+    'Americas',
+    'Pacific',
+    'Africa',
+  ];
+
+  bool _matchesRegion(String timeZoneId, String region) {
+    switch (region) {
+      case 'Asia':
+        return timeZoneId.startsWith('Asia/');
+      case 'Europe':
+        return timeZoneId.startsWith('Europe/');
+      case 'Americas':
+        return timeZoneId.startsWith('America/');
+      case 'Pacific':
+        return timeZoneId.startsWith('Australia/') ||
+            timeZoneId.startsWith('Pacific/');
+      case 'Africa':
+        return timeZoneId.startsWith('Africa/');
+      default:
+        return true;
+    }
+  }
+
+  List<WorldClockCity> searchCities(String query, {String region = 'All'}) {
     ensureTimeZonesInitialized();
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) {
-      return kPopularWorldCities;
-    }
-
     final results = <WorldClockCity>[];
     final seenTz = <String>{};
 
     // Match curated popular cities first (handles India, USA, UK, aliases like San Francisco/Beijing)
     for (final city in kPopularWorldCities) {
-      final matches = city.city.toLowerCase().contains(q) ||
+      if (region != 'All' &&
+          region != 'Popular' &&
+          !_matchesRegion(city.timeZoneId, region)) {
+        continue;
+      }
+      final matches = q.isEmpty ||
+          city.city.toLowerCase().contains(q) ||
           city.country.toLowerCase().contains(q) ||
           city.timeZoneId.toLowerCase().contains(q) ||
           city.aliases.any((a) => a.toLowerCase().contains(q));
@@ -212,14 +257,21 @@ class WorldClockService {
       }
     }
 
-    // Search full IANA timezone database so any city/country on Earth is selectable
+    if (region == 'Popular' || (q.isEmpty && region == 'All')) {
+      return results;
+    }
+
+    // Search full IANA timezone database so any city/country in the selected region or query is selectable
     for (final tzId in tz.timeZoneDatabase.locations.keys) {
       if (seenTz.contains(tzId)) continue;
       if (tzId.startsWith('Etc/') || !tzId.contains('/')) continue;
+      if (!_matchesRegion(tzId, region)) continue;
       final parts = tzId.split('/');
       final cityName = parts.last.replaceAll('_', ' ');
-      final regionName = parts.sublist(0, parts.length - 1).join(' / ').replaceAll('_', ' ');
-      if (tzId.toLowerCase().contains(q) ||
+      final regionName =
+          parts.sublist(0, parts.length - 1).join(' / ').replaceAll('_', ' ');
+      if (q.isEmpty ||
+          tzId.toLowerCase().contains(q) ||
           cityName.toLowerCase().contains(q) ||
           regionName.toLowerCase().contains(q)) {
         results.add(WorldClockCity(
@@ -228,7 +280,7 @@ class WorldClockService {
           timeZoneId: tzId,
         ));
         seenTz.add(tzId);
-        if (results.length >= 45) break;
+        if (results.length >= 60) break;
       }
     }
 

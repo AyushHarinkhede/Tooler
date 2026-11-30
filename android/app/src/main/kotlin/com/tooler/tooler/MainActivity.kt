@@ -53,6 +53,7 @@ open class MainActivity : FlutterActivity() {
     private val LOOPBACK_CHANNEL = "com.tooler.tooler/audio_loopback"
     private val SOUND_CHANNEL = "com.tooler.tooler/native_sound"
     private val POWER_CHANNEL = "com.tooler.tooler/power_telemetry"
+    private val CLOCK_BATTERY_EVENTS_CHANNEL = "com.tooler.tooler/clock_battery_events"
     private val SECURITY_CHANNEL = "com.tooler.tooler/security_scan"
     private val SECURITY_EVENTS_CHANNEL = "com.tooler.tooler/security_scan_events"
     private val BROWSER_DL_CHANNEL = "com.tooler.tooler/browser_download"
@@ -125,6 +126,7 @@ open class MainActivity : FlutterActivity() {
     // Session peak charging brick wattage tracker (survives CV/Float taper until unplugged)
     private var sessionPeakBrickWatts: Int = 0
     private var wasChargingSession: Boolean = false
+    private var clockBatteryReceiver: android.content.BroadcastReceiver? = null
 
     private fun calculateTrailDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         if (lat1 == 0.0 || lon1 == 0.0) return 999.0
@@ -623,6 +625,47 @@ open class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, CLOCK_BATTERY_EVENTS_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    unregisterClockBatteryReceiver()
+                    if (events == null) return
+                    runOnUiThread {
+                        try {
+                            events.success(getClockBatteryStateData())
+                        } catch (_: Exception) {}
+                    }
+                    val receiver = object : android.content.BroadcastReceiver() {
+                        override fun onReceive(ctx: Context?, intent: Intent?) {
+                            runOnUiThread {
+                                try {
+                                    events.success(getClockBatteryStateData())
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    }
+                    val filter = IntentFilter().apply {
+                        addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                        addAction(Intent.ACTION_BATTERY_CHANGED)
+                        addAction(Intent.ACTION_POWER_CONNECTED)
+                        addAction(Intent.ACTION_POWER_DISCONNECTED)
+                    }
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                        } else {
+                            registerReceiver(receiver, filter)
+                        }
+                        clockBatteryReceiver = receiver
+                    } catch (_: Exception) {}
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    unregisterClockBatteryReceiver()
+                }
+            }
+        )
 
         // Real Native Security Scan & Storage Audit Engine
         val secEngine = ToolerSecurityEngine(applicationContext)
@@ -2361,6 +2404,14 @@ open class MainActivity : FlutterActivity() {
         return if (cleanModel.isNotEmpty()) cleanModel else modelUpper
     }
 
+    private fun unregisterClockBatteryReceiver() {
+        val receiver = clockBatteryReceiver ?: return
+        clockBatteryReceiver = null
+        try {
+            unregisterReceiver(receiver)
+        } catch (_: Exception) {}
+    }
+
     /** Returns true when Android Battery Saver or OEM power-save mode is active. */
     private fun isDevicePowerSaveMode(): Boolean {
         try {
@@ -2368,8 +2419,11 @@ open class MainActivity : FlutterActivity() {
             if (pm != null && pm.isPowerSaveMode) return true
         } catch (_: Exception) {}
         return try {
-            Settings.System.getInt(contentResolver, "POWER_SAVE_MODE_OPEN", 0) == 1 ||
-                Settings.Global.getInt(contentResolver, "low_power", 0) == 1
+            Settings.Global.getInt(contentResolver, "low_power", 0) == 1 ||
+                Settings.Global.getInt(contentResolver, "low_power_sticky", 0) == 1 ||
+                Settings.System.getInt(contentResolver, "POWER_SAVE_MODE_OPEN", 0) == 1 ||
+                Settings.System.getInt(contentResolver, "power_supersave_mode_open", 0) == 1 ||
+                Settings.System.getInt(contentResolver, "powersaving_switch", 0) == 1
         } catch (_: Exception) {
             false
         }
@@ -2378,10 +2432,17 @@ open class MainActivity : FlutterActivity() {
     /** Fast lightweight telemetry for analog clock Sweep vs Quartz movement. */
     private fun getClockBatteryStateData(): Map<String, Any> {
         val batteryStatus = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: 50
+        val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val rawPct = if (scale > 0) ((level.toFloat() / scale.toFloat()) * 100f).toInt() else level
-        val pct = Math.max(0, Math.min(100, rawPct))
+        var rawPct = if (level >= 0 && scale > 0) ((level.toFloat() / scale.toFloat()) * 100f).toInt() else -1
+        if (rawPct < 0) {
+            try {
+                val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+                val cap = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+                if (cap in 0..100) rawPct = cap
+            } catch (_: Exception) {}
+        }
+        val pct = if (rawPct >= 0) Math.max(0, Math.min(100, rawPct)) else 100
         val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
@@ -2531,15 +2592,19 @@ open class MainActivity : FlutterActivity() {
         var cycleCount = -1
         if (Build.VERSION.SDK_INT >= 34) {
             try {
-                cycleCount = bm.getIntProperty(34) // BATTERY_PROPERTY_CYCLE_COUNT
+                val propCycles = bm.getIntProperty(34) // BATTERY_PROPERTY_CYCLE_COUNT
+                if (propCycles != Int.MIN_VALUE && propCycles >= 0) {
+                    cycleCount = propCycles
+                }
             } catch (_: Exception) {}
         }
-        if (cycleCount <= 0) {
+        if (cycleCount < 0) {
             try {
                 val sysCycles = File("/sys/class/power_supply/battery/cycle_count").readText().trim().toIntOrNull()
-                if (sysCycles != null && sysCycles > 0) cycleCount = sysCycles
+                if (sysCycles != null && sysCycles >= 0) cycleCount = sysCycles
             } catch (_: Exception) {}
         }
+        val voltageMvRaw = batteryStatus?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 4150) ?: 4150
         ToolerHardwareSpecsHelper.enrichBatteryHealthAndCycles(
             context = applicationContext,
             batteryStatus = batteryStatus,
@@ -2549,6 +2614,8 @@ open class MainActivity : FlutterActivity() {
             brandName = brandName,
             rawModel = rawModel,
             kernelCycles = cycleCount,
+            isDualCell = (spec?.isDualCell == true),
+            voltageMv = voltageMvRaw,
             outData = data
         )
 
@@ -3381,6 +3448,7 @@ open class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         // Keep ToolerAudioService running in background RAM if recording or audio monitor is active
+        unregisterClockBatteryReceiver()
         stopNativeAlarm()
         try {
             sosEngine?.stopAllSosOutputs()

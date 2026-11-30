@@ -3,6 +3,7 @@ package com.tooler.tooler
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -27,13 +28,21 @@ import kotlin.concurrent.thread
  * TOOLER UNIVERSAL WEB MEDIA DOWNLOAD ENGINE
  * ------------------------------------------
  * - Native Android MediaStore saver (Gallery/Music/Movies/Downloads ready, zero scoped-storage crashes)
+ * - Uses IS_PENDING + MediaScannerConnection indexing on Android 10-15 so APKs and files appear immediately in Files
  * - Sends real WebView Cookies, Referer & User-Agent to bypass 403 CDN blocks
- * - Follows multi-hop HTTP/HTTPS redirects (301/302/303/307/308)
+ * - Follows multi-hop HTTP/HTTPS redirects (301/302/303/307/308) and rewrites GitHub /blob/ links to raw
  * - Auto-resolves true file extension from HTTP Content-Type & Content-Disposition headers
  * - Supports data: base64 inline media & HLS (.m3u8) video stream stitching
  * - Streams real-time byte progress back to Flutter via EventChannel
  */
 class ToolerBrowserDownloader(private val context: Context) {
+
+    private data class DestinationTarget(
+        val stream: OutputStream,
+        val displayLocation: String,
+        val mediaUri: Uri?,
+        val legacyFile: File?
+    )
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -86,7 +95,8 @@ class ToolerBrowserDownloader(private val context: Context) {
         }
         var conn: HttpURLConnection? = null
         return try {
-            conn = openConfiguredConnection(urlStr, "HEAD", referer, userAgent, cookie)
+            val targetUrl = rewriteDirectDownloadUrl(urlStr)
+            conn = openConfiguredConnection(targetUrl, "HEAD", referer, userAgent, cookie)
             val code = conn.responseCode
             if (code in 200..299) {
                 val len = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) conn.contentLengthLong else conn.contentLength.toLong()
@@ -103,7 +113,7 @@ class ToolerBrowserDownloader(private val context: Context) {
     }
 
     /**
-     * Starts an async universal download for any image, video, audio, document, base64 data URI, or HLS stream.
+     * Starts an async universal download for any image, video, audio, APK, document, base64 data URI, or HLS stream.
      */
     fun startDownload(
         urlStr: String,
@@ -114,6 +124,7 @@ class ToolerBrowserDownloader(private val context: Context) {
         cookie: String?
     ) {
         thread(name = "ToolerWebDL", isDaemon = true) {
+            var pendingUriToClean: Uri? = null
             try {
                 emitProgress(urlStr, 0.02, 0L, -1L, "downloading", suggestedName)
 
@@ -123,15 +134,17 @@ class ToolerBrowserDownloader(private val context: Context) {
                     return@thread
                 }
 
+                val effectiveUrl = rewriteDirectDownloadUrl(urlStr)
+
                 // Case 2: HLS .m3u8 video playlist
-                val lowerUrl = urlStr.lowercase(Locale.ROOT)
+                val lowerUrl = effectiveUrl.lowercase(Locale.ROOT)
                 if (lowerUrl.contains(".m3u8")) {
-                    downloadHlsStream(urlStr, suggestedName, referer, userAgent, cookie)
+                    downloadHlsStream(effectiveUrl, suggestedName, referer, userAgent, cookie)
                     return@thread
                 }
 
-                // Case 3: Standard HTTP/HTTPS binary media download with redirect + cookie + header support
-                val conn = openConnectionWithRedirects(urlStr, referer, userAgent, cookie)
+                // Case 3: Standard HTTP/HTTPS binary media/APK download with redirect + cookie + header support
+                val conn = openConnectionWithRedirects(effectiveUrl, referer, userAgent, cookie)
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     conn.disconnect()
@@ -147,17 +160,33 @@ class ToolerBrowserDownloader(private val context: Context) {
                     conn.contentLength.toLong()
                 }
 
-                val resolvedType = resolveMediaType(mediaType, mimeRaw, urlStr)
-                val finalName = resolveCleanFilename(urlStr, suggestedName, disposition, mimeRaw, resolvedType)
+                val resolvedType = resolveMediaType(mediaType, mimeRaw, effectiveUrl)
+                val finalName = resolveCleanFilename(effectiveUrl, suggestedName, disposition, mimeRaw, resolvedType)
+                if (mimeRaw.contains("text/html") &&
+                    !finalName.endsWith(".html", ignoreCase = true) &&
+                    !finalName.endsWith(".htm", ignoreCase = true)
+                ) {
+                    conn.disconnect()
+                    emitProgress(
+                        urlStr,
+                        0.0,
+                        0L,
+                        0L,
+                        "error",
+                        error = "Link returned a webpage instead of $finalName"
+                    )
+                    return@thread
+                }
                 val finalMime = resolveMimeType(finalName, mimeRaw, resolvedType)
 
-                val (outStream, displayLocation, legacyFile) = openDestinationStream(finalName, finalMime, resolvedType)
+                val target = openDestinationStream(finalName, finalMime, resolvedType)
+                pendingUriToClean = target.mediaUri
 
                 var received = 0L
                 var lastEmitMs = 0L
                 try {
                     BufferedInputStream(conn.inputStream, 32768).use { input ->
-                        outStream.use { output ->
+                        target.stream.use { output ->
                             val buf = ByteArray(16384)
                             var n: Int
                             while (input.read(buf).also { n = it } != -1) {
@@ -181,18 +210,8 @@ class ToolerBrowserDownloader(private val context: Context) {
                     conn.disconnect()
                 }
 
-                // Trigger MediaScanner for legacy paths so Gallery/Files show it instantly
-                if (legacyFile != null) {
-                    try {
-                        MediaScannerConnection.scanFile(
-                            context,
-                            arrayOf(legacyFile.absolutePath),
-                            arrayOf(finalMime),
-                            null
-                        )
-                    } catch (_: Exception) {
-                    }
-                }
+                pendingUriToClean = null
+                finalizeMediaStoreEntry(target.mediaUri, target.legacyFile, finalMime)
 
                 emitProgress(
                     url = urlStr,
@@ -201,9 +220,12 @@ class ToolerBrowserDownloader(private val context: Context) {
                     totalBytes = received,
                     status = "completed",
                     fileName = finalName,
-                    savedLocation = displayLocation
+                    savedLocation = target.displayLocation
                 )
             } catch (e: Exception) {
+                pendingUriToClean?.let { uri ->
+                    try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+                }
                 emitProgress(
                     url = urlStr,
                     progress = 0.0,
@@ -229,15 +251,16 @@ class ToolerBrowserDownloader(private val context: Context) {
 
         val resolvedType = resolveMediaType(mediaType, mime, "")
         val finalName = resolveCleanFilename("", suggestedName, null, mime, resolvedType)
-        val (outStream, displayLocation, legacyFile) = openDestinationStream(finalName, mime, resolvedType)
+        val target = openDestinationStream(finalName, mime, resolvedType)
 
-        outStream.use { it.write(bytes); it.flush() }
-
-        if (legacyFile != null) {
-            try {
-                MediaScannerConnection.scanFile(context, arrayOf(legacyFile.absolutePath), arrayOf(mime), null)
-            } catch (_: Exception) {
+        try {
+            target.stream.use { it.write(bytes); it.flush() }
+            finalizeMediaStoreEntry(target.mediaUri, target.legacyFile, mime)
+        } catch (e: Exception) {
+            target.mediaUri?.let { uri ->
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
             }
+            throw e
         }
 
         emitProgress(
@@ -247,7 +270,7 @@ class ToolerBrowserDownloader(private val context: Context) {
             totalBytes = bytes.size.toLong(),
             status = "completed",
             fileName = finalName,
-            savedLocation = displayLocation
+            savedLocation = target.displayLocation
         )
     }
 
@@ -301,37 +324,38 @@ class ToolerBrowserDownloader(private val context: Context) {
             .substringBeforeLast('.')
             .ifBlank { "tooler_video_${System.currentTimeMillis()}" }
         val finalName = "$cleanBase.ts"
-        val (outStream, displayLocation, legacyFile) = openDestinationStream(finalName, "video/mp2t", "video")
+        val target = openDestinationStream(finalName, "video/mp2t", "video")
 
         var received = 0L
-        outStream.use { output ->
-            for ((idx, segUrl) in segments.withIndex()) {
-                val segConn = openConnectionWithRedirects(segUrl, referer, userAgent, cookie)
-                try {
-                    if (segConn.responseCode in 200..299) {
-                        segConn.inputStream.use { input ->
-                            val buf = ByteArray(16384)
-                            var n: Int
-                            while (input.read(buf).also { n = it } != -1) {
-                                output.write(buf, 0, n)
-                                received += n
+        try {
+            target.stream.use { output ->
+                for ((idx, segUrl) in segments.withIndex()) {
+                    val segConn = openConnectionWithRedirects(segUrl, referer, userAgent, cookie)
+                    try {
+                        if (segConn.responseCode in 200..299) {
+                            segConn.inputStream.use { input ->
+                                val buf = ByteArray(16384)
+                                var n: Int
+                                while (input.read(buf).also { n = it } != -1) {
+                                    output.write(buf, 0, n)
+                                    received += n
+                                }
                             }
                         }
+                    } finally {
+                        segConn.disconnect()
                     }
-                } finally {
-                    segConn.disconnect()
+                    val prog = ((idx + 1).toDouble() / segments.size.toDouble()).coerceIn(0.05, 0.99)
+                    emitProgress(playlistUrl, prog, received, -1L, "downloading", finalName)
                 }
-                val prog = ((idx + 1).toDouble() / segments.size.toDouble()).coerceIn(0.05, 0.99)
-                emitProgress(playlistUrl, prog, received, -1L, "downloading", finalName)
+                output.flush()
             }
-            output.flush()
-        }
-
-        if (legacyFile != null) {
-            try {
-                MediaScannerConnection.scanFile(context, arrayOf(legacyFile.absolutePath), arrayOf("video/mp2t"), null)
-            } catch (_: Exception) {
+            finalizeMediaStoreEntry(target.mediaUri, target.legacyFile, "video/mp2t")
+        } catch (e: Exception) {
+            target.mediaUri?.let { uri ->
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
             }
+            throw e
         }
 
         emitProgress(
@@ -341,8 +365,20 @@ class ToolerBrowserDownloader(private val context: Context) {
             totalBytes = received,
             status = "completed",
             fileName = finalName,
-            savedLocation = displayLocation
+            savedLocation = target.displayLocation
         )
+    }
+
+    private fun rewriteDirectDownloadUrl(rawUrl: String): String {
+        val blobRegex = Regex(
+            """^https?://github\.com/([^/]+)/([^/]+)/blob/(.+)$""",
+            RegexOption.IGNORE_CASE
+        )
+        val match = blobRegex.matchEntire(rawUrl.trim()) ?: return rawUrl
+        val owner = match.groupValues[1]
+        val repo = match.groupValues[2]
+        val rest = match.groupValues[3].substringBefore("?")
+        return "https://raw.githubusercontent.com/$owner/$repo/$rest"
     }
 
     private fun fetchTextLines(url: String, referer: String?, ua: String?, cookie: String?): List<String> {
@@ -414,13 +450,15 @@ class ToolerBrowserDownloader(private val context: Context) {
         fileName: String,
         mimeType: String,
         mediaType: String
-    ): Triple<OutputStream, String, File?> {
+    ): DestinationTarget {
+        val isApk = fileName.endsWith(".apk", ignoreCase = true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
-            val (collection, relPath) = when (mediaType) {
-                "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_PICTURES}/Tooler"
-                "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MOVIES}/Tooler"
-                "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/Tooler"
+            val (collection, relPath) = when {
+                isApk -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
+                mediaType == "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_PICTURES}/Tooler"
+                mediaType == "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MOVIES}/Tooler"
+                mediaType == "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_MUSIC}/Tooler"
                 else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/Tooler"
             }
 
@@ -428,12 +466,16 @@ class ToolerBrowserDownloader(private val context: Context) {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(collection, values)
                 ?: throw Exception("Unable to create MediaStore entry")
             val stream = resolver.openOutputStream(uri)
-                ?: throw Exception("Unable to open destination stream")
-            return Triple(stream, "$relPath/$fileName", null)
+                ?: run {
+                    try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                    throw Exception("Unable to open destination stream")
+                }
+            return DestinationTarget(stream, "$relPath/$fileName", uri, null)
         } else {
             val dirType = when (mediaType) {
                 "image" -> Environment.DIRECTORY_PICTURES
@@ -442,10 +484,62 @@ class ToolerBrowserDownloader(private val context: Context) {
                 else -> Environment.DIRECTORY_DOWNLOADS
             }
             val baseDir = Environment.getExternalStoragePublicDirectory(dirType)
-            val folder = File(baseDir, "Tooler")
+            val folder = if (isApk) baseDir else File(baseDir, "Tooler")
             if (!folder.exists()) folder.mkdirs()
             val outFile = File(folder, fileName)
-            return Triple(FileOutputStream(outFile), outFile.absolutePath, outFile)
+            return DestinationTarget(FileOutputStream(outFile), outFile.absolutePath, null, outFile)
+        }
+    }
+
+    private fun finalizeMediaStoreEntry(
+        mediaUri: Uri?,
+        legacyFile: File?,
+        mimeType: String
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mediaUri != null) {
+            try {
+                val done = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                }
+                context.contentResolver.update(mediaUri, done, null, null)
+            } catch (_: Exception) {
+            }
+            val resolvedPath = try {
+                context.contentResolver.query(
+                    mediaUri,
+                    arrayOf(MediaStore.MediaColumns.DATA),
+                    null,
+                    null,
+                    null
+                )?.use { c ->
+                    val idx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                    if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (!resolvedPath.isNullOrBlank()) {
+                try {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(resolvedPath),
+                        arrayOf(mimeType),
+                        null
+                    )
+                } catch (_: Exception) {
+                }
+            }
+        } else if (legacyFile != null) {
+            try {
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(legacyFile.absolutePath),
+                    arrayOf(mimeType),
+                    null
+                )
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -511,8 +605,9 @@ class ToolerBrowserDownloader(private val context: Context) {
     }
 
     private fun resolveMimeType(fileName: String, rawMime: String, mediaType: String): String {
-        if (rawMime.isNotBlank() && rawMime != "application/octet-stream") return rawMime
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (ext == "apk") return "application/vnd.android.package-archive"
+        if (rawMime.isNotBlank() && rawMime != "application/octet-stream") return rawMime
         val fromExt = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
         if (!fromExt.isNullOrBlank()) return fromExt
         return when (mediaType) {

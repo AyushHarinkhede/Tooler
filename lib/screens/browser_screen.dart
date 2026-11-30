@@ -302,19 +302,26 @@ class _BrowserScreenState extends State<BrowserScreen> {
               return NavigationDecision.prevent;
             }
 
-            // 2. Direct Media / File Download Interceptor
+            // 2. Direct Media / File Download Interceptor (skip GitHub /blob/ HTML viewer pages)
+            final uriObj = Uri.tryParse(request.url);
+            final isGitHubBlobPage = uriObj != null &&
+                uriObj.host.toLowerCase() == 'github.com' &&
+                uriObj.path.contains('/blob/') &&
+                !uriObj.queryParameters.containsKey('raw') &&
+                !uriObj.queryParameters.containsKey('download');
             final urlLower = request.url.toLowerCase().split('?').first;
-            final isDirectDownload = urlLower.endsWith('.apk') ||
-                urlLower.endsWith('.zip') ||
-                urlLower.endsWith('.rar') ||
-                urlLower.endsWith('.7z') ||
-                urlLower.endsWith('.pdf') ||
-                urlLower.endsWith('.mp4') ||
-                urlLower.endsWith('.webm') ||
-                urlLower.endsWith('.mkv') ||
-                urlLower.endsWith('.mp3') ||
-                urlLower.endsWith('.m4a') ||
-                urlLower.endsWith('.wav');
+            final isDirectDownload = !isGitHubBlobPage &&
+                (urlLower.endsWith('.apk') ||
+                    urlLower.endsWith('.zip') ||
+                    urlLower.endsWith('.rar') ||
+                    urlLower.endsWith('.7z') ||
+                    urlLower.endsWith('.pdf') ||
+                    urlLower.endsWith('.mp4') ||
+                    urlLower.endsWith('.webm') ||
+                    urlLower.endsWith('.mkv') ||
+                    urlLower.endsWith('.mp3') ||
+                    urlLower.endsWith('.m4a') ||
+                    urlLower.endsWith('.wav'));
 
             if (isDirectDownload) {
               _startNativeDownload(

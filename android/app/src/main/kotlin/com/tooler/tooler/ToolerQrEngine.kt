@@ -730,6 +730,20 @@ class ToolerQrEngine(
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
+                val resolvedPath = try {
+                    resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+                        val idx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                        if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+                    }
+                } catch (_: Exception) { null }
+                if (!resolvedPath.isNullOrBlank()) {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(resolvedPath),
+                        arrayOf("image/png"),
+                        null
+                    )
+                }
                 hashMapOf(
                     "ok" to true,
                     "location" to "Pictures/Tooler QR/$cleanName",

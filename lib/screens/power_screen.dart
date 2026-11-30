@@ -11,6 +11,7 @@ import '../services/sound_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/brand_svg_logos.dart';
 import '../widgets_3d/smooth_radial_gauge.dart';
+import 'browser_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER HARDWARE POWER & CHARGING TELEMETRY SCREEN (V2 IMPROVED)
@@ -59,6 +60,8 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   String _batteryChemistry = 'Li-Polymer (Li-poly)';
   int _batteryHealthPercent = 100;
   int _cycleCount = -1;
+  String _cycleSource = 'Unavailable';
+  bool _cyclesEstimated = false;
   int _claimedCycles = 800;
   int _cyclesRemaining = -1;
   double _currentMa = 3200.0;
@@ -182,6 +185,9 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                   ? ((_currentCapacityMah / _capacityMah) * 100).round().clamp(50, 100)
                   : 100);
           _cycleCount = (res['cycleCount'] as num?)?.toInt() ?? -1;
+          _cycleSource = res['cycleSource'] as String? ??
+              (_cycleCount >= 0 ? 'Hardware Cycle Counter' : 'Unavailable');
+          _cyclesEstimated = res['cyclesEstimated'] as bool? ?? false;
           _claimedCycles = (res['claimedCycles'] as num?)?.toInt() ?? 800;
           _cyclesRemaining = (res['cyclesRemaining'] as num?)?.toInt() ??
               (_cycleCount >= 0 ? (_claimedCycles - _cycleCount).clamp(0, _claimedCycles) : -1);
@@ -524,7 +530,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
             Text(
               _isCharging && !_isFull
                   ? '~${(((100 - _percentage) / 100.0) * _capacityMah).round()} mAh needed'
-                  : (_isDualCell ? 'DUAL-CELL • 5,000' : (_cycleCount > 0 ? '$_cycleCount CYCLES' : 'OEM DESIGN')),
+                  : 'NOW ${_formatNumber(_currentCapacityMah)} • $_batteryHealthPercent%',
               style: GoogleFonts.jetBrainsMono(
                 fontSize: 9.5,
                 fontWeight: FontWeight.w700,
@@ -1236,8 +1242,20 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
 
     final bool hasCycles = _cycleCount >= 0;
     final int cyclesCrossed = hasCycles ? _cycleCount : 0;
+    final int remainingCycles = _cyclesRemaining >= 0
+        ? _cyclesRemaining
+        : (hasCycles ? (_claimedCycles - cyclesCrossed).clamp(0, _claimedCycles) : -1);
     final double cycleFraction =
         (_claimedCycles > 0 && hasCycles) ? (cyclesCrossed / _claimedCycles).clamp(0.0, 1.0) : 0.0;
+    final String chemLower = _batteryChemistry.toLowerCase();
+    final String activeChemKey = chemLower.contains('si') && chemLower.contains('carb')
+        ? 'sic'
+        : (chemLower.contains('li-ion') || chemLower.contains('lithium-ion')
+            ? 'liion'
+            : 'lipoly');
+    final double retainedFraction = _capacityMah > 0
+        ? (_currentCapacityMah / _capacityMah).clamp(0.0, 1.0)
+        : 1.0;
 
     showGeneralDialog<void>(
       context: context,
@@ -1252,7 +1270,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
             key: const ValueKey('power_battery_health_sheet'),
             width: 356,
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+              maxHeight: MediaQuery.of(ctx).size.height * 0.88,
             ),
             margin: const EdgeInsets.symmetric(horizontal: 18),
             padding: const EdgeInsets.all(20),
@@ -1320,69 +1338,88 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
 
-                  // Small half-circle Battery Health & Cycle Meter
-                  Center(
-                    child: SmoothRadialGauge(
-                      size: 196,
-                      progress: (healthPct / 100.0).clamp(0.05, 1.0),
-                      gaugeColor: healthColor,
-                      primaryColor: theme.primary,
-                      trackColor: theme.border.withValues(alpha: 0.55),
-                      endBenchmarkColor: const Color(0xFF10B981),
-                      smoothDamping: true,
-                      enableAutoPeakHold: false,
-                      center: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '$healthPct%',
-                            style: GoogleFonts.jetBrainsMono(
-                              fontSize: 34,
-                              fontWeight: FontWeight.w900,
-                              color: theme.text,
-                              height: 1.0,
-                            ),
+                  // Compact App-Style Half-Circle Gauge: Battery Health % + Cycle Progress
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+                    decoration: BoxDecoration(
+                      color: theme.bg,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: theme.border),
+                    ),
+                    child: Column(
+                      children: [
+                        _HalfCircleBatteryGauge(
+                          key: const ValueKey('power_half_circle_gauge'),
+                          healthFraction: (healthPct / 100.0).clamp(0.05, 1.0),
+                          cycleFraction: cycleFraction,
+                          healthColor: healthColor,
+                          cycleColor: theme.primary,
+                          trackColor: theme.border.withValues(alpha: 0.55),
+                          healthPct: healthPct,
+                          textColor: theme.text,
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: theme.cardBg,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: theme.border),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'BATTERY HEALTH',
+                          child: Text(
+                            hasCycles
+                                ? '$cyclesCrossed / $_claimedCycles Cycles'
+                                : 'Claimed $_claimedCycles Cycles',
                             style: GoogleFonts.jetBrainsMono(
-                              fontSize: 10,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w800,
-                              letterSpacing: 0.9,
-                              color: healthColor,
+                              color: theme.primary,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: theme.bg,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: theme.border),
-                            ),
-                            child: Text(
-                              hasCycles
-                                  ? '$cyclesCrossed / $_claimedCycles Cycles'
-                                  : 'Claimed $_claimedCycles Cycles',
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                                color: theme.textSecondary,
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _miniCycleStat(
+                                theme,
+                                label: _cyclesEstimated ? 'Est. Crossed' : 'Crossed',
+                                value: hasCycles ? '$cyclesCrossed' : 'Locked',
+                                accent: theme.primary,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _miniCycleStat(
+                                theme,
+                                label: 'Claimed',
+                                value: '$_claimedCycles',
+                                accent: theme.text,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _miniCycleStat(
+                                theme,
+                                label: 'Remaining',
+                                value: remainingCycles >= 0
+                                    ? '$remainingCycles cycles'
+                                    : '—',
+                                accent: healthColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
 
                   const SizedBox(height: 12),
 
-                  // Design Claim vs Current Remaining Full Capacity (mAh)
+                  // Brand Claim vs Current Remaining Full Capacity (mAh)
                   Row(
                     children: [
                       Expanded(
@@ -1390,7 +1427,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                           theme,
                           title: 'Brand Claim',
                           value: '${_formatNumber(_capacityMah)} mAh',
-                          sub: 'Factory Design',
+                          sub: 'Original Design',
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -1407,10 +1444,89 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: retainedFraction,
+                      minHeight: 7,
+                      backgroundColor: theme.border,
+                      color: healthColor,
+                    ),
+                  ),
 
                   const SizedBox(height: 12),
 
-                  // Cycle Lifespan Progress Card
+                  // Battery Chemistry / Technology Selector Badge
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.bg,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: theme.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Battery Chemistry & Tech',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: theme.text,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _chemBadge(
+                                theme,
+                                label: 'Li-Poly',
+                                active: activeChemKey == 'lipoly',
+                                color: healthColor,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _chemBadge(
+                                theme,
+                                label: 'Li-Ion',
+                                active: activeChemKey == 'liion',
+                                color: healthColor,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _chemBadge(
+                                theme,
+                                label: 'Silicon-Carbon',
+                                active: activeChemKey == 'sic',
+                                color: healthColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          activeChemKey == 'sic'
+                              ? 'High-density Silicon-Carbon (Si/C) anode delivers higher mAh in slim form factors.'
+                              : (activeChemKey == 'liion'
+                                  ? 'Classic Lithium-Ion cell engineered for stable voltage curve and wide thermal tolerance.'
+                                  : 'Lightweight Lithium Polymer pouch cell built for fast-charge thermal efficiency.'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            height: 1.35,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Detailed Lifecycle Specs
                   Container(
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
@@ -1421,66 +1537,28 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Charging Cycle Tracker',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: theme.text,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              hasCycles
-                                  ? '$cyclesCrossed Crossed'
-                                  : 'Kernel Restricted',
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: theme.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: hasCycles ? cycleFraction : 0.0,
-                            minHeight: 8,
-                            backgroundColor: theme.border,
-                            color: theme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
                         _buildSpecRow(
-                          'User Cycles Completed',
+                          'User Cycles Crossed',
                           hasCycles
-                              ? '$cyclesCrossed cycles'
+                              ? '$cyclesCrossed cycles${_cyclesEstimated ? " (Est.)" : ""}'
                               : 'Not exposed by kernel',
                         ),
                         _buildSpecRow(
                           'OEM Claimed Lifespan',
                           '$_claimedCycles cycles (to 80%)',
                         ),
-                        if (_cyclesRemaining >= 0)
+                        if (remainingCycles >= 0)
                           _buildSpecRow(
                             'Cycles Left Before 80%',
-                            '$_cyclesRemaining cycles',
+                            '$remainingCycles cycles',
                           ),
                         _buildSpecRow('Chemistry / Tech', _batteryChemistry),
                         _buildSpecRow(
                           'Cell Structure',
                           _isDualCell ? 'Dual-Cell Architecture' : 'Single-Cell Pack',
                         ),
-                        _buildSpecRow('Measurement Source', _capacitySource),
+                        _buildSpecRow('Capacity Source', _capacitySource),
+                        _buildSpecRow('Cycle Source', _cycleSource),
                       ],
                     ),
                   ),
@@ -1489,6 +1567,87 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _miniCycleStat(
+    StationeryTheme theme, {
+    required String label,
+    required String value,
+    required Color accent,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+      decoration: BoxDecoration(
+        color: theme.cardBg,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: theme.border),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              color: theme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.jetBrainsMono(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chemBadge(
+    StationeryTheme theme, {
+    required String label,
+    required bool active,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+      decoration: BoxDecoration(
+        color: active ? color.withValues(alpha: 0.16) : theme.cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: active ? color : theme.border,
+          width: active ? 1.5 : 1.0,
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (active) ...[
+            Icon(Icons.check_circle_rounded, size: 12, color: color),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 10.5,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                color: active ? color : theme.textSecondary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1572,21 +1731,20 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
               _powerChannel
                   .invokeMapMethod<dynamic, dynamic>('getDeviceHardwareSpecs')
                   .then((raw) {
+                final mapped = raw != null ? Map<String, dynamic>.from(raw) : null;
                 if (ctx.mounted) {
                   setSheetState(() {
-                    hwSpecs = raw != null ? Map<String, dynamic>.from(raw) : null;
+                    hwSpecs = mapped;
                     loadingHw = false;
                   });
                 }
-              }).catchError((_) {
-                if (ctx.mounted) {
-                  setSheetState(() => loadingHw = false);
-                }
-              });
-
-              DeviceSpecLookupService()
-                  .fetchOnlineSpecs(_brand, _model)
-                  .then((specs) {
+                return DeviceSpecLookupService().fetchOnlineSpecs(
+                  _brand,
+                  _model,
+                  marketName: mapped?['marketName']?.toString(),
+                  codename: mapped?['deviceCodename']?.toString(),
+                );
+              }).then((specs) {
                 if (ctx.mounted) {
                   setSheetState(() {
                     onlineSpecs = specs;
@@ -1595,7 +1753,10 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                 }
               }).catchError((_) {
                 if (ctx.mounted) {
-                  setSheetState(() => loadingOnline = false);
+                  setSheetState(() {
+                    loadingHw = false;
+                    loadingOnline = false;
+                  });
                 }
               });
             }
@@ -1799,12 +1960,16 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                               const SizedBox(height: 6),
                               if (onlineSpecs!.display != null)
                                 _buildSpecRow('Listed Display', onlineSpecs!.display!),
+                              if (onlineSpecs!.resolution != null)
+                                _buildSpecRow('Listed Resolution', onlineSpecs!.resolution!),
                               if (onlineSpecs!.chipset != null)
                                 _buildSpecRow('Listed SoC', onlineSpecs!.chipset!),
                               if (onlineSpecs!.cpu != null)
                                 _buildSpecRow('Listed CPU', onlineSpecs!.cpu!),
                               if (onlineSpecs!.gpu != null)
                                 _buildSpecRow('Listed GPU', onlineSpecs!.gpu!),
+                              if (onlineSpecs!.npu != null)
+                                _buildSpecRow('Listed NPU / AI', onlineSpecs!.npu!),
                               if (onlineSpecs!.memory != null)
                                 _buildSpecRow('Listed RAM', onlineSpecs!.memory!),
                               if (onlineSpecs!.storage != null)
@@ -1826,6 +1991,38 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                                   ),
                                 ),
                               ),
+                            if (!loadingOnline) ...[
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () {
+                                    final targetModel = (hw['marketName']?.toString().isNotEmpty == true)
+                                        ? hw['marketName'].toString()
+                                        : _model;
+                                    final q = Uri.encodeComponent('$_brand $targetModel full specifications');
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => BrowserScreen(
+                                          theme: theme,
+                                          initialUrl: 'https://www.google.com/search?q=$q',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: Icon(Icons.open_in_browser_rounded, size: 15, color: theme.primary),
+                                  label: Text(
+                                    'Search Full Web Datasheet',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -2768,5 +2965,187 @@ class _TemperatureRingPainter extends CustomPainter {
   bool shouldRepaint(covariant _TemperatureRingPainter old) =>
       old.temperatureC != temperatureC ||
       old.color != color ||
+      old.trackColor != trackColor;
+}
+
+/// Compact 180-degree semi-circular dual-arc meter showing Battery Health %
+/// on the outer arch and Charging Cycles Crossed vs Claimed on the inner arch.
+class _HalfCircleBatteryGauge extends StatelessWidget {
+  final double healthFraction;
+  final double cycleFraction;
+  final Color healthColor;
+  final Color cycleColor;
+  final Color trackColor;
+  final int healthPct;
+  final Color textColor;
+
+  const _HalfCircleBatteryGauge({
+    super.key,
+    required this.healthFraction,
+    required this.cycleFraction,
+    required this.healthColor,
+    required this.cycleColor,
+    required this.trackColor,
+    required this.healthPct,
+    required this.textColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 224,
+      height: 122,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          Positioned.fill(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 520),
+              curve: Curves.easeOutCubic,
+              builder: (_, anim, __) {
+                return CustomPaint(
+                  painter: _HalfCircleBatteryGaugePainter(
+                    healthFraction: (healthFraction * anim).clamp(0.0, 1.0),
+                    cycleFraction: (cycleFraction * anim).clamp(0.0, 1.0),
+                    healthColor: healthColor,
+                    cycleColor: cycleColor,
+                    trackColor: trackColor,
+                  ),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$healthPct%',
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w900,
+                    color: textColor,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'BATTERY HEALTH',
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.9,
+                    color: healthColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HalfCircleBatteryGaugePainter extends CustomPainter {
+  final double healthFraction;
+  final double cycleFraction;
+  final Color healthColor;
+  final Color cycleColor;
+  final Color trackColor;
+
+  const _HalfCircleBatteryGaugePainter({
+    required this.healthFraction,
+    required this.cycleFraction,
+    required this.healthColor,
+    required this.cycleColor,
+    required this.trackColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height - 12);
+    final outerRadius = math.min(size.width / 2 - 14, size.height - 22);
+    final innerRadius = outerRadius - 17;
+
+    const startAngle = math.pi;
+    const fullHalfSweep = math.pi;
+
+    // 1. Outer Health Track & Active Arc
+    final outerTrackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 11
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: outerRadius),
+      startAngle,
+      fullHalfSweep,
+      false,
+      outerTrackPaint,
+    );
+
+    if (healthFraction > 0) {
+      final outerActivePaint = Paint()
+        ..color = healthColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 11
+        ..strokeCap = StrokeCap.round;
+      final healthSweep = fullHalfSweep * healthFraction.clamp(0.0, 1.0);
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: outerRadius),
+        startAngle,
+        healthSweep,
+        false,
+        outerActivePaint,
+      );
+
+      final tipAngle = startAngle + healthSweep;
+      final tip = Offset(
+        center.dx + outerRadius * math.cos(tipAngle),
+        center.dy + outerRadius * math.sin(tipAngle),
+      );
+      canvas.drawCircle(tip, 6.5, Paint()..color = healthColor.withValues(alpha: 0.3));
+      canvas.drawCircle(tip, 3.8, Paint()..color = Colors.white);
+    }
+
+    // 2. Inner Concentric Cycle Progress Track & Active Arc
+    final innerTrackPaint = Paint()
+      ..color = trackColor.withValues(alpha: 0.6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: innerRadius),
+      startAngle,
+      fullHalfSweep,
+      false,
+      innerTrackPaint,
+    );
+
+    if (cycleFraction > 0) {
+      final innerActivePaint = Paint()
+        ..color = cycleColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6.5
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: innerRadius),
+        startAngle,
+        fullHalfSweep * cycleFraction.clamp(0.0, 1.0),
+        false,
+        innerActivePaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HalfCircleBatteryGaugePainter old) =>
+      old.healthFraction != healthFraction ||
+      old.cycleFraction != cycleFraction ||
+      old.healthColor != healthColor ||
+      old.cycleColor != cycleColor ||
       old.trackColor != trackColor;
 }
