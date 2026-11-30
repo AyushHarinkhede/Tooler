@@ -754,6 +754,14 @@ object ToolerWidgetRenderer {
                 canvas.drawPath(pulse, accentStroke)
                 canvas.drawCircle(s * 0.50f, s * 0.72f, s * 0.038f, accentFill)
             }
+            "sos" -> {
+                canvas.drawRoundRect(RectF(s * 0.26f, s * 0.62f, s * 0.74f, s * 0.76f), s * 0.05f, s * 0.05f, stroke)
+                canvas.drawArc(RectF(s * 0.32f, s * 0.34f, s * 0.68f, s * 0.90f), 180f, 180f, false, stroke)
+                canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.075f, accentFill)
+                canvas.drawLine(s * 0.50f, s * 0.18f, s * 0.50f, s * 0.27f, accentStroke)
+                canvas.drawLine(s * 0.24f, s * 0.28f, s * 0.31f, s * 0.35f, accentStroke)
+                canvas.drawLine(s * 0.76f, s * 0.28f, s * 0.69f, s * 0.35f, accentStroke)
+            }
             else -> {
                 canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.24f, accentFill)
             }

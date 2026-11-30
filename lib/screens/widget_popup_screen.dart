@@ -30,6 +30,7 @@ import 'speed_test_screen.dart';
 import 'number_screen.dart';
 import 'nfc_reader_screen.dart';
 import 'device_test_screen.dart';
+import 'sos_screen.dart';
 
 /// Direct Transparent Home Screen Floating Hover Page launched by Android Widgets.
 /// Floats directly on top of the user's phone Home Screen / Wallpaper without
@@ -294,6 +295,13 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           subtitle: 'Speakers, Screen, Flash, Cam, Biometrics & Sensors',
           tag: 'Hardware',
           child: DeviceTestScreen(theme: t),
+        );
+      case 'sos':
+        return _PopupToolMeta(
+          title: 'SOS',
+          subtitle: 'Hold Siren, Morse Flash, Cyber Cell & Emergency Numbers',
+          tag: 'Safety',
+          child: SosScreen(theme: t),
         );
       default:
         return _PopupToolMeta(

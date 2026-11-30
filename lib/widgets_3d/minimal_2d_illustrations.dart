@@ -613,6 +613,9 @@ class _IllustrationPainter extends CustomPainter {
       case 'device_test':
         _drawDeviceTest(canvas, w, h, p, fillAccent);
         break;
+      case 'sos':
+        _drawSos(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1478,6 +1481,33 @@ class _IllustrationPainter extends CustomPainter {
 
     // Small status dot / check indicator near bottom chin
     canvas.drawCircle(Offset(w * 0.50, h * 0.74), w * 0.04, fill);
+  }
+
+  void _drawSos(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    // Emergency Siren Dome + Radiating Safety Waves
+    final baseRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.25, h * 0.64, w * 0.50, h * 0.14),
+      Radius.circular(w * 0.05),
+    );
+    canvas.drawRRect(baseRect, p);
+
+    // Siren light dome arc
+    final domeRect = Rect.fromLTWH(w * 0.31, h * 0.32, w * 0.38, h * 0.64);
+    canvas.drawArc(domeRect, math.pi, math.pi, false, p);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.51), w * 0.085, fill);
+
+    // Accent radiating distress beams
+    final beam = Paint()
+      ..color = fill.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawLine(Offset(w * 0.50, h * 0.16), Offset(w * 0.50, h * 0.25), beam);
+    canvas.drawLine(Offset(w * 0.24, h * 0.26), Offset(w * 0.31, h * 0.33), beam);
+    canvas.drawLine(Offset(w * 0.76, h * 0.26), Offset(w * 0.69, h * 0.33), beam);
+    canvas.drawLine(Offset(w * 0.16, h * 0.46), Offset(w * 0.24, h * 0.48), beam);
+    canvas.drawLine(Offset(w * 0.84, h * 0.46), Offset(w * 0.76, h * 0.48), beam);
   }
 
   @override

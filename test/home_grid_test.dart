@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tooler/screens/home_screen.dart';
 import 'package:tooler/services/pedometer_sensor_service.dart';
+import 'package:tooler/services/sos_service.dart';
 import 'package:tooler/services/storage_service.dart';
 import 'package:tooler/services/weather_telemetry_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
@@ -33,9 +34,20 @@ void main() {
       const MethodChannel('com.tooler.tooler/pedometer'),
       (_) async => null,
     );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/sos'),
+      (call) async {
+        if (call.method == 'resolveCountryAndLocation') {
+          return {'countryCode': 'IN', 'countryName': 'India'};
+        }
+        return null;
+      },
+    );
   });
 
   tearDown(() {
+    SosService().resetCacheForTest();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('com.tooler.tooler/widget_sync'),
@@ -44,6 +56,11 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('com.tooler.tooler/pedometer'),
+      null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/sos'),
       null,
     );
   });
@@ -90,6 +107,7 @@ void main() {
     expect(find.text('Number'), findsOneWidget);
     expect(find.text('NFC Reader'), findsOneWidget);
     expect(find.text('Device Test'), findsOneWidget);
+    expect(find.text('SOS'), findsOneWidget);
     expect(find.text('Noise Capture'), findsOneWidget);
     expect(find.text('NoiseCapture'), findsNothing);
 

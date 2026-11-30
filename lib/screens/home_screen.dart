@@ -10,6 +10,7 @@ import '../services/storage_service.dart';
 import '../services/weather_telemetry_service.dart';
 import '../services/pedometer_sensor_service.dart';
 import '../services/widget_service.dart';
+import '../services/sos_service.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
 import '../widgets_3d/tooler_character.dart';
@@ -42,6 +43,7 @@ import 'speed_test_screen.dart';
 import 'number_screen.dart';
 import 'nfc_reader_screen.dart';
 import 'device_test_screen.dart';
+import 'sos_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -93,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
     'number',
     'nfc',
     'device_test',
+    'sos',
     'tasks',
     'currency',
     'password',
@@ -129,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     WeatherTelemetryService().init();
     PedometerSensorService().initialize();
+    SosService().syncOnceIfNeeded();
     _stepSub = PedometerSensorService().stepStream.listen((_) {
       if (mounted) {
         setState(() {});
@@ -860,6 +864,28 @@ class _HomeScreenState extends State<HomeScreen> {
           'hinge', 'vibration', 'haptics',
         ],
         'builder': (context) => DeviceTestScreen(theme: widget.theme),
+      },
+      {
+        'id': 'sos',
+        'title': 'SOS',
+        'subtitle': 'Hold Siren, Morse Flash, Cyber Cell & Emergency Contacts',
+        'category': 'Safety',
+        'tag': 'Safety',
+        'iconType': 'sos',
+        'isFeatured': true,
+        'features': [
+          {'name': 'First-Open Country Emergency Sync', 'desc': 'Syncs once on app open to show local Police, Fire, Ambulance, Cyber Cell & US 911'},
+          {'name': 'Hold-to-Siren Big Red SOS Button', 'desc': 'Hold for loud max-volume alarm siren, perimeter screen glow & Slide-to-Stop lock'},
+          {'name': 'Flash & Morse Signal Toggle', 'desc': 'Continuous blink, SOS, HELP, or DANGER patterns via camera torch & screen blink'},
+          {'name': 'Auto Location .TXT Download', 'desc': 'Automatically saves your last coordinates and Maps link into Downloads/Tooler_SOS'},
+        ],
+        'keywords': [
+          'sos', 'emergency', 'help', 'danger', 'police', 'ambulance', 'fire',
+          '911', '112', '100', 'cyber cell', 'cyber crime', '1930', 'cert-in',
+          'siren', 'alarm', 'morse code', 'flash sos', 'screen glow', 'location txt',
+          'safety', 'bacchao', 'madad', 'women helpline', 'child helpline',
+        ],
+        'builder': (context) => SosScreen(theme: widget.theme),
       },
     ];
   }

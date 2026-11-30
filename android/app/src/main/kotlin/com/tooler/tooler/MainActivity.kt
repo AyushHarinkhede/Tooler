@@ -68,6 +68,7 @@ open class MainActivity : FlutterActivity() {
     private val NFC_EVENTS_CHANNEL = "com.tooler.tooler/nfc_events"
     private val DEVICE_TEST_CHANNEL = "com.tooler.tooler/device_test"
     private val DEVICE_TEST_EVENTS_CHANNEL = "com.tooler.tooler/device_test_events"
+    private val SOS_CHANNEL = "com.tooler.tooler/sos"
 
     private var fmSpeakerOverride = false
 
@@ -78,6 +79,7 @@ open class MainActivity : FlutterActivity() {
     private var networkHelper: ToolerNetworkHelper? = null
     private var nfcEngine: ToolerNfcEngine? = null
     private var deviceTestEngine: ToolerDeviceTestEngine? = null
+    private var sosEngine: ToolerSosEngine? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingNfcLaunchUri: String? = null
 
@@ -1961,6 +1963,43 @@ open class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Native SOS Emergency Siren, Morse Torch, Region Resolver & TXT Exporter
+        val sos = ToolerSosEngine(this)
+        sosEngine = sos
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SOS_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startSiren" -> {
+                    val flashSos = call.argument<Boolean>("flashSos") ?: false
+                    result.success(sos.startSiren(flashSos))
+                }
+                "stopAllSosOutputs" -> {
+                    result.success(sos.stopAllSosOutputs())
+                }
+                "startFlashPattern" -> {
+                    val pattern = call.argument<String>("pattern") ?: "continuous"
+                    result.success(sos.startFlashPattern(pattern))
+                }
+                "stopFlashPattern" -> {
+                    result.success(sos.stopFlashPattern())
+                }
+                "resolveCountryAndLocation" -> {
+                    thread(name = "ToolerSosGeo", isDaemon = true) {
+                        val info = sos.resolveCountryAndLocation()
+                        runOnUiThread { result.success(info) }
+                    }
+                }
+                "saveLocationReportTxt" -> {
+                    val fileName = call.argument<String>("fileName") ?: "SOS_Location.txt"
+                    val content = call.argument<String>("content") ?: ""
+                    thread(name = "ToolerSosTxtSave", isDaemon = true) {
+                        val saved = sos.saveLocationReportTxt(fileName, content)
+                        runOnUiThread { result.success(saved) }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private data class HardwareSpec(
@@ -3244,6 +3283,9 @@ open class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         // Keep ToolerAudioService running in background RAM if recording or audio monitor is active
         stopNativeAlarm()
+        try {
+            sosEngine?.stopAllSosOutputs()
+        } catch (_: Exception) {}
         try {
             alarmSoundPool?.release()
             alarmSoundPool = null
