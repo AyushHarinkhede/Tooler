@@ -4,15 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../data/periodic_properties_data.dart';
+import '../data/periodic_special_elements.dart';
 import '../data/periodic_table_data.dart';
 import '../data/reference_tables_data.dart';
 import '../services/sound_service.dart';
 import '../theme/stationery_theme.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 
 enum _TableCategoryTab {
-  multiplication,
   periodic,
+  multiplication,
   roman,
   binary,
   greek,
@@ -25,10 +28,10 @@ enum _TableCategoryTab {
 extension _TableCategoryTabX on _TableCategoryTab {
   String get keyName {
     switch (this) {
-      case _TableCategoryTab.multiplication:
-        return 'multiplication';
       case _TableCategoryTab.periodic:
         return 'periodic';
+      case _TableCategoryTab.multiplication:
+        return 'multiplication';
       case _TableCategoryTab.roman:
         return 'roman';
       case _TableCategoryTab.binary:
@@ -48,10 +51,10 @@ extension _TableCategoryTabX on _TableCategoryTab {
 
   String get title {
     switch (this) {
-      case _TableCategoryTab.multiplication:
-        return 'Multiply';
       case _TableCategoryTab.periodic:
         return 'Periodic';
+      case _TableCategoryTab.multiplication:
+        return 'Multiply';
       case _TableCategoryTab.roman:
         return 'Roman';
       case _TableCategoryTab.binary:
@@ -71,10 +74,10 @@ extension _TableCategoryTabX on _TableCategoryTab {
 
   IconData get icon {
     switch (this) {
-      case _TableCategoryTab.multiplication:
-        return Icons.close_rounded;
       case _TableCategoryTab.periodic:
         return Icons.science_rounded;
+      case _TableCategoryTab.multiplication:
+        return Icons.close_rounded;
       case _TableCategoryTab.roman:
         return Icons.account_balance_rounded;
       case _TableCategoryTab.binary:
@@ -95,9 +98,10 @@ extension _TableCategoryTabX on _TableCategoryTab {
 
 /// ---------------------------------------------------------------------------
 /// TOOLER TABLES ATLAS SCREEN
-/// - Multiplication Tables (1 to 1,00,000) with numeric entry & suggestions
 /// - Side-by-side scrollable Periodic Table (all 118 elements, s/p/d/f blocks,
-///   categories filter, search, & Bohr Electron Shells visualizer hover view)
+///   categories & state filters, Bohr shells + physical overview hover sheet,
+///   & curated Special Elements SVG hover spotlight)
+/// - Multiplication Tables (1 to 1,00,000) with numeric entry & suggestions
 /// - Roman, Binary, Greek Alphabet (Alpha..Omega), Even & Odd, Math, Physics,
 ///   and Biology reference tables styled seamlessly with StationeryTheme.
 /// ---------------------------------------------------------------------------
@@ -111,7 +115,7 @@ class TableScreen extends StatefulWidget {
 }
 
 class _TableScreenState extends State<TableScreen> {
-  _TableCategoryTab _activeTab = _TableCategoryTab.multiplication;
+  _TableCategoryTab _activeTab = _TableCategoryTab.periodic;
 
   // Multiplication state (1 .. 100,000)
   final TextEditingController _multController = TextEditingController(text: '12');
@@ -123,6 +127,7 @@ class _TableScreenState extends State<TableScreen> {
   final TextEditingController _ptSearchController = TextEditingController();
   String _ptQuery = '';
   String _selectedBlock = 'all'; // 'all', 's', 'p', 'd', 'f'
+  String _selectedState = 'all'; // 'all', 'Solid', 'Liquid', 'Gas'
   ElementCategory? _selectedCategory;
 
   // Even/Odd starting pair index (1 .. 50,000 => up to 1,00,000)
@@ -134,6 +139,7 @@ class _TableScreenState extends State<TableScreen> {
 
   late final Map<(int row, int col), PeriodicElement> _gridLookup;
   late final Map<int, PeriodicElement> _byAtomicNumber;
+  late final Map<int, SpecialElementProfile> _specialByAtomicNumber;
 
   @override
   void initState() {
@@ -143,6 +149,10 @@ class _TableScreenState extends State<TableScreen> {
     };
     _byAtomicNumber = {
       for (final e in kPeriodicElements) e.number: e,
+    };
+    _specialByAtomicNumber = {
+      for (final s in kSpecialElementProfiles)
+        if (s.atomicNumber != null) s.atomicNumber!: s,
     };
     _ptSearchController.addListener(() {
       setState(() => _ptQuery = _ptSearchController.text.trim().toLowerCase());
@@ -275,6 +285,7 @@ class _TableScreenState extends State<TableScreen> {
             // Active Table Body
             Expanded(
               child: SingleChildScrollView(
+                key: const ValueKey('table_body_scroll'),
                 physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                 child: _buildActiveTabBody(theme),
@@ -714,6 +725,9 @@ class _TableScreenState extends State<TableScreen> {
     if (_selectedBlock != 'all' && e.block != _selectedBlock) {
       return false;
     }
+    if (_selectedState != 'all' && e.state != _selectedState) {
+      return false;
+    }
     if (_selectedCategory != null && e.category != _selectedCategory) {
       return false;
     }
@@ -729,8 +743,28 @@ class _TableScreenState extends State<TableScreen> {
 
   bool get _hasActivePeriodicFilter =>
       _selectedBlock != 'all' ||
+      _selectedState != 'all' ||
       _selectedCategory != null ||
       _ptQuery.isNotEmpty;
+
+  void _resetPeriodicFilters() {
+    setState(() {
+      _selectedCategory = null;
+      _selectedBlock = 'all';
+      _selectedState = 'all';
+      _ptSearchController.clear();
+    });
+  }
+
+  String _compactMassLabel(String raw) {
+    return raw.replaceAll('[', '').replaceAll(']', '');
+  }
+
+  int _approxNeutrons(PeriodicElement el) {
+    final cleaned = el.atomicMass.replaceAll(RegExp(r'[^0-9.]'), '');
+    final mass = double.tryParse(cleaned)?.round() ?? el.number;
+    return math.max(0, mass - el.number);
+  }
 
   Widget _buildPeriodicTableView(StationeryTheme theme) {
     final searchMatches = _ptQuery.isEmpty
@@ -743,7 +777,7 @@ class _TableScreenState extends State<TableScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Search Bar matching screenshot ("Search by name, symbol or number")
+        // 1. Search Bar ("Search by name, symbol or number")
         TextField(
           key: const ValueKey('table_pt_search'),
           controller: _ptSearchController,
@@ -913,7 +947,7 @@ class _TableScreenState extends State<TableScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      'Swipe sideways across Groups 1–18 • Tap any element',
+                      '118 Elements • Swipe Groups 1–18 • Tap cell',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
@@ -925,6 +959,75 @@ class _TableScreenState extends State<TableScreen> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              // Compact physical state quick-filter strip (does not crowd UI)
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final st in [
+                    ('all', 'All States', null),
+                    ('Solid', 'Solid', null),
+                    ('Liquid', 'Liquid (2)', const Color(0xFF0EA5E9)),
+                    ('Gas', 'Gas (11)', const Color(0xFFA855F7)),
+                  ])
+                    BouncyTap(
+                      key: ValueKey('table_pt_state_${st.$1}'),
+                      onTap: () {
+                        SoundService().playTap();
+                        setState(() {
+                          _selectedState =
+                              _selectedState == st.$1 && st.$1 != 'all'
+                                  ? 'all'
+                                  : st.$1;
+                        });
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _selectedState == st.$1
+                              ? (st.$3 ?? theme.primary).withValues(alpha: 0.16)
+                              : theme.bg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: _selectedState == st.$1
+                                ? (st.$3 ?? theme.primary)
+                                : theme.border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (st.$3 != null) ...[
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: st.$3,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                            ],
+                            Text(
+                              st.$2,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: _selectedState == st.$1
+                                    ? (st.$3 ?? theme.primary)
+                                    : theme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 10),
               SingleChildScrollView(
                 key: const ValueKey('table_pt_horizontal_scroll'),
@@ -933,12 +1036,24 @@ class _TableScreenState extends State<TableScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Group Headers 1..18
+                    // Group Headers 1..18 with Period rail corner
                     Row(
                       children: [
+                        SizedBox(
+                          width: 22,
+                          child: Text(
+                            'P',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                        ),
                         for (int col = 1; col <= 18; col++)
                           SizedBox(
-                            width: 52,
+                            width: 54,
                             child: Text(
                               '$col',
                               textAlign: TextAlign.center,
@@ -951,20 +1066,44 @@ class _TableScreenState extends State<TableScreen> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     // Main Period Rows 1..7
                     for (int row = 1; row <= 7; row++)
                       Row(
                         children: [
+                          SizedBox(
+                            width: 22,
+                            child: Text(
+                              '$row',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.jetBrainsMono(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                          ),
                           for (int col = 1; col <= 18; col++)
                             _buildGridCell(theme, row, col),
                         ],
                       ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     // Inner Transition f-block Rows (57-71 Lanthanides & 89-103 Actinides)
                     for (int row = 8; row <= 9; row++)
                       Row(
                         children: [
+                          SizedBox(
+                            width: 22,
+                            child: Text(
+                              row == 8 ? 'La' : 'Ac',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.jetBrainsMono(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                          ),
                           for (int col = 1; col <= 18; col++)
                             _buildGridCell(theme, row, col),
                         ],
@@ -978,7 +1117,7 @@ class _TableScreenState extends State<TableScreen> {
 
         const SizedBox(height: 14),
 
-        // 4. Categories Legend & Filter Pills (matches screenshots 1, 3, 5)
+        // 4. Categories Legend & Filter Pills
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -1001,17 +1140,9 @@ class _TableScreenState extends State<TableScreen> {
                       ),
                     ),
                   ),
-                  if (_selectedCategory != null ||
-                      _selectedBlock != 'all' ||
-                      _ptQuery.isNotEmpty)
+                  if (_hasActivePeriodicFilter)
                     TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _selectedCategory = null;
-                          _selectedBlock = 'all';
-                          _ptSearchController.clear();
-                        });
-                      },
+                      onPressed: _resetPeriodicFilters,
                       child: const Text('Reset Filter'),
                     ),
                 ],
@@ -1075,7 +1206,193 @@ class _TableScreenState extends State<TableScreen> {
             ],
           ),
         ),
+
+        const SizedBox(height: 14),
+
+        // 5. Special Elements Trigger Button (last section in Periodic Table)
+        _buildSpecialElementsButtonCard(theme),
       ],
+    );
+  }
+
+  Widget _buildSpecialElementsButtonCard(StationeryTheme theme) {
+    final corePreview = kSpecialElementProfiles
+        .where((e) => !e.isMoreExtra)
+        .toList(growable: false);
+
+    return BouncyTap(
+      key: const ValueKey('table_pt_special_elements_btn'),
+      onTap: () => _openSpecialElementsHoverSheet(),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: theme.cardBg,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: theme.primary.withValues(alpha: 0.42),
+            width: 1.3,
+          ),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              theme.cardBg,
+              theme.lavenderCard.withValues(alpha: 0.72),
+            ],
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: theme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: theme.primary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: SpecialPropertySvgIcon(
+                    kind: SpecialPropertySvgKind.anodizePrism,
+                    size: 21,
+                    color: theme.primary,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Special Elements',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: theme.text,
+                        ),
+                      ),
+                      Text(
+                        'Curated metals, glow & smart alloys in true colours',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Explore',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 13,
+                        color: Colors.white,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 11),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final item in corePreview)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: item.category
+                          .tileColor(isDark: theme.isDark)
+                          .withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: item.metalColor.withValues(alpha: 0.55),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: [
+                                item.metalColor,
+                                item.metalSecondaryColor,
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          item.name,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: theme.text,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.bg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: theme.border),
+                  ),
+                  child: Text(
+                    '+6 More',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1102,7 +1419,8 @@ class _TableScreenState extends State<TableScreen> {
           isLan ? ElementCategory.lanthanide : ElementCategory.actinide;
       final matchesFilter = !_hasActivePeriodicFilter ||
           (_selectedBlock == 'all' || _selectedBlock == 'f') &&
-              (_selectedCategory == null || _selectedCategory == cat);
+              (_selectedCategory == null || _selectedCategory == cat) &&
+              (_selectedState == 'all' || _selectedState == 'Solid');
 
       return Opacity(
         opacity: matchesFilter ? 1.0 : 0.25,
@@ -1112,8 +1430,8 @@ class _TableScreenState extends State<TableScreen> {
             setState(() => _selectedCategory = cat);
           },
           child: Container(
-            width: 48,
-            height: 52,
+            width: 50,
+            height: 58,
             margin: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               color: cat.tileColor(isDark: theme.isDark),
@@ -1151,10 +1469,13 @@ class _TableScreenState extends State<TableScreen> {
 
     final el = _gridLookup[(row, col)];
     if (el == null) {
-      return const SizedBox(width: 52, height: 56);
+      return const SizedBox(width: 54, height: 62);
     }
 
     final matches = !_hasActivePeriodicFilter || _matchesPeriodicFilters(el);
+    final phaseColor = el.state == 'Liquid'
+        ? const Color(0xFF0EA5E9)
+        : (el.state == 'Gas' ? const Color(0xFFA855F7) : null);
 
     return Opacity(
       opacity: matches ? 1.0 : 0.22,
@@ -1162,10 +1483,10 @@ class _TableScreenState extends State<TableScreen> {
         key: ValueKey('pt_elem_${el.number}'),
         onTap: () => _openElementDetailSheet(el),
         child: Container(
-          width: 48,
-          height: 52,
+          width: 50,
+          height: 58,
           margin: const EdgeInsets.all(2),
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
           decoration: BoxDecoration(
             color: el.category.tileColor(isDark: theme.isDark),
             borderRadius: BorderRadius.circular(8),
@@ -1177,49 +1498,96 @@ class _TableScreenState extends State<TableScreen> {
             ),
           ),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(left: 2),
-                    child: Text(
-                      '${el.number}',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w700,
-                        color: theme.text.withValues(alpha: 0.85),
-                      ),
+                  Text(
+                    '${el.number}',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 8.2,
+                      fontWeight: FontWeight.w700,
+                      color: theme.text.withValues(alpha: 0.85),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 2),
-                    child: Text(
-                      el.block,
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 7.5,
-                        fontWeight: FontWeight.w700,
-                        color: theme.textSecondary,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (phaseColor != null) ...[
+                        Container(
+                          width: 4.5,
+                          height: 4.5,
+                          decoration: BoxDecoration(
+                            color: phaseColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                      ],
+                      Text(
+                        el.block,
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 7.3,
+                          fontWeight: FontWeight.w700,
+                          color: theme.textSecondary,
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: 2),
               Text(
                 el.symbol,
                 maxLines: 1,
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 15,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w900,
+                  height: 1.05,
                   color: theme.text,
+                ),
+              ),
+              Text(
+                _compactMassLabel(el.atomicMass),
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                style: GoogleFonts.jetBrainsMono(
+                  fontSize: 7.1,
+                  fontWeight: FontWeight.w600,
+                  color: theme.textSecondary,
                 ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _openSpecialElementsHoverSheet({String? highlightId}) async {
+    SoundService().playClick();
+    final theme = widget.theme;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: theme.bg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return _SpecialElementsHoverSheet(
+          theme: theme,
+          initialHighlightId: highlightId,
+          onInspectPeriodicElement: (atomicNumber) {
+            Navigator.of(ctx).pop();
+            final target = _byAtomicNumber[atomicNumber];
+            if (target != null) {
+              _openElementDetailSheet(target);
+            }
+          },
+        );
+      },
     );
   }
 
@@ -1245,11 +1613,13 @@ class _TableScreenState extends State<TableScreen> {
                 : null;
             final tileColor = current.category.tileColor(isDark: theme.isDark);
             final accentColor = current.category.accentDotColor();
+            final details = kPeriodicElementDetails[current.number];
+            final special = _specialByAtomicNumber[current.number];
 
             return SafeArea(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(modalCtx).size.height * 0.86,
+                  maxHeight: MediaQuery.of(modalCtx).size.height * 0.88,
                 ),
                 child: SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
@@ -1349,7 +1719,7 @@ class _TableScreenState extends State<TableScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  current.atomicMass,
+                                  '${current.atomicMass} u',
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
@@ -1362,9 +1732,65 @@ class _TableScreenState extends State<TableScreen> {
                         ],
                       ),
 
-                      const SizedBox(height: 14),
+                      if (special != null) ...[
+                        const SizedBox(height: 10),
+                        BouncyTap(
+                          key: ValueKey('table_pt_elem_special_${special.id}'),
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            _openSpecialElementsHoverSheet(
+                              highlightId: special.id,
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tileColor.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: special.metalColor.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                SpecialPropertySvgIcon(
+                                  kind: special.bestPropertyIcon,
+                                  size: 16,
+                                  color: _readableAccent(
+                                    special.metalColor,
+                                    theme.isDark,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Special Element: ${special.bestPropertyTitle}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.open_in_new_rounded,
+                                  size: 14,
+                                  color: theme.primary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
 
-                      // Prev / Next Element Navigation Pills matching Screenshots 2 & 4
+                      const SizedBox(height: 12),
+
+                      // Prev / Next Element Navigation Pills
                       Row(
                         children: [
                           Expanded(
@@ -1435,9 +1861,44 @@ class _TableScreenState extends State<TableScreen> {
                         ],
                       ),
 
+                      if (details != null) ...[
+                        const SizedBox(height: 12),
+                        // Key Physical Snapshot Bento Strip (compact & airy)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _MetricBentoCell(
+                                theme: theme,
+                                accent: accentColor,
+                                label: 'Melting Point',
+                                value: details.meltingPoint,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _MetricBentoCell(
+                                theme: theme,
+                                accent: accentColor,
+                                label: 'Boiling Point',
+                                value: details.boilingPoint,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _MetricBentoCell(
+                                theme: theme,
+                                accent: accentColor,
+                                label: 'Density',
+                                value: details.density,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+
                       const SizedBox(height: 14),
 
-                      // Electron Shells Visualizer Card matching Screenshots 2 & 4
+                      // Electron Shells Visualizer Card
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -1458,7 +1919,7 @@ class _TableScreenState extends State<TableScreen> {
                             ),
                             const SizedBox(height: 10),
                             SizedBox(
-                              height: 220,
+                              height: 210,
                               child: CustomPaint(
                                 painter: _ElectronShellPainter(
                                   symbol: current.symbol,
@@ -1494,7 +1955,7 @@ class _TableScreenState extends State<TableScreen> {
 
                       const SizedBox(height: 14),
 
-                      // Overview Details Card matching Screenshots 2 & 4
+                      // Clean Structured 2-Column Overview & Uses Card
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -1513,44 +1974,97 @@ class _TableScreenState extends State<TableScreen> {
                                 color: theme.text,
                               ),
                             ),
-                            const SizedBox(height: 10),
-                            _OverviewPropRow(
+                            const SizedBox(height: 12),
+                            _OverviewGridPair(
                               theme: theme,
-                              label: 'Atomic number',
-                              value: '${current.number}',
+                              leftLabel: 'Atomic number',
+                              leftValue: '${current.number}',
+                              rightLabel: 'Protons / Electrons',
+                              rightValue: '${current.number}',
                             ),
-                            _OverviewPropRow(
+                            _OverviewGridPair(
                               theme: theme,
-                              label: 'Symbol',
-                              value: current.symbol,
+                              leftLabel: 'Symbol',
+                              leftValue: current.symbol,
+                              rightLabel: 'Approx. neutrons',
+                              rightValue: '${_approxNeutrons(current)}',
                             ),
-                            _OverviewPropRow(
+                            _OverviewGridPair(
                               theme: theme,
-                              label: 'Atomic mass',
-                              value: current.atomicMass,
+                              leftLabel: 'Atomic mass',
+                              leftValue: current.atomicMass,
+                              rightLabel: 'Standard State',
+                              rightValue: current.state,
                             ),
-                            _OverviewPropRow(
+                            _OverviewGridPair(
                               theme: theme,
-                              label: 'Category',
-                              value: current.category.label,
-                            ),
-                            _OverviewPropRow(
-                              theme: theme,
-                              label: 'Block',
-                              value: '${current.block}-block',
-                            ),
-                            _OverviewPropRow(
-                              theme: theme,
-                              label: 'Group / Period',
-                              value:
+                              leftLabel: 'Block',
+                              leftValue: '${current.block}-block',
+                              rightLabel: 'Group / Period',
+                              rightValue:
                                   'Group ${current.group} • Period ${current.period}',
                             ),
-                            _OverviewPropRow(
-                              theme: theme,
-                              label: 'Standard State',
-                              value: current.state,
-                              isLast: true,
-                            ),
+                            if (details != null) ...[
+                              _OverviewGridPair(
+                                theme: theme,
+                                leftLabel: 'Electronegativity',
+                                leftValue: details.electronegativity,
+                                rightLabel: 'Oxidation states',
+                                rightValue: details.oxidationStates,
+                              ),
+                              _OverviewGridPair(
+                                theme: theme,
+                                leftLabel: 'Appearance',
+                                leftValue: details.appearance,
+                                rightLabel: 'Discovered',
+                                rightValue: details.discovered,
+                                showDivider: false,
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: tileColor.withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: accentColor.withValues(alpha: 0.38),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Key Uses',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: accentColor,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      details.uses,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.35,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ] else
+                              _OverviewGridPair(
+                                theme: theme,
+                                leftLabel: 'Category',
+                                leftValue: current.category.label,
+                                rightLabel: 'Series',
+                                rightValue: current.block == 'f'
+                                    ? 'Inner Transition'
+                                    : 'Main / Transition',
+                                showDivider: false,
+                              ),
                           ],
                         ),
                       ),
@@ -1866,28 +2380,119 @@ class _ReferenceDatasetCard extends StatelessWidget {
   }
 }
 
-class _OverviewPropRow extends StatelessWidget {
+/// Adjusts metallic hues for crisp foreground contrast in light and dark modes.
+Color _readableAccent(Color color, bool isDark) {
+  final hsl = HSLColor.fromColor(color);
+  if (isDark) {
+    final targetLightness = hsl.lightness < 0.65 ? 0.72 : hsl.lightness;
+    return hsl.withLightness(targetLightness.clamp(0.60, 0.86)).toColor();
+  }
+  final targetLightness = hsl.lightness > 0.44 ? 0.36 : hsl.lightness;
+  return hsl.withLightness(targetLightness.clamp(0.22, 0.44)).toColor();
+}
+
+class _MetricBentoCell extends StatelessWidget {
   final StationeryTheme theme;
+  final Color accent;
   final String label;
   final String value;
-  final bool isLast;
 
-  const _OverviewPropRow({
+  const _MetricBentoCell({
     required this.theme,
+    required this.accent,
     required this.label,
     required this.value,
-    this.isLast = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: theme.cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.border, width: 1.1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: theme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.jetBrainsMono(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OverviewGridPair extends StatelessWidget {
+  final StationeryTheme theme;
+  final String leftLabel;
+  final String leftValue;
+  final String rightLabel;
+  final String rightValue;
+  final bool showDivider;
+
+  const _OverviewGridPair({
+    required this.theme,
+    required this.leftLabel,
+    required this.leftValue,
+    required this.rightLabel,
+    required this.rightValue,
+    this.showDivider = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _buildCell(leftLabel, leftValue),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildCell(rightLabel, rightValue),
+            ),
+          ],
+        ),
+        if (showDivider) ...[
+          const SizedBox(height: 9),
+          Divider(color: theme.border.withValues(alpha: 0.65), height: 1),
+          const SizedBox(height: 9),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCell(String label, String value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 11,
+            fontSize: 10.5,
             fontWeight: FontWeight.w600,
             color: theme.textSecondary,
           ),
@@ -1896,17 +2501,755 @@ class _OverviewPropRow extends StatelessWidget {
         Text(
           value,
           style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
+            fontSize: 13,
             fontWeight: FontWeight.w800,
             color: theme.text,
           ),
         ),
-        if (!isLast) ...[
-          const SizedBox(height: 8),
-          Divider(color: theme.border.withValues(alpha: 0.7), height: 1),
-          const SizedBox(height: 8),
-        ],
       ],
+    );
+  }
+}
+
+/// Standalone hover bottom sheet showcasing Special Periodic Elements &
+/// Engineered Alloys with real metal & category colors, user property chips,
+/// bespoke SVG icons, and an expandable "More" drawer for the 6 extra items.
+class _SpecialElementsHoverSheet extends StatefulWidget {
+  final StationeryTheme theme;
+  final String? initialHighlightId;
+  final ValueChanged<int> onInspectPeriodicElement;
+
+  const _SpecialElementsHoverSheet({
+    required this.theme,
+    required this.onInspectPeriodicElement,
+    this.initialHighlightId,
+  });
+
+  @override
+  State<_SpecialElementsHoverSheet> createState() =>
+      _SpecialElementsHoverSheetState();
+}
+
+class _SpecialElementsHoverSheetState
+    extends State<_SpecialElementsHoverSheet> {
+  late bool _showMore;
+  final Map<String, GlobalKey> _cardKeys = {
+    for (final p in kSpecialElementProfiles) p.id: GlobalKey(),
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    final highlight = widget.initialHighlightId == null
+        ? null
+        : kSpecialElementProfiles.cast<SpecialElementProfile?>().firstWhere(
+              (e) => e?.id == widget.initialHighlightId,
+              orElse: () => null,
+            );
+    _showMore = highlight?.isMoreExtra ?? false;
+
+    if (highlight != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _cardKeys[highlight.id]?.currentContext;
+        if (ctx != null && mounted) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 260),
+            alignment: 0.12,
+          );
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final coreProfiles = kSpecialElementProfiles
+        .where((e) => !e.isMoreExtra)
+        .toList(growable: false);
+    final moreProfiles = kSpecialElementProfiles
+        .where((e) => e.isMoreExtra)
+        .toList(growable: false);
+
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.90,
+        ),
+        child: SingleChildScrollView(
+          key: const ValueKey('table_pt_special_sheet_scroll'),
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(
+                    Icons.arrow_back_rounded,
+                    size: 16,
+                    color: theme.primary,
+                  ),
+                  label: Text(
+                    'Back to the table',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      color: theme.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: theme.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: theme.primary.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: SpecialPropertySvgIcon(
+                      kind: SpecialPropertySvgKind.anodizePrism,
+                      size: 24,
+                      color: theme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Special Elements',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: theme.text,
+                          ),
+                        ),
+                        Text(
+                          'True metallic & periodic colours with signature properties',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // 7 Core Special Elements
+              for (final profile in coreProfiles) ...[
+                _SpecialElementCard(
+                  key: _cardKeys[profile.id],
+                  theme: theme,
+                  profile: profile,
+                  isHighlighted: widget.initialHighlightId == profile.id,
+                  onInspectPeriodicElement: profile.atomicNumber == null
+                      ? null
+                      : () => widget.onInspectPeriodicElement(
+                            profile.atomicNumber!,
+                          ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // "More" Toggle Button for Extra Elements & Alloys
+              BouncyTap(
+                key: const ValueKey('table_pt_special_more_btn'),
+                onTap: () {
+                  SoundService().playTap();
+                  setState(() => _showMore = !_showMore);
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _showMore ? theme.lavenderCard : theme.cardBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _showMore
+                          ? theme.primary
+                          : theme.primary.withValues(alpha: 0.4),
+                      width: 1.3,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: theme.primary.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            alignment: Alignment.center,
+                            child: SpecialPropertySvgIcon(
+                              kind: SpecialPropertySvgKind.superconductorLoop,
+                              size: 19,
+                              color: theme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'More Special Metals & Alloys',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                    color: theme.text,
+                                  ),
+                                ),
+                                Text(
+                                  'Nitinol, Terfenol-D, Cobalt Alloy, Niobium, Osmium & Sodium',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.primary,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _showMore ? 'Hide More' : 'More (6)',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                Icon(
+                                  _showMore
+                                      ? Icons.keyboard_arrow_up_rounded
+                                      : Icons.keyboard_arrow_down_rounded,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (!_showMore) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final extra in moreProfiles)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.bg,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: extra.metalColor
+                                        .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: extra.metalColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      extra.name,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+
+              if (_showMore) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Divider(color: theme.border),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        'EXTRA METALS & SMART ALLOYS',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.6,
+                          color: theme.primary,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Divider(color: theme.border),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                for (final extra in moreProfiles) ...[
+                  _SpecialElementCard(
+                    key: _cardKeys[extra.id],
+                    theme: theme,
+                    profile: extra,
+                    isHighlighted: widget.initialHighlightId == extra.id,
+                    onInspectPeriodicElement: extra.atomicNumber == null
+                        ? null
+                        : () => widget.onInspectPeriodicElement(
+                              extra.atomicNumber!,
+                            ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpecialElementCard extends StatelessWidget {
+  final StationeryTheme theme;
+  final SpecialElementProfile profile;
+  final bool isHighlighted;
+  final VoidCallback? onInspectPeriodicElement;
+
+  const _SpecialElementCard({
+    super.key,
+    required this.theme,
+    required this.profile,
+    required this.isHighlighted,
+    this.onInspectPeriodicElement,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final metalAccent = _readableAccent(profile.metalColor, theme.isDark);
+    final categoryFill = profile.category.tileColor(isDark: theme.isDark);
+    final categoryDot = profile.category.accentDotColor();
+    final emblemTextColor = profile.metalColor.computeLuminance() > 0.42
+        ? const Color(0xFF0F172A)
+        : Colors.white;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.cardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isHighlighted
+              ? metalAccent
+              : profile.metalColor.withValues(alpha: 0.48),
+          width: isHighlighted ? 2.0 : 1.2,
+        ),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            profile.metalColor.withValues(alpha: theme.isDark ? 0.14 : 0.08),
+            theme.cardBg,
+          ],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Colored Metal Emblem + Name + Role Identity
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      profile.metalColor,
+                      profile.metalSecondaryColor,
+                    ],
+                  ),
+                  border: Border.all(
+                    color: categoryDot.withValues(alpha: 0.8),
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (profile.atomicNumber != null)
+                      Text(
+                        '${profile.atomicNumber}',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: emblemTextColor.withValues(alpha: 0.85),
+                        ),
+                      ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          profile.symbol,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: profile.symbol.length > 3 ? 13 : 19,
+                            fontWeight: FontWeight.w900,
+                            color: emblemTextColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile.name,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: theme.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      profile.importanceIdentity,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: metalAccent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 9),
+
+          // True Metallic Shade & Periodic Family Colour Badges (full card width)
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.bg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: profile.metalColor.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: [
+                            profile.metalColor,
+                            profile.metalSecondaryColor,
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        profile.metalColorName,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: theme.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: categoryFill,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: categoryDot.withValues(alpha: 0.55),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: categoryDot,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        profile.identityBadge,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: theme.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          // 2. Listed Element Properties Below Header (each with custom SVG icon)
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              for (final prop in profile.properties)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: profile.metalColor
+                        .withValues(alpha: theme.isDark ? 0.16 : 0.11),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: profile.metalColor.withValues(alpha: 0.42),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SpecialPropertySvgIcon(
+                        kind: prop.icon,
+                        size: 14,
+                        color: metalAccent,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          prop.label,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: theme.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          // 3. Best Property Callout Panel with Prominent Custom SVG Icon
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: categoryFill.withValues(alpha: theme.isDark ? 0.45 : 0.55),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(
+                color: categoryDot.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: theme.cardBg.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: metalAccent.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: SpecialPropertySvgIcon(
+                    kind: profile.bestPropertyIcon,
+                    size: 20,
+                    color: metalAccent,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'BEST PROPERTY',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.7,
+                          color: metalAccent,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        profile.bestPropertyTitle,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                          color: theme.text,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        profile.bestPropertyDetail,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.2,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 9),
+
+          // 4. Real-World Applications + Optional Jump to Bohr Shells
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  'Uses: ${profile.keyApplications}',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: theme.textSecondary,
+                  ),
+                ),
+              ),
+              if (onInspectPeriodicElement != null) ...[
+                const SizedBox(width: 8),
+                TextButton(
+                  key: ValueKey('table_pt_special_bohr_${profile.id}'),
+                  onPressed: onInspectPeriodicElement,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    'Bohr & Data >',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: metalAccent,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

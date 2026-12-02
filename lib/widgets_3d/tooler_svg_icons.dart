@@ -230,3 +230,91 @@ class CountryFlagSvg extends StatelessWidget {
     }
   }
 }
+
+/// Custom vector SVG icon vocabulary for Special Periodic Elements & Alloys.
+enum SpecialPropertySvgKind {
+  liquidDrop,
+  thermalExpand,
+  rustShield,
+  airWaterBarrier,
+  featherLight,
+  ionBattery,
+  resistorBlocked,
+  tensileTough,
+  thermalFlame,
+  magnetOff,
+  anodizePrism,
+  radiationGlow,
+  shapeMemory,
+  magnetWave,
+  turbineShield,
+  superconductorLoop,
+  denseCube,
+  reactiveSpark,
+}
+
+/// Renders a crisp custom vector SVG icon for periodic element properties,
+/// dynamically tinted with the element's characteristic metallic or family color.
+class SpecialPropertySvgIcon extends StatelessWidget {
+  final SpecialPropertySvgKind kind;
+  final double size;
+  final Color color;
+
+  const SpecialPropertySvgIcon({
+    super.key,
+    required this.kind,
+    this.size = 18,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.string(
+      rawSvgFor(kind),
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+    );
+  }
+
+  static String rawSvgFor(SpecialPropertySvgKind kind) {
+    switch (kind) {
+      case SpecialPropertySvgKind.liquidDrop:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6C12 2.6 5.6 10 5.6 14.4a6.4 6.4 0 0 0 12.8 0C18.4 10 12 2.6 12 2.6z"/><path d="M9.4 14.8a2.8 2.8 0 0 0 2.6 2.6"/></svg>''';
+      case SpecialPropertySvgKind.thermalExpand:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14.5V5a2 2 0 1 1 4 0v9.5a3.5 3.5 0 1 1-4 0z"/><circle cx="12" cy="17.2" r="1.4" fill="currentColor"/><path d="M4.5 9.5L2 12l2.5 2.5M19.5 9.5L22 12l-2.5 2.5"/></svg>''';
+      case SpecialPropertySvgKind.rustShield:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l7.5 3.2v5.8c0 4.9-3.2 8.9-7.5 10-4.3-1.1-7.5-5.1-7.5-10V5.7L12 2.5z"/><path d="M8.8 12.2l2.2 2.2 4.3-4.6"/></svg>''';
+      case SpecialPropertySvgKind.airWaterBarrier:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l6.5 2.8v4.8c0 4.1-2.6 7.4-6.5 8.6"/><path d="M5.5 10.5c1.5-1.2 3.2-1.2 4.7 0"/><path d="M4.5 15.5c2 0 2.5-1.8 4-1.8s2 1.8 4 1.8"/><line x1="3.5" y1="20.5" x2="20.5" y2="3.5"/></svg>''';
+      case SpecialPropertySvgKind.featherLight:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 3.8a5.4 5.4 0 0 0-7.6 0L5.2 11.2c-1.1 1.1-1.7 2.6-1.7 4.1V19h3.7c1.5 0 3-.6 4.1-1.7l7.4-7.4a5.4 5.4 0 0 0 1.5-6.1z"/><path d="M3.5 20.5L15 9"/><path d="M10.5 14H15.5"/></svg>''';
+      case SpecialPropertySvgKind.ionBattery:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="16" height="11" rx="2.5"/><path d="M19 10v4h2v-4h-2z" fill="currentColor"/><path d="M11.6 9l-2.3 3.4h2.5L10.4 15.4"/></svg>''';
+      case SpecialPropertySvgKind.resistorBlocked:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3.5l1.6-4 2.6 8 2.6-8 2.6 8 1.6-4H22"/><line x1="4" y1="4" x2="20" y2="20"/></svg>''';
+      case SpecialPropertySvgKind.tensileTough:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6.5,4.5 17.5,4.5 21.5,9.5 12,19.5 2.5,9.5"/><path d="M2.5 9.5h19M8.5 4.5l3.5 15 3.5-15"/></svg>''';
+      case SpecialPropertySvgKind.thermalFlame:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.4 2.6c.4 3-1.4 4.8-2.6 6.1-1.3 1.4-2.8 2.9-2.8 5.5a5.2 5.2 0 0 0 10.4 0c0-2.6-1.4-4.7-2.6-6.2-.5 1.3-1.5 1.9-2.2 1.9.7-2 .7-4.7-.2-7.3z"/><path d="M9.6 15.2a2.5 2.5 0 0 0 4.8 0"/></svg>''';
+      case SpecialPropertySvgKind.magnetOff:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5v7.2a5.5 5.5 0 0 0 11 0V4.5"/><path d="M4.5 8h4M15.5 8h4"/><line x1="4" y1="20" x2="20" y2="4"/></svg>''';
+      case SpecialPropertySvgKind.anodizePrism:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="10.5,4.5 3.5,18.5 17.5,18.5"/><path d="M15.5 10.5l5.5-2M16.5 13.5l5 0M17.5 16.5l4.5 2"/></svg>''';
+      case SpecialPropertySvgKind.radiationGlow:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 6.5a5.5 5.5 0 0 1 4.8 2.8l-2.6 1.5"/><path d="M16.8 14.7A5.5 5.5 0 0 1 12 17.5v-3"/><path d="M7.2 14.7a5.5 5.5 0 0 1 0-5.4l2.6 1.5"/><circle cx="12" cy="12" r="9.5" stroke-dasharray="2.5 3"/></svg>''';
+      case SpecialPropertySvgKind.shapeMemory:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14c1.5-5 4.5-5 6 0s4.5 5 6 0c1-3.3 2.8-4.4 4-3.3"/><path d="M18 6l2.5 4.5L16 11"/><path d="M5 7a8 8 0 0 1 13.5-1.5"/></svg>''';
+      case SpecialPropertySvgKind.magnetWave:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7v5.5a4 4 0 0 0 8 0V7"/><path d="M16.5 7.5a5.5 5.5 0 0 1 0 9"/><path d="M19.5 5a9 9 0 0 1 0 14"/></svg>''';
+      case SpecialPropertySvgKind.turbineShield:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 9.8V4.2M14 13l4.6 2.8M10 13L5.4 15.8"/></svg>''';
+      case SpecialPropertySvgKind.superconductorLoop:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.2 8.5a4 4 0 0 1 0 7c-2.6 2.1-5.8-1.4-6.2-3.5-.4-2.1-3.6-5.6-6.2-3.5a4 4 0 0 0 0 7c2.6 2.1 5.8-1.4 6.2-3.5.4-2.1 3.6-5.6 6.2-3.5z"/></svg>''';
+      case SpecialPropertySvgKind.denseCube:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 4.2v9.6L12 21l-7.5-4.2V7.2L12 3z"/><path d="M12 12l7.5-4.8M12 12v9M12 12L4.5 7.2"/></svg>''';
+      case SpecialPropertySvgKind.reactiveSpark:
+        return '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.8L6.2 13h5.3l-1 8.2L17.8 11h-5.3L13 2.8z"/><path d="M4.2 6.5l1.8 1M19.8 16.5l-1.8-1"/></svg>''';
+    }
+  }
+}
