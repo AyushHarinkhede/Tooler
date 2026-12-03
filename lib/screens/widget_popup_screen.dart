@@ -33,6 +33,7 @@ import 'device_test_screen.dart';
 import 'sos_screen.dart';
 import 'table_screen.dart';
 import 'qr_scan_screen.dart';
+import 'clone_screen.dart';
 
 /// Direct Transparent Home Screen Floating Hover Page launched by Android Widgets.
 /// Floats directly on top of the user's phone Home Screen / Wallpaper without
@@ -318,6 +319,13 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           subtitle: 'Live API QR Scanner, Direct Browser Push & Free Studio Generator',
           tag: 'Scanner',
           child: QrScanScreen(theme: t),
+        );
+      case 'clone':
+        return _PopupToolMeta(
+          title: 'Clone',
+          subtitle: 'Fake Call & Direct Message Notification Assign',
+          tag: 'Simulator',
+          child: CloneScreen(theme: t),
         );
       default:
         return _PopupToolMeta(

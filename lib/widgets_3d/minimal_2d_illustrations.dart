@@ -622,6 +622,9 @@ class _IllustrationPainter extends CustomPainter {
       case 'qr_scan':
         _drawQrScan(canvas, w, h, p, fillAccent);
         break;
+      case 'clone':
+        _drawClone(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1583,6 +1586,48 @@ class _IllustrationPainter extends CustomPainter {
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(Offset(w * 0.14, h * 0.50), Offset(w * 0.86, h * 0.50), laser);
+  }
+
+  void _drawClone(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    // Back overlapping phone/persona card
+    final backCard = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.18, h * 0.18, w * 0.42, h * 0.54),
+      Radius.circular(w * 0.08),
+    );
+    canvas.drawRRect(backCard, p);
+
+    // Front overlapping persona card with accent fill badge
+    final frontCard = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.40, h * 0.30, w * 0.42, h * 0.54),
+      Radius.circular(w * 0.08),
+    );
+    final softTint = Paint()
+      ..color = fill.color.withValues(alpha: isDark ? 0.28 : 0.18)
+      ..style = PaintingStyle.fill;
+    canvas.drawRRect(frontCard, softTint);
+    canvas.drawRRect(frontCard, p);
+
+    // Caller avatar head & shoulders inside front card
+    canvas.drawCircle(Offset(w * 0.61, h * 0.48), w * 0.08, fill);
+    canvas.drawCircle(Offset(w * 0.61, h * 0.48), w * 0.08, p);
+    final shoulders = Path()
+      ..moveTo(w * 0.49, h * 0.72)
+      ..cubicTo(w * 0.51, h * 0.61, w * 0.71, h * 0.61, w * 0.73, h * 0.72);
+    canvas.drawPath(shoulders, p);
+
+    // Subtle incoming call arc near top-right
+    final accentWave = Paint()
+      ..color = fill.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.1
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(w * 0.72, h * 0.24), radius: w * 0.10),
+      -math.pi * 0.45,
+      math.pi * 0.55,
+      false,
+      accentWave,
+    );
   }
 
   @override

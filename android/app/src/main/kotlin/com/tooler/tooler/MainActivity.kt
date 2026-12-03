@@ -72,6 +72,12 @@ open class MainActivity : FlutterActivity() {
     private val SOS_CHANNEL = "com.tooler.tooler/sos"
     private val QR_CHANNEL = "com.tooler.tooler/qr"
     private val QR_EVENTS_CHANNEL = "com.tooler.tooler/qr_events"
+    private val CLONE_CHANNEL = "com.tooler.tooler/clone"
+
+    companion object {
+        @Volatile
+        var isAppForeground: Boolean = false
+    }
 
     private var fmSpeakerOverride = false
 
@@ -122,6 +128,9 @@ open class MainActivity : FlutterActivity() {
 
     // Pending custom device audio picker result for Alarm custom ringtones
     private var pendingAudioPickResult: MethodChannel.Result? = null
+    // Pending Clone DP / BG image picker result
+    private var pendingCloneImageResult: MethodChannel.Result? = null
+    private var pendingCloneImageKind: String = "dp"
 
     // Session peak charging brick wattage tracker (survives CV/Float taper until unplugged)
     private var sessionPeakBrickWatts: Int = 0
@@ -330,11 +339,25 @@ open class MainActivity : FlutterActivity() {
             } else {
                 resCallback.success(null)
             }
+        } else if (requestCode == 9048) {
+            val resCallback = pendingCloneImageResult
+            val kind = pendingCloneImageKind
+            pendingCloneImageResult = null
+            if (resCallback == null) return
+            val uri = data?.data
+            if (resultCode == android.app.Activity.RESULT_OK && uri != null) {
+                ToolerCloneEngine.importPickedImage(applicationContext, uri, kind) { map ->
+                    runOnUiThread { resCallback.success(map) }
+                }
+            } else {
+                resCallback.success(mapOf("ok" to false, "cancelled" to true))
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
+        isAppForeground = true
         enableTrueFullScreenEdgeToEdge()
         enableHighRefreshRate()
         try {
@@ -352,6 +375,7 @@ open class MainActivity : FlutterActivity() {
     }
 
     override fun onPause() {
+        isAppForeground = false
         try {
             nfcEngine?.stopSession()
             deviceTestEngine?.stopAll()
@@ -1043,6 +1067,87 @@ open class MainActivity : FlutterActivity() {
                 }
                 "requestExactAlarmPermission" -> {
                     result.success(ToolerAlertEngine.openExactAlarmSettings(applicationContext))
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // Clone (Fake Call & Direct Message Notification) Engine Channel
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CLONE_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "pickImage" -> {
+                    val kind = call.argument<String>("kind") ?: "dp"
+                    pendingCloneImageResult?.success(mapOf("ok" to false, "cancelled" to true))
+                    pendingCloneImageResult = result
+                    pendingCloneImageKind = kind
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, 9048)
+                    } catch (_: Exception) {
+                        try {
+                            val fallback = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = "image/*"
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(fallback, 9048)
+                        } catch (_: Exception) {
+                            pendingCloneImageResult = null
+                            result.success(mapOf("ok" to false, "error" to "Unable to open image picker"))
+                        }
+                    }
+                }
+                "deleteMedia" -> {
+                    ToolerCloneEngine.deleteLocalMedia(call.argument<String>("path"))
+                    result.success(true)
+                }
+                "syncCalls" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val calls = call.argument<List<Map<String, Any?>>>("calls") ?: emptyList()
+                    thread(isDaemon = true) {
+                        try {
+                            ToolerCloneEngine.syncScheduledCalls(applicationContext, calls)
+                            runOnUiThread { result.success(true) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("ERROR", e.message, null) }
+                        }
+                    }
+                }
+                "triggerCallNow" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val callMap = call.argument<Map<String, Any?>>("call") ?: emptyMap()
+                    ToolerCloneEngine.triggerFakeCallNow(applicationContext, callMap)
+                    result.success(true)
+                }
+                "syncMessages" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val messages = call.argument<List<Map<String, Any?>>>("messages") ?: emptyList()
+                    thread(isDaemon = true) {
+                        try {
+                            ToolerCloneEngine.syncScheduledMessages(applicationContext, messages)
+                            runOnUiThread { result.success(true) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("ERROR", e.message, null) }
+                        }
+                    }
+                }
+                "triggerMessageNow" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val msgMap = call.argument<Map<String, Any?>>("message") ?: emptyMap()
+                    ToolerCloneEngine.triggerFakeMessageNow(applicationContext, msgMap)
+                    result.success(true)
+                }
+                "stopFakeCall" -> {
+                    ToolerFakeCallService.stopIfRunning(applicationContext)
+                    sendBroadcast(Intent(ToolerCloneReceiver.ACTION_CLOSE_CALL_UI).setPackage(packageName))
+                    result.success(true)
+                }
+                "consumeUpdates" -> {
+                    result.success(ToolerCloneEngine.consumePendingUpdates(applicationContext))
                 }
                 else -> result.notImplemented()
             }

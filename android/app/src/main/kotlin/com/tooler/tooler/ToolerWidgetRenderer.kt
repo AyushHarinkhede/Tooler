@@ -778,6 +778,13 @@ object ToolerWidgetRenderer {
                 canvas.drawRect(RectF(s * 0.69f, s * 0.69f, s * 0.78f, s * 0.78f), stroke)
                 canvas.drawLine(s * 0.16f, s * 0.50f, s * 0.84f, s * 0.50f, accentStroke)
             }
+            "clone" -> {
+                canvas.drawRoundRect(RectF(s * 0.20f, s * 0.22f, s * 0.58f, s * 0.68f), s * 0.08f, s * 0.08f, stroke)
+                canvas.drawRoundRect(RectF(s * 0.42f, s * 0.32f, s * 0.80f, s * 0.78f), s * 0.08f, s * 0.08f, accentFill)
+                canvas.drawRoundRect(RectF(s * 0.42f, s * 0.32f, s * 0.80f, s * 0.78f), s * 0.08f, s * 0.08f, stroke)
+                canvas.drawCircle(s * 0.61f, s * 0.49f, s * 0.07f, stroke)
+                canvas.drawArc(RectF(s * 0.49f, s * 0.59f, s * 0.73f, s * 0.76f), 180f, 180f, false, stroke)
+            }
             else -> {
                 canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.24f, accentFill)
             }

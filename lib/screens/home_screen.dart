@@ -47,6 +47,7 @@ import 'device_test_screen.dart';
 import 'sos_screen.dart';
 import 'table_screen.dart';
 import 'qr_scan_screen.dart';
+import 'clone_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -101,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
     'sos',
     'table',
     'qr_scan',
+    'clone',
     'tasks',
     'currency',
     'password',
@@ -935,6 +937,27 @@ class _HomeScreenState extends State<HomeScreen> {
           'browser push', 'api scanner', 'custom logo qr', 'free style',
         ],
         'builder': (context) => QrScanScreen(theme: widget.theme),
+      },
+      {
+        'id': 'clone',
+        'title': 'Clone',
+        'subtitle': 'Fake Call & Direct Message Notification Assign',
+        'category': 'Utilities',
+        'tag': 'Simulator',
+        'iconType': 'clone',
+        'isFeatured': true,
+        'features': [
+          {'name': 'Fake Call Assign & Exact Scheduler', 'desc': 'Schedule fake incoming calls for any date & time with Google, Apple, Samsung & Tooler Call UIs'},
+          {'name': 'Multiple Fake Users with DP & Call BG', 'desc': 'Create 1 or multiple fake profiles with custom Fake Name, Fake Number, DP avatar & Call BG wallpaper'},
+          {'name': 'Full Working In-Call Screen', 'desc': 'Live duration timer, DTMF Keypad, Mute, Speaker, Hold, Record, Bluetooth, Notes & Proximity ear screen-off'},
+          {'name': 'Fake Message Direct Notification', 'desc': 'Direct notification only with DP, Mark as read & inline Reply without opening any app'},
+        ],
+        'keywords': [
+          'clone', 'fake call', 'fake message', 'fake sms', 'prank call', 'call assign',
+          'message assign', 'schedule call', 'google dialer', 'apple call ui', 'samsung call ui',
+          'caller dp', 'background image', 'mark read', 'reply notification', 'simulator',
+        ],
+        'builder': (context) => CloneScreen(theme: widget.theme),
       },
     ];
   }
