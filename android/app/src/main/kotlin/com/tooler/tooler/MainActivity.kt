@@ -363,6 +363,11 @@ open class MainActivity : FlutterActivity() {
         try {
             appUpdater?.onActivityResumed()
         } catch (_: Throwable) {}
+        thread(isDaemon = true) {
+            try {
+                ToolerCloneEngine.dispatchDueAndReschedule(applicationContext)
+            } catch (_: Throwable) {}
+        }
         if (ToolerStepService.hasActivityPermission(this)) {
             ToolerStepSyncJobService.schedule(this)
             try {
@@ -1148,6 +1153,15 @@ open class MainActivity : FlutterActivity() {
                 }
                 "consumeUpdates" -> {
                     result.success(ToolerCloneEngine.consumePendingUpdates(applicationContext))
+                }
+                "getCloneReadiness" -> {
+                    result.success(ToolerCloneEngine.getCloneReadinessStatus(applicationContext))
+                }
+                "requestUsageAccess" -> {
+                    result.success(ToolerCloneEngine.openUsageAccessSettings(applicationContext))
+                }
+                "requestBatteryOptimization" -> {
+                    result.success(ToolerCloneEngine.openBatteryOptimizationSettings(applicationContext))
                 }
                 else -> result.notImplemented()
             }

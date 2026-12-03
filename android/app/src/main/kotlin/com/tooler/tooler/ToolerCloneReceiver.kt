@@ -7,9 +7,9 @@ import android.os.PowerManager
 import org.json.JSONObject
 
 /**
- * Receives scheduled Clone Fake Call triggers, Fake Message notification triggers,
+ * Receives scheduled Clone Fake Call triggers, Fake Message delivery triggers,
  * notification actions (Decline Call, Mark as Read, Inline Direct Reply),
- * and device Boot / Time change rescheduling.
+ * and device Boot / Time change recovery & rescheduling.
  */
 class ToolerCloneReceiver : BroadcastReceiver() {
 
@@ -20,6 +20,7 @@ class ToolerCloneReceiver : BroadcastReceiver() {
         const val ACTION_CLONE_MSG_MARK_READ = "com.tooler.tooler.ACTION_CLONE_MSG_MARK_READ"
         const val ACTION_CLONE_MSG_REPLY = "com.tooler.tooler.ACTION_CLONE_MSG_REPLY"
         const val ACTION_CLOSE_CALL_UI = "com.tooler.tooler.ACTION_CLOSE_CLONE_CALL_UI"
+        const val ACTION_CLOSE_MSG_UI = "com.tooler.tooler.ACTION_CLOSE_CLONE_MSG_UI"
     }
 
     override fun onReceive(context: Context?, intent: Intent?) {
@@ -36,7 +37,7 @@ class ToolerCloneReceiver : BroadcastReceiver() {
             "com.htc.intent.action.QUICKBOOT_POWERON" -> {
                 val pending = goAsync()
                 try {
-                    ToolerCloneEngine.rescheduleAllFromDisk(appCtx)
+                    ToolerCloneEngine.dispatchDueAndReschedule(appCtx)
                 } catch (_: Throwable) {
                 } finally {
                     try {
@@ -63,6 +64,7 @@ class ToolerCloneReceiver : BroadcastReceiver() {
                     put("dpPath", intent.getStringExtra(ToolerCloneEngine.EXTRA_DP_PATH) ?: "")
                     put("bgPath", intent.getStringExtra(ToolerCloneEngine.EXTRA_BG_PATH) ?: "")
                     put("uiStyle", intent.getStringExtra(ToolerCloneEngine.EXTRA_UI_STYLE) ?: "google")
+                    put("deliveryMode", intent.getStringExtra(ToolerCloneEngine.EXTRA_DELIVERY_MODE) ?: "smart")
                     put("ringtoneKey", intent.getStringExtra(ToolerCloneEngine.EXTRA_RINGTONE_KEY) ?: "system_ringtone")
                     put("customRingtonePath", intent.getStringExtra(ToolerCloneEngine.EXTRA_CUSTOM_RINGTONE) ?: "")
                     put("sound", intent.getBooleanExtra(ToolerCloneEngine.EXTRA_SOUND, true))
@@ -75,6 +77,13 @@ class ToolerCloneReceiver : BroadcastReceiver() {
             }
 
             ACTION_CLONE_MESSAGE_TRIGGER -> {
+                try {
+                    val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    val wl = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tooler:CloneMsgReceiverWake")
+                    wl?.acquire(10_000L)
+                } catch (_: Throwable) {
+                }
+
                 val msgId = intent.getStringExtra(ToolerCloneEngine.EXTRA_MSG_ID)
                     ?: "msg_${System.currentTimeMillis()}"
                 val senderName = intent.getStringExtra(ToolerCloneEngine.EXTRA_CALLER_NAME) ?: "Unknown"
@@ -82,13 +91,14 @@ class ToolerCloneReceiver : BroadcastReceiver() {
                 val dpPath = intent.getStringExtra(ToolerCloneEngine.EXTRA_DP_PATH) ?: ""
                 val body = intent.getStringExtra(ToolerCloneEngine.EXTRA_MSG_BODY) ?: ""
                 val appLabel = intent.getStringExtra(ToolerCloneEngine.EXTRA_MSG_APP_LABEL) ?: "Messages"
+                val uiStyle = intent.getStringExtra(ToolerCloneEngine.EXTRA_UI_STYLE) ?: "google"
+                val deliveryMode = intent.getStringExtra(ToolerCloneEngine.EXTRA_DELIVERY_MODE) ?: "smart"
                 val sound = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_SOUND, true)
                 val vibrate = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_VIBRATE, true)
                 val accentHex = intent.getStringExtra(ToolerCloneEngine.EXTRA_ACCENT_HEX) ?: "#3B82F6"
                 val ts = intent.getLongExtra(ToolerCloneEngine.EXTRA_MSG_TIMESTAMP, System.currentTimeMillis())
 
-                // Posts direct notification ONLY — never starts any activity or opens Tooler
-                ToolerCloneEngine.postFakeMessageNotification(
+                ToolerCloneEngine.deliverFakeMessage(
                     context = appCtx,
                     msgId = msgId,
                     senderName = senderName,
@@ -96,13 +106,13 @@ class ToolerCloneReceiver : BroadcastReceiver() {
                     dpPath = dpPath,
                     body = body,
                     appLabel = appLabel,
+                    uiStyle = uiStyle,
+                    deliveryMode = deliveryMode,
                     sound = sound,
                     vibrate = vibrate,
                     accentHex = accentHex,
-                    timestampMs = ts,
-                    replyText = null
+                    timestampMs = ts
                 )
-                ToolerCloneEngine.recordStatusUpdate(appCtx, "message", msgId, "delivered")
             }
 
             ACTION_CLONE_CALL_DECLINE -> {

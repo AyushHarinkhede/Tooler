@@ -1,6 +1,5 @@
 package com.tooler.tooler
 
-import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -24,10 +23,11 @@ import android.os.VibratorManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import java.io.File
+import kotlin.math.abs
 
 /**
  * Foreground Service managing Clone Incoming Call ringing, hardware vibration,
- * lock-screen wake, fullScreenIntent heads-up Call notification, and ongoing call status.
+ * lock-screen wake, situational full-screen vs heads-up popup delivery, and ongoing call status.
  */
 class ToolerFakeCallService : Service() {
 
@@ -97,7 +97,6 @@ class ToolerFakeCallService : Service() {
     private var screenWakeLock: PowerManager.WakeLock? = null
     private val autoTimeoutHandler = Handler(Looper.getMainLooper())
     private val autoTimeoutRunnable = Runnable {
-        // Auto-miss incoming call after 75s if unanswered
         if (isRinging) {
             val id = activeCallId ?: ""
             if (id.isNotBlank()) {
@@ -128,6 +127,7 @@ class ToolerFakeCallService : Service() {
         val dpPath = intent.getStringExtra(ToolerCloneEngine.EXTRA_DP_PATH) ?: ""
         val bgPath = intent.getStringExtra(ToolerCloneEngine.EXTRA_BG_PATH) ?: ""
         val uiStyle = intent.getStringExtra(ToolerCloneEngine.EXTRA_UI_STYLE) ?: "google"
+        val deliveryMode = intent.getStringExtra(ToolerCloneEngine.EXTRA_DELIVERY_MODE) ?: "smart"
         val ringtoneKey = intent.getStringExtra(ToolerCloneEngine.EXTRA_RINGTONE_KEY) ?: "system_ringtone"
         val customRingtone = intent.getStringExtra(ToolerCloneEngine.EXTRA_CUSTOM_RINGTONE) ?: ""
         val sound = intent.getBooleanExtra(ToolerCloneEngine.EXTRA_SOUND, true)
@@ -156,6 +156,7 @@ class ToolerFakeCallService : Service() {
             putExtra(ToolerCloneEngine.EXTRA_DP_PATH, dpPath)
             putExtra(ToolerCloneEngine.EXTRA_BG_PATH, bgPath)
             putExtra(ToolerCloneEngine.EXTRA_UI_STYLE, uiStyle)
+            putExtra(ToolerCloneEngine.EXTRA_DELIVERY_MODE, deliveryMode)
             putExtra(ToolerCloneEngine.EXTRA_RINGTONE_KEY, ringtoneKey)
             putExtra(ToolerCloneEngine.EXTRA_CUSTOM_RINGTONE, customRingtone)
             putExtra(ToolerCloneEngine.EXTRA_SOUND, sound)
@@ -169,16 +170,18 @@ class ToolerFakeCallService : Service() {
             putExtra(ToolerCloneEngine.EXTRA_AUTO_ANSWER, true)
         }
 
+        val reqSeed = 92000 + (abs(callId.hashCode()) % 5000) * 4
+
         val fullScreenPi = PendingIntent.getActivity(
             this,
-            92001,
+            reqSeed,
             uiIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val answerPi = PendingIntent.getActivity(
             this,
-            92002,
+            reqSeed + 1,
             answerIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -189,10 +192,26 @@ class ToolerFakeCallService : Service() {
         }
         val declinePi = PendingIntent.getBroadcast(
             this,
-            92003,
+            reqSeed + 2,
             declineIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+        val surface = ToolerCloneEngine.classifyDeviceSurface(this)
+        val canOverlay = Settings.canDrawOverlays(this)
+        val shouldAutoFullScreen = isPreview || when (deliveryMode.lowercase()) {
+            "always_popup" -> surface == ToolerCloneEngine.DeviceSurface.LOCKED_OR_SCREEN_OFF
+            "always_fullscreen" -> surface == ToolerCloneEngine.DeviceSurface.LOCKED_OR_SCREEN_OFF ||
+                surface == ToolerCloneEngine.DeviceSurface.TOOLER_FOREGROUND ||
+                canOverlay
+            else -> when (surface) {
+                ToolerCloneEngine.DeviceSurface.LOCKED_OR_SCREEN_OFF -> true
+                ToolerCloneEngine.DeviceSurface.TOOLER_FOREGROUND -> true
+                ToolerCloneEngine.DeviceSurface.HOME_SCREEN -> canOverlay
+                ToolerCloneEngine.DeviceSurface.UNLOCKED_UNKNOWN -> canOverlay
+                ToolerCloneEngine.DeviceSurface.OTHER_APP_OPEN -> false
+            }
+        }
 
         val dpBmp = ToolerCloneEngine.loadCircularAvatarBitmap(dpPath, callerName, accentHex, 192)
 
@@ -200,7 +219,7 @@ class ToolerFakeCallService : Service() {
             .setSmallIcon(R.drawable.ic_clone_call)
             .setLargeIcon(dpBmp)
             .setContentTitle(callerName)
-            .setContentText("Incoming call · $callerNumber")
+            .setContentText("Incoming call · $callerNumber · Tap for full screen")
             .setSubText(callerSubtitle)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -208,15 +227,27 @@ class ToolerFakeCallService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(fullScreenPi)
-            .setFullScreenIntent(fullScreenPi, true)
             .addAction(0, "Decline", declinePi)
             .addAction(0, "Answer", answerPi)
 
+        // Attach fullScreenIntent when locked/off or auto-fullscreen so lockscreen pops immediately,
+        // while keeping OTHER_APP_OPEN strictly as a heads-up notification banner until tapped.
+        if (shouldAutoFullScreen || surface == ToolerCloneEngine.DeviceSurface.LOCKED_OR_SCREEN_OFF) {
+            notifBuilder.setFullScreenIntent(fullScreenPi, true)
+        }
+
         startForeground(NOTIF_ID, notifBuilder.build())
 
-        acquireScreenWakeLock()
+        if (surface == ToolerCloneEngine.DeviceSurface.LOCKED_OR_SCREEN_OFF || shouldAutoFullScreen) {
+            acquireScreenWakeLock()
+        }
         startRingtoneAndVibration(sound, vibrate, ringtoneKey, customRingtone)
-        launchCallUiIfEligible(uiIntent)
+        if (shouldAutoFullScreen) {
+            try {
+                startActivity(uiIntent)
+            } catch (_: Exception) {
+            }
+        }
 
         autoTimeoutHandler.removeCallbacks(autoTimeoutRunnable)
         autoTimeoutHandler.postDelayed(autoTimeoutRunnable, 75_000L)
@@ -277,19 +308,6 @@ class ToolerFakeCallService : Service() {
         try {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.notify(NOTIF_ID, notif)
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun launchCallUiIfEligible(uiIntent: Intent) {
-        try {
-            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-            val isLockedOrOff = !pm.isInteractive || km.isKeyguardLocked
-            val canOverlay = Settings.canDrawOverlays(this)
-            if (isLockedOrOff || canOverlay || MainActivity.isAppForeground) {
-                startActivity(uiIntent)
-            }
         } catch (_: Exception) {
         }
     }

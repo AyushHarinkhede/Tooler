@@ -32,6 +32,18 @@ void main() {
       (call) async {
         recordedCloneCalls.add(call);
         if (call.method == 'consumeUpdates') return <dynamic>[];
+        if (call.method == 'getCloneReadiness') {
+          return {
+            'notificationsEnabled': true,
+            'canScheduleExactAlarms': true,
+            'canUseFullScreenIntent': true,
+            'canDrawOverlays': false,
+            'hasUsageAccess': false,
+            'batteryOptimizationIgnored': false,
+            'isRestrictedOverlayLikely': true,
+            'sdkInt': 34,
+          };
+        }
         if (call.method == 'syncCalls' || call.method == 'syncMessages') return true;
         if (call.method == 'triggerCallNow' || call.method == 'triggerMessageNow') return true;
         return null;
@@ -96,10 +108,12 @@ void main() {
       callerName: 'Riya',
       callerNumber: '+91 99887 76655',
       uiStyle: CloneCallUiStyle.apple,
+      deliveryMode: CloneCallDeliveryMode.alwaysFullscreen,
       scheduledAtMs: 1700000060000,
     );
     final restoredCall = CloneScheduledCall.fromJson(call.toJson());
     expect(restoredCall.uiStyle, CloneCallUiStyle.apple);
+    expect(restoredCall.deliveryMode, CloneCallDeliveryMode.alwaysFullscreen);
     expect(restoredCall.isPending, isTrue);
 
     const msg = CloneScheduledMessage(
@@ -108,10 +122,14 @@ void main() {
       senderName: 'Riya',
       senderNumber: '+91 99887 76655',
       messageBody: 'Call me back!',
+      uiStyle: CloneCallUiStyle.samsung,
+      deliveryMode: CloneMessageDeliveryMode.popupTapFullscreen,
       scheduledAtMs: 1700000090000,
     );
     final restoredMsg = CloneScheduledMessage.fromJson(msg.toJson());
     expect(restoredMsg.messageBody, 'Call me back!');
+    expect(restoredMsg.uiStyle, CloneCallUiStyle.samsung);
+    expect(restoredMsg.deliveryMode, CloneMessageDeliveryMode.popupTapFullscreen);
     expect(restoredMsg.isPending, isTrue);
   });
 
@@ -182,7 +200,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Both requested bottom options are clearly rendered
+    // 1. Situational readiness banner + both bottom options are rendered
+    expect(find.textContaining('Clone Situational Delivery'), findsOneWidget);
     final callAssignBtn = find.byKey(const ValueKey('clone_fake_call_assign_btn'));
     final msgAssignBtn = find.byKey(const ValueKey('clone_fake_message_assign_btn'));
     expect(callAssignBtn, findsOneWidget);
@@ -236,14 +255,17 @@ void main() {
       isTrue,
     );
 
-    // 4. Open Fake Message Assign and trigger direct notification
+    // 4. Open Fake Message Assign and trigger situational notification
     await tester.tap(msgAssignBtn);
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('Direct Notification Only'),
+      find.textContaining('Arrival Behavior (Same Situational Engine as Call)'),
       findsOneWidget,
     );
+    expect(find.text('Smart Auto'), findsOneWidget);
+    expect(find.text('Popup -> Full'), findsOneWidget);
+    expect(find.text('Notif Only'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextField, 'Type the message to show in notification...'),
       'Reached office, call me in 5 mins',

@@ -17,6 +17,36 @@ const List<CloneRingtoneOption> kCloneRingtoneOptions = [
   CloneRingtoneOption('alarm_radar', 'Modern Ping'),
 ];
 
+class CloneReadinessStatus {
+  final bool notificationsEnabled;
+  final bool canScheduleExactAlarms;
+  final bool canUseFullScreenIntent;
+  final bool canDrawOverlays;
+  final bool hasUsageAccess;
+  final bool batteryOptimizationIgnored;
+  final bool isRestrictedOverlayLikely;
+  final int sdkInt;
+
+  const CloneReadinessStatus({
+    required this.notificationsEnabled,
+    required this.canScheduleExactAlarms,
+    required this.canUseFullScreenIntent,
+    required this.canDrawOverlays,
+    required this.hasUsageAccess,
+    required this.batteryOptimizationIgnored,
+    this.isRestrictedOverlayLikely = false,
+    required this.sdkInt,
+  });
+
+  bool get isFullyOptimized =>
+      notificationsEnabled &&
+      canScheduleExactAlarms &&
+      canUseFullScreenIntent &&
+      canDrawOverlays &&
+      hasUsageAccess &&
+      batteryOptimizationIgnored;
+}
+
 class CloneStateSnapshot {
   final List<CloneProfile> profiles;
   final List<CloneScheduledCall> calls;
@@ -30,7 +60,7 @@ class CloneStateSnapshot {
 }
 
 /// Manages Fake Users (Profiles), Fake Calls & Fake Messages persistence
-/// and bridges with the native Android scheduling & call/notification engines.
+/// and bridges with the native Android scheduling & situational delivery engines.
 class CloneService {
   static final CloneService _instance = CloneService._internal();
   factory CloneService() => _instance;
@@ -49,7 +79,6 @@ class CloneService {
     var calls = _decodeList(prefs.getString(_callsKey), CloneScheduledCall.fromJson);
     var messages = _decodeList(prefs.getString(_messagesKey), CloneScheduledMessage.fromJson);
 
-    // Pull status mutations from native BroadcastReceivers / FakeCallActivity
     try {
       final rawUpdates = await _cloneChannel.invokeMethod<List<dynamic>>('consumeUpdates');
       if (rawUpdates != null && rawUpdates.isNotEmpty) {
@@ -94,7 +123,6 @@ class CloneService {
       }
     } catch (_) {}
 
-    // Sort calls & messages newest / upcoming first
     calls.sort((a, b) => b.scheduledAtMs.compareTo(a.scheduledAtMs));
     messages.sort((a, b) => b.scheduledAtMs.compareTo(a.scheduledAtMs));
 
@@ -103,6 +131,37 @@ class CloneService {
       calls: calls,
       messages: messages,
     );
+  }
+
+  Future<CloneReadinessStatus?> getReadinessStatus() async {
+    try {
+      final res = await _cloneChannel.invokeMethod<Map<dynamic, dynamic>>('getCloneReadiness');
+      if (res == null) return null;
+      return CloneReadinessStatus(
+        notificationsEnabled: res['notificationsEnabled'] as bool? ?? true,
+        canScheduleExactAlarms: res['canScheduleExactAlarms'] as bool? ?? true,
+        canUseFullScreenIntent: res['canUseFullScreenIntent'] as bool? ?? true,
+        canDrawOverlays: res['canDrawOverlays'] as bool? ?? true,
+        hasUsageAccess: res['hasUsageAccess'] as bool? ?? false,
+        batteryOptimizationIgnored: res['batteryOptimizationIgnored'] as bool? ?? false,
+        isRestrictedOverlayLikely: res['isRestrictedOverlayLikely'] as bool? ?? false,
+        sdkInt: (res['sdkInt'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> requestUsageAccess() async {
+    try {
+      await _cloneChannel.invokeMethod('requestUsageAccess');
+    } catch (_) {}
+  }
+
+  Future<void> requestBatteryOptimization() async {
+    try {
+      await _cloneChannel.invokeMethod('requestBatteryOptimization');
+    } catch (_) {}
   }
 
   Future<void> saveProfiles(List<CloneProfile> profiles) async {

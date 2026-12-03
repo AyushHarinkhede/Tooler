@@ -1,13 +1,17 @@
 package com.tooler.tooler
 
-import android.app.Activity
 import android.app.AlarmManager
+import android.app.AppOpsManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -22,6 +26,9 @@ import android.media.ExifInterface
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.os.Process
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
@@ -38,10 +45,18 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Native Android scheduling, media persistence, and direct-notification engine
- * for the Tooler Clone section (Fake Calls & Fake Messages).
+ * Native Android scheduling, foreground-surface detection, persistent media store,
+ * and situational Call/Message delivery engine for the Tooler Clone section.
  */
 object ToolerCloneEngine {
+
+    enum class DeviceSurface {
+        LOCKED_OR_SCREEN_OFF,
+        TOOLER_FOREGROUND,
+        HOME_SCREEN,
+        OTHER_APP_OPEN,
+        UNLOCKED_UNKNOWN
+    }
 
     private const val PREFS_NAME = "tooler_clone_data"
     private const val KEY_CALLS_JSON = "clone_calls_json"
@@ -71,6 +86,7 @@ object ToolerCloneEngine {
     const val EXTRA_ACCENT_HEX = "cloneAccentHex"
     const val EXTRA_AUTO_ANSWER = "cloneAutoAnswer"
     const val EXTRA_IS_PREVIEW = "cloneIsPreview"
+    const val EXTRA_DELIVERY_MODE = "cloneDeliveryMode" // smart | always_fullscreen | popup_tap_fullscreen | notification_only
 
     const val EXTRA_MSG_ID = "cloneMsgId"
     const val EXTRA_MSG_BODY = "cloneMsgBody"
@@ -83,6 +99,185 @@ object ToolerCloneEngine {
     fun callRequestCode(callId: String): Int = CALL_REQ_BASE + (abs(callId.hashCode()) % 9000)
     fun messageRequestCode(msgId: String): Int = MSG_REQ_BASE + (abs(msgId.hashCode()) % 7000)
     fun messageNotificationId(msgId: String): Int = MSG_NOTIF_BASE + (abs(msgId.hashCode()) % 9000)
+
+    // =========================================================================
+    // SITUATIONAL FOREGROUND DETECTION & CLONE BACKEND READINESS
+    // =========================================================================
+
+    fun hasUsageAccess(context: Context): Boolean {
+        return try {
+            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    context.packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(
+                    AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(),
+                    context.packageName
+                )
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun getLauncherPackages(context: Context): Set<String> {
+        val out = HashSet<String>()
+        try {
+            val pm = context.packageManager
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolvedList = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(
+                    homeIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            for (ri in resolvedList) {
+                ri.activityInfo?.packageName?.let { out.add(it) }
+            }
+            val def = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.resolveActivity(
+                    homeIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            def?.activityInfo?.packageName?.let { out.add(it) }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    /**
+     * Classifies the live device surface state so Fake Calls & Fake Messages know whether
+     * the device is Locked/Off, on the Home Screen, inside Tooler, or inside another open app.
+     */
+    fun classifyDeviceSurface(context: Context): DeviceSurface {
+        val appCtx = context.applicationContext
+        val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = appCtx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+
+        if (pm != null && !pm.isInteractive) return DeviceSurface.LOCKED_OR_SCREEN_OFF
+        if (km != null && km.isKeyguardLocked) return DeviceSurface.LOCKED_OR_SCREEN_OFF
+        if (MainActivity.isAppForeground) return DeviceSurface.TOOLER_FOREGROUND
+
+        if (!hasUsageAccess(appCtx)) {
+            return DeviceSurface.UNLOCKED_UNKNOWN
+        }
+
+        val launchers = getLauncherPackages(appCtx)
+        val ignoredSystemPkgs = setOf(
+            "android",
+            "com.android.systemui",
+            "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller"
+        )
+
+        var foregroundPkg: String? = null
+        try {
+            val usm = appCtx.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            val now = System.currentTimeMillis()
+            val events = usm?.queryEvents(now - 30L * 60_000L, now)
+            if (events != null) {
+                val ev = UsageEvents.Event()
+                var latestTs = 0L
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(ev)
+                    val isFg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                            ev.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                    } else {
+                        @Suppress("DEPRECATION")
+                        ev.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                    }
+                    if (isFg && ev.timeStamp >= latestTs) {
+                        val pkg = ev.packageName ?: continue
+                        if (pkg !in ignoredSystemPkgs) {
+                            latestTs = ev.timeStamp
+                            foregroundPkg = pkg
+                        }
+                    }
+                }
+            }
+
+            if (foregroundPkg == null) {
+                val stats = usm?.queryUsageStats(
+                    UsageStatsManager.INTERVAL_DAILY,
+                    now - 6L * 3600_000L,
+                    now
+                )
+                val latestStat = stats
+                    ?.filter { it.packageName !in ignoredSystemPkgs && it.lastTimeUsed > 0L }
+                    ?.maxByOrNull { it.lastTimeUsed }
+                foregroundPkg = latestStat?.packageName
+            }
+        } catch (_: Exception) {
+        }
+
+        return when {
+            foregroundPkg == null -> DeviceSurface.HOME_SCREEN
+            foregroundPkg == appCtx.packageName -> DeviceSurface.TOOLER_FOREGROUND
+            foregroundPkg in launchers -> DeviceSurface.HOME_SCREEN
+            else -> DeviceSurface.OTHER_APP_OPEN
+        }
+    }
+
+    fun getCloneReadinessStatus(context: Context): Map<String, Any> {
+        val base = HashMap<String, Any>(ToolerAlertEngine.getAlertPermissionsStatus(context))
+        base["hasUsageAccess"] = hasUsageAccess(context)
+        return base
+    }
+
+    fun openUsageAccessSettings(context: Context): Boolean {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = listOf(
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkgUri).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            },
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        )
+        for (intent in candidates) {
+            try {
+                context.startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
+
+    fun openBatteryOptimizationSettings(context: Context): Boolean {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            },
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        )
+        for (intent in candidates) {
+            try {
+                context.startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
+    }
 
     // =========================================================================
     // PERSISTENT MEDIA IMPORT (DP / BG / RINGTONE)
@@ -190,7 +385,6 @@ object ToolerCloneEngine {
         ToolerAlertEngine.ensurePersistentSoundFiles(appCtx)
         val p = prefs(appCtx)
 
-        // Cancel old scheduled call alarms
         try {
             val oldArr = JSONArray(p.getString(KEY_CALL_CODES, "[]") ?: "[]")
             for (i in 0 until oldArr.length()) {
@@ -218,6 +412,7 @@ object ToolerCloneEngine {
                 put("dpPath", map["dpPath"]?.toString() ?: "")
                 put("bgPath", map["bgPath"]?.toString() ?: "")
                 put("uiStyle", map["uiStyle"]?.toString() ?: "google")
+                put("deliveryMode", map["deliveryMode"]?.toString() ?: "smart")
                 put("ringtoneKey", map["ringtoneKey"]?.toString() ?: "system_ringtone")
                 put("customRingtonePath", map["customRingtonePath"]?.toString() ?: "")
                 put("sound", map["sound"] as? Boolean ?: true)
@@ -259,8 +454,9 @@ object ToolerCloneEngine {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val showIntent = Intent(context, MainActivity::class.java).apply {
+        val showIntent = Intent(context, ToolerFakeCallActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putCallExtrasFromJson(this, obj)
         }
         val showPending = PendingIntent.getActivity(
             context,
@@ -291,6 +487,7 @@ object ToolerCloneEngine {
             put("dpPath", callMap["dpPath"]?.toString() ?: "")
             put("bgPath", callMap["bgPath"]?.toString() ?: "")
             put("uiStyle", callMap["uiStyle"]?.toString() ?: "google")
+            put("deliveryMode", callMap["deliveryMode"]?.toString() ?: "smart")
             put("ringtoneKey", callMap["ringtoneKey"]?.toString() ?: "system_ringtone")
             put("customRingtonePath", callMap["customRingtonePath"]?.toString() ?: "")
             put("sound", callMap["sound"] as? Boolean ?: true)
@@ -309,8 +506,12 @@ object ToolerCloneEngine {
         try {
             ContextCompat.startForegroundService(appCtx, svcIntent)
         } catch (_: Exception) {
-            // Fallback: if app is foregrounded, open call UI directly even if FGS blocked
-            if (MainActivity.isAppForeground) {
+            // Fallback: if foreground-service start blocked, open UI directly when permitted
+            val surface = classifyDeviceSurface(appCtx)
+            if (surface == DeviceSurface.TOOLER_FOREGROUND ||
+                surface == DeviceSurface.LOCKED_OR_SCREEN_OFF ||
+                Settings.canDrawOverlays(appCtx)
+            ) {
                 val uiIntent = Intent(appCtx, ToolerFakeCallActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     putCallExtrasFromJson(this, obj)
@@ -323,7 +524,7 @@ object ToolerCloneEngine {
         }
     }
 
-    private fun putCallExtrasFromJson(intent: Intent, obj: JSONObject) {
+    fun putCallExtrasFromJson(intent: Intent, obj: JSONObject) {
         intent.putExtra(EXTRA_CALL_ID, obj.optString("id"))
         intent.putExtra(EXTRA_CALLER_NAME, obj.optString("callerName", "Unknown"))
         intent.putExtra(EXTRA_CALLER_NUMBER, obj.optString("callerNumber", "+91 98765 43210"))
@@ -331,6 +532,7 @@ object ToolerCloneEngine {
         intent.putExtra(EXTRA_DP_PATH, obj.optString("dpPath", ""))
         intent.putExtra(EXTRA_BG_PATH, obj.optString("bgPath", ""))
         intent.putExtra(EXTRA_UI_STYLE, obj.optString("uiStyle", "google"))
+        intent.putExtra(EXTRA_DELIVERY_MODE, obj.optString("deliveryMode", "smart"))
         intent.putExtra(EXTRA_RINGTONE_KEY, obj.optString("ringtoneKey", "system_ringtone"))
         intent.putExtra(EXTRA_CUSTOM_RINGTONE, obj.optString("customRingtonePath", ""))
         intent.putExtra(EXTRA_SOUND, obj.optBoolean("sound", true))
@@ -340,7 +542,7 @@ object ToolerCloneEngine {
     }
 
     // =========================================================================
-    // MESSAGE SCHEDULING & DIRECT NOTIFICATION-ONLY DELIVERY (NO APP OPEN)
+    // MESSAGE SCHEDULING & SITUATIONAL DELIVERY (LOCK/HOME FULLSCREEN, APP POPUP)
     // =========================================================================
 
     fun syncScheduledMessages(context: Context, messagesList: List<Map<String, Any?>>) {
@@ -373,9 +575,11 @@ object ToolerCloneEngine {
                 put("dpPath", map["dpPath"]?.toString() ?: "")
                 put("messageBody", map["messageBody"]?.toString() ?: "")
                 put("appLabel", map["appLabel"]?.toString() ?: "Messages")
+                put("uiStyle", map["uiStyle"]?.toString() ?: "google")
+                put("deliveryMode", map["deliveryMode"]?.toString() ?: "smart")
                 put("sound", map["sound"] as? Boolean ?: true)
                 put("vibrate", map["vibrate"] as? Boolean ?: true)
-                put("accentHex", map["accentHex"]?.toString() ?: "#A855F7")
+                put("accentHex", map["accentHex"]?.toString() ?: "#3B82F6")
                 put("scheduledAtMs", scheduledAtMs)
                 put("status", status)
                 put("replyText", map["replyText"]?.toString() ?: "")
@@ -418,31 +622,131 @@ object ToolerCloneEngine {
     fun triggerFakeMessageNow(context: Context, msgMap: Map<String, Any?>) {
         val appCtx = context.applicationContext
         val id = msgMap["id"]?.toString() ?: "msg_${System.currentTimeMillis()}"
-        val senderName = msgMap["senderName"]?.toString() ?: "Unknown"
-        val senderNumber = msgMap["senderNumber"]?.toString() ?: ""
-        val dpPath = msgMap["dpPath"]?.toString() ?: ""
-        val body = msgMap["messageBody"]?.toString() ?: ""
-        val appLabel = msgMap["appLabel"]?.toString() ?: "Messages"
-        val sound = msgMap["sound"] as? Boolean ?: true
-        val vibrate = msgMap["vibrate"] as? Boolean ?: true
-        val accentHex = msgMap["accentHex"]?.toString() ?: "#A855F7"
-        val ts = (msgMap["scheduledAtMs"] as? Number)?.toLong() ?: System.currentTimeMillis()
-
-        postFakeMessageNotification(
+        deliverFakeMessage(
             context = appCtx,
             msgId = id,
+            senderName = msgMap["senderName"]?.toString() ?: "Unknown",
+            senderNumber = msgMap["senderNumber"]?.toString() ?: "",
+            dpPath = msgMap["dpPath"]?.toString() ?: "",
+            body = msgMap["messageBody"]?.toString() ?: "",
+            appLabel = msgMap["appLabel"]?.toString() ?: "Messages",
+            uiStyle = msgMap["uiStyle"]?.toString() ?: "google",
+            deliveryMode = msgMap["deliveryMode"]?.toString() ?: "smart",
+            sound = msgMap["sound"] as? Boolean ?: true,
+            vibrate = msgMap["vibrate"] as? Boolean ?: true,
+            accentHex = msgMap["accentHex"]?.toString() ?: "#3B82F6",
+            timestampMs = (msgMap["scheduledAtMs"] as? Number)?.toLong() ?: System.currentTimeMillis()
+        )
+    }
+
+    fun deliverFakeMessage(
+        context: Context,
+        msgId: String,
+        senderName: String,
+        senderNumber: String,
+        dpPath: String,
+        body: String,
+        appLabel: String,
+        uiStyle: String,
+        deliveryMode: String,
+        sound: Boolean,
+        vibrate: Boolean,
+        accentHex: String,
+        timestampMs: Long
+    ) {
+        val appCtx = context.applicationContext
+        val mode = deliveryMode.lowercase()
+        val surface = classifyDeviceSurface(appCtx)
+        val canOverlay = Settings.canDrawOverlays(appCtx)
+
+        val allowTapToFullscreen = mode != "notification_only"
+
+        // Always post the rich heads-up notification with DP, Mark as read & inline Reply
+        postFakeMessageNotification(
+            context = appCtx,
+            msgId = msgId,
             senderName = senderName,
             senderNumber = senderNumber,
             dpPath = dpPath,
             body = body,
             appLabel = appLabel,
+            uiStyle = uiStyle,
             sound = sound,
             vibrate = vibrate,
             accentHex = accentHex,
-            timestampMs = ts,
-            replyText = null
+            timestampMs = timestampMs,
+            replyText = null,
+            tapOpensFullScreen = allowTapToFullscreen,
+            useFullScreenIntentOnLock = (mode == "smart")
         )
-        recordStatusUpdate(appCtx, "message", id, "delivered")
+
+        // Smart situational auto-display:
+        // - Locked/Screen Off or Home Screen (with Display over other apps) -> open Full-Screen Message UI
+        // - Another app open -> keep as Heads-Up notification popup only (tap opens Full Screen)
+        val shouldAutoOpenFullScreen = when (mode) {
+            "smart" -> when (surface) {
+                DeviceSurface.LOCKED_OR_SCREEN_OFF -> true
+                DeviceSurface.TOOLER_FOREGROUND -> true
+                DeviceSurface.HOME_SCREEN -> canOverlay
+                DeviceSurface.UNLOCKED_UNKNOWN -> canOverlay
+                DeviceSurface.OTHER_APP_OPEN -> false
+            }
+            else -> false
+        }
+
+        if (shouldAutoOpenFullScreen) {
+            if (surface == DeviceSurface.LOCKED_OR_SCREEN_OFF) {
+                wakeScreenBriefly(appCtx, "Tooler:CloneMsgWake", 15_000L)
+            }
+            val uiIntent = buildFullScreenMessageIntent(
+                context = appCtx,
+                msgId = msgId,
+                senderName = senderName,
+                senderNumber = senderNumber,
+                dpPath = dpPath,
+                body = body,
+                appLabel = appLabel,
+                uiStyle = uiStyle,
+                accentHex = accentHex,
+                timestampMs = timestampMs
+            )
+            try {
+                appCtx.startActivity(uiIntent)
+            } catch (_: Exception) {
+            }
+        }
+
+        recordStatusUpdate(appCtx, "message", msgId, "delivered")
+    }
+
+    private fun buildFullScreenMessageIntent(
+        context: Context,
+        msgId: String,
+        senderName: String,
+        senderNumber: String,
+        dpPath: String,
+        body: String,
+        appLabel: String,
+        uiStyle: String,
+        accentHex: String,
+        timestampMs: Long
+    ): Intent {
+        return Intent(context, ToolerFakeMessageActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            putExtra(EXTRA_MSG_ID, msgId)
+            putExtra(EXTRA_CALLER_NAME, senderName)
+            putExtra(EXTRA_CALLER_NUMBER, senderNumber)
+            putExtra(EXTRA_DP_PATH, dpPath)
+            putExtra(EXTRA_MSG_BODY, body)
+            putExtra(EXTRA_MSG_APP_LABEL, appLabel)
+            putExtra(EXTRA_UI_STYLE, uiStyle)
+            putExtra(EXTRA_ACCENT_HEX, accentHex)
+            putExtra(EXTRA_MSG_TIMESTAMP, timestampMs)
+        }
     }
 
     private fun putMessageExtrasFromJson(intent: Intent, obj: JSONObject) {
@@ -452,18 +756,14 @@ object ToolerCloneEngine {
         intent.putExtra(EXTRA_DP_PATH, obj.optString("dpPath", ""))
         intent.putExtra(EXTRA_MSG_BODY, obj.optString("messageBody", ""))
         intent.putExtra(EXTRA_MSG_APP_LABEL, obj.optString("appLabel", "Messages"))
+        intent.putExtra(EXTRA_UI_STYLE, obj.optString("uiStyle", "google"))
+        intent.putExtra(EXTRA_DELIVERY_MODE, obj.optString("deliveryMode", "smart"))
         intent.putExtra(EXTRA_SOUND, obj.optBoolean("sound", true))
         intent.putExtra(EXTRA_VIBRATE, obj.optBoolean("vibrate", true))
-        intent.putExtra(EXTRA_ACCENT_HEX, obj.optString("accentHex", "#A855F7"))
+        intent.putExtra(EXTRA_ACCENT_HEX, obj.optString("accentHex", "#3B82F6"))
         intent.putExtra(EXTRA_MSG_TIMESTAMP, obj.optLong("scheduledAtMs", System.currentTimeMillis()))
     }
 
-    /**
-     * Posts a realistic MessagingStyle notification directly in the Android shade.
-     * - NEVER attaches a MainActivity contentIntent (tapping NEVER opens Tooler!)
-     * - Includes sender Name + circular DP avatar
-     * - Includes working "Mark as read" and inline RemoteInput "Reply" actions
-     */
     fun postFakeMessageNotification(
         context: Context,
         msgId: String,
@@ -472,11 +772,14 @@ object ToolerCloneEngine {
         dpPath: String,
         body: String,
         appLabel: String,
+        uiStyle: String = "google",
         sound: Boolean,
         vibrate: Boolean,
         accentHex: String,
         timestampMs: Long,
-        replyText: String? = null
+        replyText: String? = null,
+        tapOpensFullScreen: Boolean = true,
+        useFullScreenIntentOnLock: Boolean = false
     ) {
         val appCtx = context.applicationContext
         ensureMessageChannel(appCtx)
@@ -501,7 +804,7 @@ object ToolerCloneEngine {
             style.addMessage(replyText, System.currentTimeMillis(), mePerson)
         }
 
-        // Action 1: Mark as read (silent BroadcastReceiver, NEVER launches app)
+        // Action 1: Mark as read (BroadcastReceiver, clears notification & never opens Tooler)
         val markReadIntent = Intent(appCtx, ToolerCloneReceiver::class.java).apply {
             action = ToolerCloneReceiver.ACTION_CLONE_MSG_MARK_READ
             putExtra(EXTRA_MSG_ID, msgId)
@@ -513,7 +816,7 @@ object ToolerCloneEngine {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Action 2: Inline Direct Reply via RemoteInput (BroadcastReceiver, NEVER launches app)
+        // Action 2: Inline Direct Reply via RemoteInput (BroadcastReceiver, never opens Tooler)
         val remoteInput = RemoteInput.Builder(REMOTE_INPUT_KEY)
             .setLabel("Reply to ${senderName.ifBlank { "message" }}")
             .build()
@@ -525,8 +828,10 @@ object ToolerCloneEngine {
             putExtra(EXTRA_DP_PATH, dpPath)
             putExtra(EXTRA_MSG_BODY, body)
             putExtra(EXTRA_MSG_APP_LABEL, appLabel)
+            putExtra(EXTRA_UI_STYLE, uiStyle)
             putExtra(EXTRA_ACCENT_HEX, accentHex)
             putExtra(EXTRA_MSG_TIMESTAMP, timestampMs)
+            putExtra(EXTRA_DELIVERY_MODE, if (tapOpensFullScreen) "popup_tap_fullscreen" else "notification_only")
         }
         val replyFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -557,8 +862,6 @@ object ToolerCloneEngine {
 
         val accentColor = parseColorSafe(accentHex, Color.parseColor("#3B82F6"))
 
-        // Deliberately NO setContentIntent(...) so tapping the message notification
-        // simply expands/collapses it and NEVER opens Tooler or any app!
         val builder = NotificationCompat.Builder(appCtx, MSG_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_clone_message)
             .setLargeIcon(avatarBmp)
@@ -567,7 +870,7 @@ object ToolerCloneEngine {
             .setContentText(if (!replyText.isNullOrBlank()) "You: $replyText" else body)
             .setStyle(style)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setWhen(timestampMs)
             .setShowWhen(true)
@@ -575,6 +878,35 @@ object ToolerCloneEngine {
             .setOnlyAlertOnce(!replyText.isNullOrBlank())
             .addAction(replyAction)
             .addAction(markReadAction)
+
+        if (tapOpensFullScreen) {
+            val fullMsgIntent = buildFullScreenMessageIntent(
+                context = appCtx,
+                msgId = msgId,
+                senderName = senderName,
+                senderNumber = senderNumber,
+                dpPath = dpPath,
+                body = body,
+                appLabel = appLabel,
+                uiStyle = uiStyle,
+                accentHex = accentHex,
+                timestampMs = timestampMs
+            )
+            val tapPi = PendingIntent.getActivity(
+                appCtx,
+                notifId + 30000,
+                fullMsgIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.setContentIntent(tapPi)
+            if (useFullScreenIntentOnLock && replyText.isNullOrBlank()) {
+                val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val km = appCtx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                if (pm?.isInteractive == false || km?.isKeyguardLocked == true) {
+                    builder.setFullScreenIntent(tapPi, true)
+                }
+            }
+        }
 
         if (appLabel.isNotBlank() && appLabel != "Messages") {
             builder.setSubText(appLabel)
@@ -584,22 +916,20 @@ object ToolerCloneEngine {
 
         if (!replyText.isNullOrBlank()) {
             builder.setSilent(true)
+        } else if (!sound && !vibrate) {
+            builder.setSilent(true)
         } else {
-            if (!sound && !vibrate) {
-                builder.setSilent(true)
-            } else {
-                var defaults = 0
-                if (sound) {
-                    defaults = defaults or Notification.DEFAULT_SOUND
-                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    if (uri != null) builder.setSound(uri)
-                }
-                if (vibrate) {
-                    defaults = defaults or Notification.DEFAULT_VIBRATE
-                    builder.setVibrate(longArrayOf(0, 180, 120, 180))
-                }
-                if (defaults != 0) builder.setDefaults(defaults)
+            var defaults = 0
+            if (sound) {
+                defaults = defaults or Notification.DEFAULT_SOUND
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                if (uri != null) builder.setSound(uri)
             }
+            if (vibrate) {
+                defaults = defaults or Notification.DEFAULT_VIBRATE
+                builder.setVibrate(longArrayOf(0, 180, 120, 180))
+            }
+            if (defaults != 0) builder.setDefaults(defaults)
         }
 
         try {
@@ -613,6 +943,11 @@ object ToolerCloneEngine {
         val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(messageNotificationId(msgId))
         recordStatusUpdate(appCtx, "message", msgId, "read")
+        appCtx.sendBroadcast(
+            Intent(ToolerCloneReceiver.ACTION_CLOSE_MSG_UI)
+                .setPackage(appCtx.packageName)
+                .putExtra(EXTRA_MSG_ID, msgId)
+        )
     }
 
     fun handleInlineMessageReply(context: Context, intent: Intent) {
@@ -627,6 +962,8 @@ object ToolerCloneEngine {
         val dpPath = intent.getStringExtra(EXTRA_DP_PATH) ?: ""
         val body = intent.getStringExtra(EXTRA_MSG_BODY) ?: ""
         val appLabel = intent.getStringExtra(EXTRA_MSG_APP_LABEL) ?: "Messages"
+        val uiStyle = intent.getStringExtra(EXTRA_UI_STYLE) ?: "google"
+        val deliveryMode = intent.getStringExtra(EXTRA_DELIVERY_MODE) ?: "smart"
         val accentHex = intent.getStringExtra(EXTRA_ACCENT_HEX) ?: "#3B82F6"
         val ts = intent.getLongExtra(EXTRA_MSG_TIMESTAMP, System.currentTimeMillis())
 
@@ -638,13 +975,64 @@ object ToolerCloneEngine {
             dpPath = dpPath,
             body = body,
             appLabel = appLabel,
+            uiStyle = uiStyle,
             sound = false,
             vibrate = false,
             accentHex = accentHex,
             timestampMs = ts,
-            replyText = replyText
+            replyText = replyText,
+            tapOpensFullScreen = deliveryMode != "notification_only"
         )
         recordStatusUpdate(appCtx, "message", msgId, "replied", replyText)
+    }
+
+    fun applyDirectReplyFromUi(
+        context: Context,
+        msgId: String,
+        senderName: String,
+        senderNumber: String,
+        dpPath: String,
+        body: String,
+        appLabel: String,
+        accentHex: String,
+        timestampMs: Long,
+        replyText: String
+    ) {
+        val appCtx = context.applicationContext
+        postFakeMessageNotification(
+            context = appCtx,
+            msgId = msgId,
+            senderName = senderName,
+            senderNumber = senderNumber,
+            dpPath = dpPath,
+            body = body,
+            appLabel = appLabel,
+            sound = false,
+            vibrate = false,
+            accentHex = accentHex,
+            timestampMs = timestampMs,
+            replyText = replyText,
+            tapOpensFullScreen = true
+        )
+        recordStatusUpdate(appCtx, "message", msgId, "replied", replyText)
+    }
+
+    fun getStoredMessageReply(context: Context, msgId: String): String? {
+        if (msgId.isBlank()) return null
+        return try {
+            val raw = prefs(context).getString(KEY_MESSAGES_JSON, "[]") ?: "[]"
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                if (obj.optString("id") == msgId) {
+                    val r = obj.optString("replyText", "")
+                    return r.ifBlank { null }
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun ensureMessageChannel(context: Context) {
@@ -656,7 +1044,7 @@ object ToolerCloneEngine {
                     "Clone Messages",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Simulated message notifications with inline Reply and Mark Read"
+                    description = "Simulated message notifications with inline Reply, Mark Read & Full-Screen view"
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     enableVibration(true)
                     vibrationPattern = longArrayOf(0, 180, 120, 180)
@@ -667,49 +1055,103 @@ object ToolerCloneEngine {
     }
 
     // =========================================================================
-    // BOOT / TIME CHANGE RESCHEDULE & MUTATION SYNC
+    // RESILIENT RECOVERY: DUE DISPATCH + BOOT/TIME RESCHEDULE
     // =========================================================================
 
-    fun rescheduleAllFromDisk(context: Context) {
+    fun dispatchDueAndReschedule(context: Context) {
         val appCtx = context.applicationContext
+        ToolerAlertEngine.ensurePersistentSoundFiles(appCtx)
         val p = prefs(appCtx)
         val nowMs = System.currentTimeMillis()
 
-        // Reschedule pending Calls
+        // 1. Calls: recover briefly delayed calls (< 90s overdue) or reschedule upcoming
         try {
             val arr = JSONArray(p.getString(KEY_CALLS_JSON, "[]") ?: "[]")
             val newCodes = JSONArray()
+            var dirty = false
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 if (obj.optString("status") != "pending") continue
                 val id = obj.optString("id")
                 val triggerMs = obj.optLong("scheduledAtMs", 0L)
-                if (id.isNotBlank() && triggerMs > nowMs - 15_000L) {
-                    val code = callRequestCode(id)
-                    scheduleCallIntent(appCtx, code, obj, max(triggerMs, nowMs + 1000L))
-                    newCodes.put(code)
+                if (id.isBlank()) continue
+
+                val overdueMs = nowMs - triggerMs
+                when {
+                    overdueMs in 0L..90_000L -> {
+                        obj.put("status", "triggered")
+                        dirty = true
+                        recordStatusUpdate(appCtx, "call", id, "triggered")
+                        startIncomingCallService(appCtx, obj)
+                    }
+                    overdueMs > 90_000L -> {
+                        obj.put("status", "missed")
+                        dirty = true
+                        recordStatusUpdate(appCtx, "call", id, "missed")
+                    }
+                    else -> {
+                        val code = callRequestCode(id)
+                        scheduleCallIntent(appCtx, code, obj, triggerMs)
+                        newCodes.put(code)
+                    }
                 }
             }
-            p.edit().putString(KEY_CALL_CODES, newCodes.toString()).apply()
+            p.edit()
+                .putString(KEY_CALL_CODES, newCodes.toString())
+                .apply { if (dirty) putString(KEY_CALLS_JSON, arr.toString()) }
+                .apply()
         } catch (_: Exception) {
         }
 
-        // Reschedule pending Messages
+        // 2. Messages: recover delayed messages (< 5m overdue) or reschedule upcoming
         try {
             val arr = JSONArray(p.getString(KEY_MESSAGES_JSON, "[]") ?: "[]")
             val newCodes = JSONArray()
+            var dirty = false
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 if (obj.optString("status") != "pending") continue
                 val id = obj.optString("id")
                 val triggerMs = obj.optLong("scheduledAtMs", 0L)
-                if (id.isNotBlank() && triggerMs > nowMs - 15_000L) {
-                    val code = messageRequestCode(id)
-                    scheduleMessageIntent(appCtx, code, obj, max(triggerMs, nowMs + 1000L))
-                    newCodes.put(code)
+                if (id.isBlank()) continue
+
+                val overdueMs = nowMs - triggerMs
+                when {
+                    overdueMs in 0L..300_000L -> {
+                        obj.put("status", "delivered")
+                        dirty = true
+                        deliverFakeMessage(
+                            context = appCtx,
+                            msgId = id,
+                            senderName = obj.optString("senderName", "Unknown"),
+                            senderNumber = obj.optString("senderNumber", ""),
+                            dpPath = obj.optString("dpPath", ""),
+                            body = obj.optString("messageBody", ""),
+                            appLabel = obj.optString("appLabel", "Messages"),
+                            uiStyle = obj.optString("uiStyle", "google"),
+                            deliveryMode = obj.optString("deliveryMode", "smart"),
+                            sound = obj.optBoolean("sound", true),
+                            vibrate = obj.optBoolean("vibrate", true),
+                            accentHex = obj.optString("accentHex", "#3B82F6"),
+                            timestampMs = triggerMs
+                        )
+                    }
+                    overdueMs > 300_000L -> {
+                        obj.put("status", "delivered")
+                        dirty = true
+                        recordStatusUpdate(appCtx, "message", id, "delivered")
+                    }
+                    else -> {
+                        val code = messageRequestCode(id)
+                        scheduleMessageIntent(appCtx, code, obj, triggerMs)
+                        newCodes.put(code)
+                    }
                 }
             }
-            p.edit().putString(KEY_MSG_CODES, newCodes.toString()).apply()
+            p.edit()
+                .putString(KEY_MSG_CODES, newCodes.toString())
+                .apply { if (dirty) putString(KEY_MESSAGES_JSON, arr.toString()) }
+                .apply()
         } catch (_: Exception) {
         }
     }
@@ -736,7 +1178,6 @@ object ToolerCloneEngine {
             arr.put(item)
             p.edit().putString(KEY_STATUS_UPDATES, arr.toString()).apply()
 
-            // Also update disk snapshot status so boot reschedule won't re-fire
             val key = if (kind == "call") KEY_CALLS_JSON else KEY_MESSAGES_JSON
             val listArr = JSONArray(p.getString(key, "[]") ?: "[]")
             for (i in 0 until listArr.length()) {
@@ -778,6 +1219,21 @@ object ToolerCloneEngine {
     // =========================================================================
     // HELPERS
     // =========================================================================
+
+    private fun wakeScreenBriefly(context: Context, tag: String, durationMs: Long) {
+        try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            @Suppress("DEPRECATION")
+            val wl = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                    PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    PowerManager.ON_AFTER_RELEASE,
+                tag
+            )
+            wl.acquire(durationMs)
+        } catch (_: Exception) {
+        }
+    }
 
     private fun scheduleFallbackExact(
         am: AlarmManager,
@@ -854,7 +1310,6 @@ object ToolerCloneEngine {
             }
         }
 
-        // Crisp monogram avatar fallback when user hasn't picked a DP
         val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val bgColor = parseColorSafe(accentHex, Color.parseColor("#6366F1"))

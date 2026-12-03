@@ -72,6 +72,110 @@ extension CloneCallUiStyleX on CloneCallUiStyle {
   }
 }
 
+enum CloneCallDeliveryMode {
+  smart,
+  alwaysFullscreen,
+  alwaysPopup,
+}
+
+extension CloneCallDeliveryModeX on CloneCallDeliveryMode {
+  String get key {
+    switch (this) {
+      case CloneCallDeliveryMode.smart:
+        return 'smart';
+      case CloneCallDeliveryMode.alwaysFullscreen:
+        return 'always_fullscreen';
+      case CloneCallDeliveryMode.alwaysPopup:
+        return 'always_popup';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case CloneCallDeliveryMode.smart:
+        return 'Smart Auto';
+      case CloneCallDeliveryMode.alwaysFullscreen:
+        return 'Always Full';
+      case CloneCallDeliveryMode.alwaysPopup:
+        return 'Popup Only';
+    }
+  }
+
+  String get description {
+    switch (this) {
+      case CloneCallDeliveryMode.smart:
+        return 'Lock/Home Screen: Full Screen · App Open: Popup (tap opens Full Screen)';
+      case CloneCallDeliveryMode.alwaysFullscreen:
+        return 'Full Screen automatically even over open apps (requires Display over apps)';
+      case CloneCallDeliveryMode.alwaysPopup:
+        return 'Heads-up incoming call banner; tapping notification opens Full Screen';
+    }
+  }
+
+  static CloneCallDeliveryMode fromKey(String? raw) {
+    switch (raw?.trim().toLowerCase()) {
+      case 'always_fullscreen':
+        return CloneCallDeliveryMode.alwaysFullscreen;
+      case 'always_popup':
+        return CloneCallDeliveryMode.alwaysPopup;
+      default:
+        return CloneCallDeliveryMode.smart;
+    }
+  }
+}
+
+enum CloneMessageDeliveryMode {
+  smart,
+  popupTapFullscreen,
+  notificationOnly,
+}
+
+extension CloneMessageDeliveryModeX on CloneMessageDeliveryMode {
+  String get key {
+    switch (this) {
+      case CloneMessageDeliveryMode.smart:
+        return 'smart';
+      case CloneMessageDeliveryMode.popupTapFullscreen:
+        return 'popup_tap_fullscreen';
+      case CloneMessageDeliveryMode.notificationOnly:
+        return 'notification_only';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case CloneMessageDeliveryMode.smart:
+        return 'Smart Auto';
+      case CloneMessageDeliveryMode.popupTapFullscreen:
+        return 'Popup -> Full';
+      case CloneMessageDeliveryMode.notificationOnly:
+        return 'Notif Only';
+    }
+  }
+
+  String get description {
+    switch (this) {
+      case CloneMessageDeliveryMode.smart:
+        return 'Lock/Home Screen: Full Screen + Notif · App Open: Popup (tap opens Full Screen)';
+      case CloneMessageDeliveryMode.popupTapFullscreen:
+        return 'Always arrives as notification popup; tapping opens Full Screen message UI';
+      case CloneMessageDeliveryMode.notificationOnly:
+        return 'Notification only with Mark as read & inline Reply; tapping never opens screen';
+    }
+  }
+
+  static CloneMessageDeliveryMode fromKey(String? raw) {
+    switch (raw?.trim().toLowerCase()) {
+      case 'popup_tap_fullscreen':
+        return CloneMessageDeliveryMode.popupTapFullscreen;
+      case 'notification_only':
+        return CloneMessageDeliveryMode.notificationOnly;
+      default:
+        return CloneMessageDeliveryMode.smart;
+    }
+  }
+}
+
 class CloneProfile {
   final String id;
   final String name;
@@ -173,6 +277,7 @@ class CloneScheduledCall {
   final String dpPath;
   final String bgPath;
   final CloneCallUiStyle uiStyle;
+  final CloneCallDeliveryMode deliveryMode;
   final String ringtoneKey;
   final String ringtoneTitle;
   final String customRingtonePath;
@@ -192,6 +297,7 @@ class CloneScheduledCall {
     this.dpPath = '',
     this.bgPath = '',
     this.uiStyle = CloneCallUiStyle.google,
+    this.deliveryMode = CloneCallDeliveryMode.smart,
     this.ringtoneKey = 'system_ringtone',
     this.ringtoneTitle = 'Phone Ringtone',
     this.customRingtonePath = '',
@@ -214,6 +320,7 @@ class CloneScheduledCall {
     String? dpPath,
     String? bgPath,
     CloneCallUiStyle? uiStyle,
+    CloneCallDeliveryMode? deliveryMode,
     String? ringtoneKey,
     String? ringtoneTitle,
     String? customRingtonePath,
@@ -233,6 +340,7 @@ class CloneScheduledCall {
       dpPath: dpPath ?? this.dpPath,
       bgPath: bgPath ?? this.bgPath,
       uiStyle: uiStyle ?? this.uiStyle,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       ringtoneKey: ringtoneKey ?? this.ringtoneKey,
       ringtoneTitle: ringtoneTitle ?? this.ringtoneTitle,
       customRingtonePath: customRingtonePath ?? this.customRingtonePath,
@@ -254,6 +362,7 @@ class CloneScheduledCall {
         'dpPath': dpPath,
         'bgPath': bgPath,
         'uiStyle': uiStyle.key,
+        'deliveryMode': deliveryMode.key,
         'ringtoneKey': ringtoneKey,
         'ringtoneTitle': ringtoneTitle,
         'customRingtonePath': customRingtonePath,
@@ -275,6 +384,7 @@ class CloneScheduledCall {
       dpPath: json['dpPath']?.toString() ?? '',
       bgPath: json['bgPath']?.toString() ?? '',
       uiStyle: CloneCallUiStyleX.fromKey(json['uiStyle']?.toString()),
+      deliveryMode: CloneCallDeliveryModeX.fromKey(json['deliveryMode']?.toString()),
       ringtoneKey: json['ringtoneKey']?.toString() ?? 'system_ringtone',
       ringtoneTitle: json['ringtoneTitle']?.toString() ?? 'Phone Ringtone',
       customRingtonePath: json['customRingtonePath']?.toString() ?? '',
@@ -296,6 +406,8 @@ class CloneScheduledMessage {
   final String dpPath;
   final String messageBody;
   final String appLabel;
+  final CloneCallUiStyle uiStyle;
+  final CloneMessageDeliveryMode deliveryMode;
   final bool sound;
   final bool vibrate;
   final String accentHex;
@@ -311,6 +423,8 @@ class CloneScheduledMessage {
     this.dpPath = '',
     required this.messageBody,
     this.appLabel = 'Messages',
+    this.uiStyle = CloneCallUiStyle.google,
+    this.deliveryMode = CloneMessageDeliveryMode.smart,
     this.sound = true,
     this.vibrate = true,
     this.accentHex = '#3B82F6',
@@ -329,6 +443,8 @@ class CloneScheduledMessage {
     String? dpPath,
     String? messageBody,
     String? appLabel,
+    CloneCallUiStyle? uiStyle,
+    CloneMessageDeliveryMode? deliveryMode,
     bool? sound,
     bool? vibrate,
     String? accentHex,
@@ -344,6 +460,8 @@ class CloneScheduledMessage {
       dpPath: dpPath ?? this.dpPath,
       messageBody: messageBody ?? this.messageBody,
       appLabel: appLabel ?? this.appLabel,
+      uiStyle: uiStyle ?? this.uiStyle,
+      deliveryMode: deliveryMode ?? this.deliveryMode,
       sound: sound ?? this.sound,
       vibrate: vibrate ?? this.vibrate,
       accentHex: accentHex ?? this.accentHex,
@@ -361,6 +479,8 @@ class CloneScheduledMessage {
         'dpPath': dpPath,
         'messageBody': messageBody,
         'appLabel': appLabel,
+        'uiStyle': uiStyle.key,
+        'deliveryMode': deliveryMode.key,
         'sound': sound,
         'vibrate': vibrate,
         'accentHex': accentHex,
@@ -378,6 +498,8 @@ class CloneScheduledMessage {
       dpPath: json['dpPath']?.toString() ?? '',
       messageBody: json['messageBody']?.toString() ?? '',
       appLabel: json['appLabel']?.toString() ?? 'Messages',
+      uiStyle: CloneCallUiStyleX.fromKey(json['uiStyle']?.toString()),
+      deliveryMode: CloneMessageDeliveryModeX.fromKey(json['deliveryMode']?.toString()),
       sound: json['sound'] as bool? ?? true,
       vibrate: json['vibrate'] as bool? ?? true,
       accentHex: json['accentHex']?.toString() ?? '#3B82F6',

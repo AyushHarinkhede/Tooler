@@ -30,6 +30,7 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
   List<CloneScheduledCall> _calls = [];
   List<CloneScheduledMessage> _messages = [];
   AlertPermissionStatus? _permStatus;
+  CloneReadinessStatus? _readiness;
 
   String _activityFilter = 'all'; // 'all' | 'calls' | 'messages'
   String? _selectedProfileId;
@@ -88,8 +89,12 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
   Future<void> _loadAll() async {
     final snap = await _service.loadState();
     AlertPermissionStatus? perms;
+    CloneReadinessStatus? readiness;
     try {
       perms = await NativeAlertService().getAlertPermissionsStatus();
+    } catch (_) {}
+    try {
+      readiness = await _service.getReadinessStatus();
     } catch (_) {}
 
     if (!mounted) return;
@@ -98,6 +103,7 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
       _calls = snap.calls;
       _messages = snap.messages;
       _permStatus = perms;
+      _readiness = readiness;
       if (_selectedProfileId != null &&
           !_profiles.any((p) => p.id == _selectedProfileId)) {
         _selectedProfileId = _profiles.isNotEmpty ? _profiles.first.id : null;
@@ -491,7 +497,18 @@ class _CloneScreenState extends State<CloneScreen> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (_permStatus != null && _permStatus!.needsAction)
+                        if (_readiness != null && !_readiness!.isFullyOptimized)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _CloneBackendReadinessCard(
+                              status: _readiness!,
+                              legacyPerms: _permStatus,
+                              service: _service,
+                              theme: theme,
+                              onRefresh: _loadAll,
+                            ),
+                          )
+                        else if (_permStatus != null && _permStatus!.needsAction)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: AlertLockHomeReadinessCard(
@@ -2075,6 +2092,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
   late String _dpPath;
   late String _bgPath;
   late CloneCallUiStyle _uiStyle;
+  late CloneCallDeliveryMode _deliveryMode;
   late String _ringtoneKey;
   late String _ringtoneTitle;
   late String _customRingtonePath;
@@ -2101,6 +2119,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
     _dpPath = ed?.dpPath ?? prof?.dpPath ?? '';
     _bgPath = ed?.bgPath ?? prof?.bgPath ?? '';
     _uiStyle = ed?.uiStyle ?? prof?.preferredUi ?? CloneCallUiStyle.google;
+    _deliveryMode = ed?.deliveryMode ?? CloneCallDeliveryMode.smart;
     _ringtoneKey = ed?.ringtoneKey ?? prof?.ringtoneKey ?? 'system_ringtone';
     _ringtoneTitle = ed?.ringtoneTitle ?? prof?.ringtoneTitle ?? 'Phone Ringtone';
     _customRingtonePath = ed?.customRingtonePath ?? prof?.customRingtonePath ?? '';
@@ -2228,6 +2247,7 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
       dpPath: _dpPath,
       bgPath: _bgPath,
       uiStyle: _uiStyle,
+      deliveryMode: _deliveryMode,
       ringtoneKey: _ringtoneKey,
       ringtoneTitle: _ringtoneTitle,
       customRingtonePath: _customRingtonePath,
@@ -2484,6 +2504,52 @@ class _FakeCallAssignSheetState extends State<_FakeCallAssignSheet> {
             ),
             const SizedBox(height: 14),
 
+            _fieldLabel(theme, 'Arrival Behavior (Home Screen vs Open App)'),
+            Row(
+              children: CloneCallDeliveryMode.values.map((m) {
+                final active = _deliveryMode == m;
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right: m == CloneCallDeliveryMode.values.last ? 0 : 6,
+                    ),
+                    child: GestureDetector(
+                      onTap: () => setState(() => _deliveryMode = m),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: active ? theme.primary : theme.cardBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: active ? theme.primary : theme.border),
+                        ),
+                        child: Text(
+                          m.label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: active ? Colors.white : theme.text,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _deliveryMode.description,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: theme.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+
             _fieldLabel(theme, 'Schedule Landing Time (Kab & Kitne Baje)'),
             Wrap(
               spacing: 7,
@@ -2687,6 +2753,8 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
 
   late String _dpPath;
   late String _accentHex;
+  late CloneCallUiStyle _uiStyle;
+  late CloneMessageDeliveryMode _deliveryMode;
   bool _sound = true;
   bool _vibrate = true;
 
@@ -2715,6 +2783,8 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
 
     _dpPath = ed?.dpPath ?? prof?.dpPath ?? '';
     _accentHex = ed?.accentHex ?? prof?.accentHex ?? '#3B82F6';
+    _uiStyle = ed?.uiStyle ?? prof?.preferredUi ?? CloneCallUiStyle.google;
+    _deliveryMode = ed?.deliveryMode ?? CloneMessageDeliveryMode.smart;
     _sound = ed?.sound ?? true;
     _vibrate = ed?.vibrate ?? true;
 
@@ -2743,6 +2813,7 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
       _numberCtrl.text = p.phoneNumber;
       _dpPath = p.dpPath;
       _accentHex = p.accentHex;
+      _uiStyle = p.preferredUi;
     });
   }
 
@@ -2827,6 +2898,8 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
           ? 'Hey, call me back when you get free!'
           : _msgCtrl.text.trim(),
       appLabel: _appLabelCtrl.text.trim().isEmpty ? 'Messages' : _appLabelCtrl.text.trim(),
+      uiStyle: _uiStyle,
+      deliveryMode: _deliveryMode,
       sound: _sound,
       vibrate: _vibrate,
       accentHex: _accentHex,
@@ -3194,18 +3267,61 @@ class _FakeMessageAssignSheetState extends State<_FakeMessageAssignSheet> {
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.35)),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.notifications_none_rounded, size: 18, color: Color(0xFF10B981)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Direct Notification Only: Shows Mark as read & inline Reply. Tapping the message never opens Tooler.',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.3,
-                        fontWeight: FontWeight.w600,
-                        color: theme.text,
-                      ),
+                  Text(
+                    'Arrival Behavior (Same Situational Engine as Call)',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.text,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: CloneMessageDeliveryMode.values.map((m) {
+                      final active = _deliveryMode == m;
+                      return Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: m == CloneMessageDeliveryMode.values.last ? 0 : 6,
+                          ),
+                          child: GestureDetector(
+                            onTap: () => setState(() => _deliveryMode = m),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: active ? const Color(0xFF10B981) : theme.cardBg,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: active ? const Color(0xFF10B981) : theme.border,
+                                ),
+                              ),
+                              child: Text(
+                                m.label,
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: active ? Colors.white : theme.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    _deliveryMode.description,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: theme.textSecondary,
                     ),
                   ),
                 ],
@@ -3329,6 +3445,289 @@ class _CallUiSelectorGrid extends StatelessWidget {
           ),
         );
       }).toList(),
+    );
+  }
+}
+
+class _CloneBackendReadinessCard extends StatefulWidget {
+  final CloneReadinessStatus status;
+  final AlertPermissionStatus? legacyPerms;
+  final CloneService service;
+  final StationeryTheme theme;
+  final VoidCallback onRefresh;
+
+  const _CloneBackendReadinessCard({
+    required this.status,
+    required this.legacyPerms,
+    required this.service,
+    required this.theme,
+    required this.onRefresh,
+  });
+
+  @override
+  State<_CloneBackendReadinessCard> createState() =>
+      _CloneBackendReadinessCardState();
+}
+
+class _CloneBackendReadinessCardState
+    extends State<_CloneBackendReadinessCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.status;
+    final theme = widget.theme;
+    final missingCount = [
+      s.canDrawOverlays,
+      s.hasUsageAccess,
+      s.canScheduleExactAlarms,
+      s.canUseFullScreenIntent,
+      s.notificationsEnabled,
+      s.batteryOptimizationIgnored,
+    ].where((ok) => !ok).length;
+
+    const warnCol = Color(0xFFF59E0B);
+    const okCol = Color(0xFF10B981);
+
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: warnCol.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: warnCol.withValues(alpha: 0.45), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: warnCol.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.shield_outlined, size: 19, color: warnCol),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Clone Situational Delivery ($missingCount setup item${missingCount == 1 ? '' : 's'})',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: theme.text,
+                        ),
+                      ),
+                      Text(
+                        'Enable Home Full-Screen, App Detection & Doze Bypass',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  _expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                  color: theme.text,
+                ),
+              ],
+            ),
+          ),
+          if (_expanded) ...[
+            const SizedBox(height: 10),
+            _readinessRow(
+              theme: theme,
+              ok: s.canDrawOverlays,
+              title: 'Home Screen Full-Screen (Overlay)',
+              subtitle: s.isRestrictedOverlayLikely
+                  ? 'Android 13-15: Open App Info -> 3-dots -> Allow restricted settings first'
+                  : 'Required to pop Full Screen directly on Home Screen',
+              actionLabel: 'Enable',
+              okColor: okCol,
+              warnColor: warnCol,
+              onTap: () async {
+                await NativeAlertService().requestOverlayPermission();
+                widget.onRefresh();
+              },
+            ),
+            if (!s.canDrawOverlays && s.isRestrictedOverlayLikely)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () async {
+                    await NativeAlertService().openAppInfoSettings();
+                    widget.onRefresh();
+                  },
+                  child: Text(
+                    'Open App Info (Unlock Restricted Settings)',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: warnCol,
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 6),
+            _readinessRow(
+              theme: theme,
+              ok: s.hasUsageAccess,
+              title: 'Smart App Detection (Usage Access)',
+              subtitle: 'Detects Home Screen (Full Screen) vs Open App (Heads-Up Popup)',
+              actionLabel: 'Grant',
+              okColor: okCol,
+              warnColor: warnCol,
+              onTap: () async {
+                await widget.service.requestUsageAccess();
+                widget.onRefresh();
+              },
+            ),
+            const SizedBox(height: 6),
+            _readinessRow(
+              theme: theme,
+              ok: s.batteryOptimizationIgnored,
+              title: 'Unrestricted Battery (Doze Bypass)',
+              subtitle: 'Delivers scheduled calls & messages cleanly after long sleep',
+              actionLabel: 'Allow',
+              okColor: okCol,
+              warnColor: warnCol,
+              onTap: () async {
+                await widget.service.requestBatteryOptimization();
+                widget.onRefresh();
+              },
+            ),
+            if (!s.canScheduleExactAlarms) ...[
+              const SizedBox(height: 6),
+              _readinessRow(
+                theme: theme,
+                ok: false,
+                title: 'Exact Timing (Alarms & Reminders)',
+                subtitle: 'Ensures exact-second call & message landing',
+                actionLabel: 'Enable',
+                okColor: okCol,
+                warnColor: warnCol,
+                onTap: () async {
+                  await NativeAlertService().requestExactAlarmPermission();
+                  widget.onRefresh();
+                },
+              ),
+            ],
+            if (!s.canUseFullScreenIntent) ...[
+              const SizedBox(height: 6),
+              _readinessRow(
+                theme: theme,
+                ok: false,
+                title: 'Lock-Screen Full Screen Intent',
+                subtitle: 'Shows incoming fake call directly over Lock Screen',
+                actionLabel: 'Enable',
+                okColor: okCol,
+                warnColor: warnCol,
+                onTap: () async {
+                  await NativeAlertService().requestFullScreenIntentPermission();
+                  widget.onRefresh();
+                },
+              ),
+            ],
+            if (widget.legacyPerms != null && !s.notificationsEnabled) ...[
+              const SizedBox(height: 6),
+              _readinessRow(
+                theme: theme,
+                ok: false,
+                title: 'Notifications Disabled',
+                subtitle: 'Turn on notifications so calls & messages can pop up',
+                actionLabel: 'App Info',
+                okColor: okCol,
+                warnColor: warnCol,
+                onTap: () async {
+                  await NativeAlertService().openAppInfoSettings();
+                  widget.onRefresh();
+                },
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _readinessRow({
+    required StationeryTheme theme,
+    required bool ok,
+    required String title,
+    required String subtitle,
+    required String actionLabel,
+    required Color okColor,
+    required Color warnColor,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.cardBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+            size: 17,
+            color: ok ? okColor : warnColor,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w800,
+                    color: theme.text,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10.5,
+                    color: theme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!ok)
+            TextButton(
+              onPressed: onTap,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                actionLabel,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: warnColor,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
