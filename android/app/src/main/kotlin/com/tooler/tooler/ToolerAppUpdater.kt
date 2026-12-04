@@ -115,9 +115,11 @@ class ToolerAppUpdater(
         override fun onReceive(ctx: Context?, intent: Intent?) {
             if (intent == null || intent.action != ACTION_INSTALL_SESSION_STATUS) return
             val statusCode = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
+            val legacyStatus = intent.getIntExtra("android.content.pm.extra.LEGACY_STATUS", 0)
             val statusMsg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
             val currentApkPath = pendingInstallApkPath ?: ""
-            val sizeBytes = currentApkPath.takeIf { it.isNotBlank() }?.let { File(it).length() } ?: -1L
+            val apkFile = currentApkPath.takeIf { it.isNotBlank() }?.let { File(it) }
+            val sizeBytes = apkFile?.length() ?: -1L
 
             when (statusCode) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -138,16 +140,21 @@ class ToolerAppUpdater(
                                 message = "Tap Update in Android prompt to install — Tooler will restart.",
                                 apkPath = currentApkPath
                             )
-                        } catch (e: Exception) {
-                            emitState(
-                                status = "error",
-                                progress = 0.0,
-                                receivedBytes = sizeBytes,
-                                totalBytes = sizeBytes,
-                                message = "Unable to show Android installer prompt: ${e.message ?: "Unknown error"}",
-                                apkPath = currentApkPath
-                            )
+                            return
+                        } catch (_: Exception) {
                         }
+                    }
+                    if (apkFile != null && apkFile.exists() && isZipApkMagic(apkFile)) {
+                        launchFileProviderInstallerFallback(apkFile, sizeBytes, cachedSource)
+                    } else {
+                        emitState(
+                            status = "error",
+                            progress = 0.0,
+                            receivedBytes = sizeBytes,
+                            totalBytes = sizeBytes,
+                            message = "Unable to show Android installer prompt.",
+                            apkPath = currentApkPath
+                        )
                     }
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
@@ -171,15 +178,19 @@ class ToolerAppUpdater(
                     )
                 }
                 PackageInstaller.STATUS_FAILURE_CONFLICT -> {
+                    val isDowngrade = legacyStatus == -25 ||
+                        statusMsg.contains("DOWNGRADE", ignoreCase = true)
+                    val conflictPrefix = if (isDowngrade) {
+                        "Downgrade blocked: installed Tooler has a newer build code than this APK"
+                    } else {
+                        "Signature or version conflict with existing app. Uninstall old build first if certificates differ"
+                    }
                     emitState(
                         status = "error",
                         progress = 0.0,
                         receivedBytes = sizeBytes,
                         totalBytes = sizeBytes,
-                        message = formatInstallerFailure(
-                            "Signature or version conflict with existing app. Uninstall old build first if certificates differ",
-                            statusMsg
-                        ),
+                        message = formatInstallerFailure(conflictPrefix, statusMsg),
                         apkPath = currentApkPath
                     )
                 }
@@ -204,12 +215,22 @@ class ToolerAppUpdater(
                     )
                 }
                 else -> {
+                    val isDowngrade = legacyStatus == -25 ||
+                        statusMsg.contains("DOWNGRADE", ignoreCase = true)
+                    val msg = if (isDowngrade) {
+                        formatInstallerFailure(
+                            "Downgrade blocked: installed Tooler has a newer build code than this APK",
+                            statusMsg
+                        )
+                    } else {
+                        formatInstallerFailure("Android PackageInstaller rejected update", statusMsg)
+                    }
                     emitState(
                         status = "error",
                         progress = 0.0,
                         receivedBytes = sizeBytes,
                         totalBytes = sizeBytes,
-                        message = formatInstallerFailure("Android PackageInstaller rejected update", statusMsg),
+                        message = msg,
                         apkPath = currentApkPath
                     )
                 }
@@ -299,9 +320,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.47") to code
+            (pkgInfo.versionName ?: "1.0.48") to code
         } catch (_: Exception) {
-            "1.0.47" to 36003L
+            "1.0.48" to 40001L
         }
     }
 
@@ -451,10 +472,11 @@ class ToolerAppUpdater(
         ok: Boolean,
         error: String
     ): Map<String, Any> {
-        val updateAvailable = src != null && (
-            (src.versionCode > 0L && src.versionCode > curCode) ||
-                (src.versionName.isNotBlank() && src.versionName != curName)
-            )
+        val updateAvailable = src != null && when {
+            src.versionCode in 1 until curCode -> false
+            src.versionCode > curCode -> true
+            else -> src.versionName.isNotBlank() && src.versionName != curName
+        }
         return hashMapOf(
             "ok" to ok,
             "currentVersionName" to curName,
@@ -663,7 +685,7 @@ class ToolerAppUpdater(
                     tempFile.delete()
                 }
 
-                val mirroredLoc = mirrorToDownloadsFolder(finalApk)
+                val mirroredLoc = mirrorToDownloadsFolder(finalApk, updatedSource.versionName)
 
                 pendingInstallApkPath = finalApk.absolutePath
 
@@ -1419,11 +1441,47 @@ class ToolerAppUpdater(
         }
     }
 
-    private fun mirrorToDownloadsFolder(apkFile: File): String {
+    private fun hasExistingDownloadsApk(name: String): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val resolver = context.contentResolver
+                val projection = arrayOf(MediaStore.MediaColumns._ID)
+                val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    arrayOf(name),
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) return true
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return try {
+            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            File(dlDir, name).exists()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun mirrorToDownloadsFolder(apkFile: File, versionName: String = ""): String {
         val resolver = context.contentResolver
         val apkMime = "application/vnd.android.package-archive"
+        val cleanVer = versionName.trim().replace(Regex("[^A-Za-z0-9._-]"), "")
+        val versionedName = if (cleanVer.isNotEmpty()) {
+            "Tooler_v$cleanVer.apk"
+        } else {
+            "Tooler_${System.currentTimeMillis() / 1000L}.apk"
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val candidates = listOf(APK_FILE_NAME, "Tooler_${System.currentTimeMillis() / 1000L}.apk")
+            val candidates = if (hasExistingDownloadsApk(APK_FILE_NAME)) {
+                listOf(versionedName, APK_FILE_NAME, "Tooler_${System.currentTimeMillis() / 1000L}.apk")
+            } else {
+                listOf(APK_FILE_NAME, versionedName, "Tooler_${System.currentTimeMillis() / 1000L}.apk")
+            }.distinct()
             for (displayName in candidates) {
                 try {
                     val values = ContentValues().apply {
@@ -1449,13 +1507,14 @@ class ToolerAppUpdater(
 
                         val resolvedPath = resolvePhysicalPath(uri)
                             ?: "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/$displayName"
+                        val actualName = File(resolvedPath).name.ifBlank { displayName }
                         MediaScannerConnection.scanFile(
                             context,
                             arrayOf(resolvedPath),
                             arrayOf(apkMime),
                             null
                         )
-                        return "Downloads/$displayName"
+                        return "Downloads/$actualName"
                     } catch (_: Exception) {
                         try { resolver.delete(uri, null, null) } catch (_: Exception) {}
                     }
@@ -1467,7 +1526,8 @@ class ToolerAppUpdater(
         return try {
             val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             if (!dlDir.exists()) dlDir.mkdirs()
-            val dest = File(dlDir, APK_FILE_NAME)
+            val targetName = if (hasExistingDownloadsApk(APK_FILE_NAME)) versionedName else APK_FILE_NAME
+            val dest = File(dlDir, targetName)
             if (dest.exists()) dest.delete()
             apkFile.copyTo(dest, overwrite = true)
             MediaScannerConnection.scanFile(
@@ -1476,7 +1536,7 @@ class ToolerAppUpdater(
                 arrayOf(apkMime),
                 null
             )
-            "Downloads/$APK_FILE_NAME"
+            "Downloads/$targetName"
         } catch (_: Exception) {
             ""
         }

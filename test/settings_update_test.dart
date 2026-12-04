@@ -142,17 +142,17 @@ void main() {
       switch (call.method) {
         case 'getCurrentVersionInfo':
           return {
-            'versionName': '1.0.47',
-            'versionCode': 36003,
+            'versionName': '1.0.48',
+            'versionCode': 40001,
             'canInstallPackages': true,
           };
         case 'checkForUpdate':
           return {
             'ok': true,
-            'currentVersionName': '1.0.47',
-            'currentVersionCode': 36003,
-            'remoteVersionName': '1.0.48',
-            'remoteVersionCode': 36004,
+            'currentVersionName': '1.0.48',
+            'currentVersionCode': 40001,
+            'remoteVersionName': '1.0.49',
+            'remoteVersionCode': 40002,
             'totalBytes': 52335614, // 52.34 MB decimal
             'commitSha': 'abc1234',
             'sourceLabel': 'main/Tooler.apk',
@@ -195,14 +195,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
 
     // Version & exact decimal APK Size fetched from GitHub repo metadata
-    expect(find.text('v1.0.47 → v1.0.48'), findsOneWidget);
+    expect(find.text('v1.0.48 → v1.0.49'), findsOneWidget);
     expect(find.text('APK Size: 52.34 MB • #abc1234'), findsOneWidget);
 
     // Warning dialog also displays remote version & APK size
     await tester.ensureVisible(find.text('Update'));
     await tester.tap(find.text('Update'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Latest v1.0.48  •  APK Size: 52.34 MB'), findsOneWidget);
+    expect(find.text('Latest v1.0.49  •  APK Size: 52.34 MB'), findsOneWidget);
 
     await tester.tap(find.text('Download & Update'));
     await tester.pump(const Duration(milliseconds: 150));
@@ -249,8 +249,8 @@ void main() {
       'progress': 1.0,
       'receivedBytes': 52335614,
       'totalBytes': 52335614,
-      'remoteVersionName': '1.0.48',
-      'message': 'Verified v1.0.48 • Launching Android Installer...',
+      'remoteVersionName': '1.0.49',
+      'message': 'Verified v1.0.49 • Launching Android Installer...',
     });
     expect(find.text('Install Update'), findsOneWidget);
     expect(find.text('APK Size: 52.34 MB • #abc1234'), findsOneWidget);
@@ -275,5 +275,54 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets(
+      'AppUpdateService never advertises an older remote versionCode as an installable update',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      if (call.method == 'getCurrentVersionInfo') {
+        return {
+          'versionName': '1.0.48',
+          'versionCode': 40001,
+          'canInstallPackages': true,
+        };
+      }
+      if (call.method == 'checkForUpdate') {
+        return {
+          'ok': true,
+          'currentVersionName': '1.0.48',
+          'currentVersionCode': 40001,
+          'remoteVersionName': '1.0.49',
+          'remoteVersionCode': 36003,
+          'totalBytes': 52342750,
+          'commitSha': 'e3ee19e',
+          'sourceLabel': 'main/Tooler.apk',
+          'updateAvailable': false,
+        };
+      }
+      return null;
+    });
+
+    final service = AppUpdateService();
+    await service.checkForUpdate();
+    expect(service.updateAvailable, isFalse);
+
+    await emitUpdaterEvent(tester, {
+      'status': 'ready',
+      'progress': 1.0,
+      'receivedBytes': 52342750,
+      'totalBytes': 52342750,
+      'currentVersionName': '1.0.48',
+      'currentVersionCode': 40001,
+      'remoteVersionName': '1.0.49',
+      'remoteVersionCode': 36003,
+      'message': 'Checked remote',
+    });
+    expect(service.updateAvailable, isFalse);
   });
 }

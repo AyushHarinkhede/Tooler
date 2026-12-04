@@ -496,7 +496,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'v1.0.43 • Tooler Master Edition',
+                      'v${AppUpdateService().currentVersionName} • Tooler Master Edition',
                       style: GoogleFonts.robotoMono(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,

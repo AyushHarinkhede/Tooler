@@ -38,8 +38,8 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.47';
-  int _currentVersionCode = 36003;
+  String _currentVersionName = '1.0.48';
+  int _currentVersionCode = 40001;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
   String _commitSha = '';
@@ -125,9 +125,13 @@ class AppUpdateService extends ChangeNotifier {
     if (src != null && src.isNotEmpty) _sourceLabel = src;
 
     if (_remoteVersionCode > 0 || _remoteVersionName.isNotEmpty) {
-      _updateAvailable = _remoteVersionCode > _currentVersionCode ||
-          (_remoteVersionName.isNotEmpty &&
-              _remoteVersionName != _currentVersionName);
+      if (_remoteVersionCode > 0 && _remoteVersionCode < _currentVersionCode) {
+        _updateAvailable = false;
+      } else {
+        _updateAvailable = _remoteVersionCode > _currentVersionCode ||
+            (_remoteVersionName.isNotEmpty &&
+                _remoteVersionName != _currentVersionName);
+      }
     }
     notifyListeners();
   }
@@ -355,8 +359,8 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.47';
-    _currentVersionCode = 36003;
+    _currentVersionName = '1.0.48';
+    _currentVersionCode = 40001;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
     _commitSha = '';
