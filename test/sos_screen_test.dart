@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tooler/screens/sos_screen.dart';
 import 'package:tooler/services/sos_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
+import 'package:tooler/widgets_3d/smooth_radial_gauge.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -231,11 +232,55 @@ void main() {
     expect(launchedUris[2].path, '911');
 
     // Scroll back up to Hero SOS controls
-    await tester.ensureVisible(find.byKey(const ValueKey('sos_settings_menu_btn')));
+    final menuBtn = find.byKey(const ValueKey('sos_settings_menu_btn'));
+    final mainSosBtn = find.byKey(const ValueKey('sos_main_red_button'));
+    final flashToggleBtn = find.byKey(const ValueKey('sos_flash_mode_toggle'));
+    final holdStatusPill = find.byKey(const ValueKey('sos_hold_status_pill'));
+
+    await tester.ensureVisible(menuBtn);
     await tester.pump();
 
+    // Verify Main SOS button contains ONLY 'SOS' (no duplicate icon or HOLD text),
+    // Menu button contains only 'Menu' + icon (no seconds), and Hero stage has no card BG.
+    expect(find.byKey(const ValueKey('sos_hero_transparent_stage')), findsOneWidget);
+    expect(find.byType(SmoothRadialGauge), findsOneWidget);
+    expect(find.byKey(const ValueKey('sos_hold_progress_ring')), findsOneWidget);
+    expect(
+      find.descendant(of: mainSosBtn, matching: find.text('SOS')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: mainSosBtn, matching: find.text('HOLD')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: mainSosBtn, matching: find.byIcon(Icons.sos_rounded)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: menuBtn, matching: find.text('Menu')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: menuBtn, matching: find.textContaining('2s')),
+      findsNothing,
+    );
+    // Layout placement: Flash Mode left, big SOS center, Menu right, hold seconds below
+    expect(
+      tester.getCenter(flashToggleBtn).dx,
+      lessThan(tester.getCenter(mainSosBtn).dx),
+    );
+    expect(
+      tester.getCenter(mainSosBtn).dx,
+      lessThan(tester.getCenter(menuBtn).dx),
+    );
+    expect(
+      tester.getTopLeft(holdStatusPill).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(mainSosBtn).dy - 4),
+    );
+
     // Open side Settings Menu & configure 1s Hold Delay + inspect switches
-    await tester.tap(find.byKey(const ValueKey('sos_settings_menu_btn')));
+    await tester.tap(menuBtn);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('sos_opt_screen_glow')), findsOneWidget);
     expect(
@@ -251,19 +296,29 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('sos_opt_hold_1')));
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Close bottom sheet
+    // Close bottom sheet -> hold seconds appear below SOS, still no '1s' on Menu button
     await tester.tapAt(const Offset(20, 20));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Hold 1s for Siren'), findsOneWidget);
+    expect(
+      find.descendant(of: menuBtn, matching: find.textContaining('1s')),
+      findsNothing,
+    );
 
-    // Hold Big RED SOS button for > 1s -> Siren + Glow + Auto Location TXT + Slide-to-Stop
-    await tester.ensureVisible(find.byKey(const ValueKey('sos_main_red_button')));
+    // Hold Big RED SOS button for > 1s -> live countdown while holding + beat + Siren + Auto TXT + Slide-to-Stop
+    await tester.ensureVisible(mainSosBtn);
     await tester.pump();
-    final sosCenter =
-        tester.getCenter(find.byKey(const ValueKey('sos_main_red_button')));
+    final sosCenter = tester.getCenter(mainSosBtn);
     final holdGesture = await tester.startGesture(sosCenter);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
+    expect(
+      find.descendant(
+        of: holdStatusPill,
+        matching: find.textContaining('/ 1s for Siren'),
+      ),
+      findsOneWidget,
+    );
     await tester.pump(const Duration(milliseconds: 550));
     await holdGesture.up();
     await tester.pump(const Duration(milliseconds: 100));

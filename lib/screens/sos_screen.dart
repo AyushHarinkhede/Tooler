@@ -8,6 +8,7 @@ import '../services/sos_service.dart';
 import '../services/sound_service.dart';
 import '../theme/stationery_theme.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/smooth_radial_gauge.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER SOS EMERGENCY & CYBER CELL SCREEN
@@ -37,6 +38,7 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
   late final SosService _service;
   late final AnimationController _glowController;
   late final AnimationController _holdController;
+  late final AnimationController _beatController;
 
   SosLocationSnapshot? _snapshot;
   SosCountryProfile _profile = SosService.buildDirectoryForCountry('IN');
@@ -73,6 +75,10 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
+    _beatController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 780),
+    );
     _holdController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
@@ -101,6 +107,7 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
   void dispose() {
     _blinkTimer?.cancel();
     _glowController.dispose();
+    _beatController.dispose();
     _holdController.dispose();
     super.dispose();
   }
@@ -136,12 +143,23 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
   // HOLD GESTURE & SOS ACTIVATION LOGIC
   // ===========================================================================
 
+  void _syncBeatAnimation() {
+    if (_isHolding || _anySosActive) {
+      if (!_beatController.isAnimating) {
+        _beatController.repeat();
+      }
+    } else {
+      _beatController.stop();
+      _beatController.reset();
+    }
+  }
+
   void _onSosPointerDown() {
     if (_anySosActive) return;
 
     SoundService().playTap();
     if (_settings.flashModeEnabled) {
-      // Visual Flash mode activates quickly on short hold/tap or full hold
+      // Visual Flash mode activates quickly on short hold/tap
       _startHoldProgress(targetMs: 450, isFlashActivation: true);
     } else {
       final holdMs = _settings.holdDurationSeconds * 1000;
@@ -168,6 +186,7 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
         _holdProgress = 0.0;
       });
     }
+    _syncBeatAnimation();
   }
 
   void _startHoldProgress({
@@ -181,6 +200,7 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
       _holdProgress = 0.02;
       _holdHintMessage = null;
     });
+    _syncBeatAnimation();
     _holdController.forward(from: 0.0);
   }
 
@@ -193,6 +213,7 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
       _holdHintMessage = null;
     });
     _syncGlowAnimation();
+    _syncBeatAnimation();
     _restartBlinkLoop();
 
     await _service.startSiren(flashSos: _settings.sirenTorchSosEnabled);
@@ -208,6 +229,7 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
       _holdHintMessage = null;
     });
     _syncGlowAnimation();
+    _syncBeatAnimation();
     _restartBlinkLoop();
 
     await _service.startFlashPattern(_settings.flashPattern);
@@ -230,6 +252,7 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
       _slideProgress = 0.0;
       _holdProgress = 0.0;
     });
+    _syncBeatAnimation();
 
     await _service.stopAllSosOutputs();
   }
@@ -715,87 +738,155 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
 
   Widget _buildSosHeroCard(StationeryTheme theme) {
     final bool isFlash = _settings.flashModeEnabled;
-    final String activeStatusText = _isSirenRunning
-        ? 'SIREN RINGING'
-        : (_isFlashSignalRunning
-            ? '${_settings.flashPattern.label.toUpperCase()} FLASH ACTIVE'
-            : (isFlash
-                ? 'Hold to Blink ${_settings.flashPattern.label}'
-                : 'Hold ${_settings.holdDurationSeconds}s for Siren'));
+    final String idleOrActiveText;
+    if (_isSirenRunning) {
+      idleOrActiveText = 'SIREN RINGING';
+    } else if (_isFlashSignalRunning) {
+      idleOrActiveText = '${_settings.flashPattern.label.toUpperCase()} FLASH ACTIVE';
+    } else if (_isHolding) {
+      if (isFlash) {
+        idleOrActiveText =
+            'Holding Flash • ${(_holdProgress * 100).round()}%';
+      } else {
+        final totalSec = _settings.holdDurationSeconds;
+        final remain =
+            (totalSec * (1.0 - _holdProgress)).clamp(0.0, totalSec.toDouble());
+        idleOrActiveText =
+            'Hold ${remain.toStringAsFixed(1)}s / ${totalSec}s for Siren';
+      }
+    } else if (isFlash) {
+      idleOrActiveText = 'Hold to Blink ${_settings.flashPattern.label}';
+    } else {
+      idleOrActiveText = 'Hold ${_settings.holdDurationSeconds}s for Siren';
+    }
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-      decoration: BoxDecoration(
-        color: theme.isDark ? const Color(0xFF1A1114) : const Color(0xFFFFF5F5),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: _anySosActive ? _sosRed : _sosRed.withValues(alpha: 0.35),
-          width: _anySosActive ? 2.0 : 1.3,
-        ),
-      ),
+    final String statusLine =
+        (!_isHolding && !_anySosActive && _holdHintMessage != null)
+            ? _holdHintMessage!
+            : idleOrActiveText;
+
+    return Padding(
+      key: const ValueKey('sos_hero_transparent_stage'),
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 4),
       child: Column(
         children: [
-          // Top row inside hero: Left Flash Mode Toggle | Center Big RED SOS | Right Side Menu
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // LEFT: Compact Flash / Visual Mode Toggle beside big RED SOS
-              _SideHeroActionPill(
-                pillKey: const ValueKey('sos_flash_mode_toggle'),
-                theme: theme,
-                icon: isFlash
-                    ? Icons.flashlight_on_rounded
-                    : Icons.flashlight_off_outlined,
-                label: isFlash ? 'Flash\nON' : 'Flash\nMode',
-                isSelected: isFlash,
-                onTap: () {
-                  SoundService().playTap();
-                  final nextFlash = !_settings.flashModeEnabled;
-                  _updateSettings(_settings.copyWith(flashModeEnabled: nextFlash));
-                },
-              ),
+          // Top row: Left Flash Mode | Center Unboxed SmoothRadialGauge + Circular SOS (Only SOS + Beat Ring) | Right Menu (Icon + Menu Only)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final sideWidth = constraints.maxWidth < 340 ? 54.0 : 58.0;
+              final availableCenter =
+                  math.max(164.0, constraints.maxWidth - (sideWidth * 2) - 8);
+              final gaugeSize = availableCenter.clamp(164.0, 236.0);
+              final innerDiameter = (gaugeSize - 72.0).clamp(108.0, 162.0);
+              final coreSize = (innerDiameter * 0.77).clamp(86.0, 124.0);
 
-              // CENTER: Big RED Hold-to-Trigger SOS Button with circular progress ring
-              Listener(
-                key: const ValueKey('sos_main_red_button'),
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (_) => _onSosPointerDown(),
-                onPointerUp: (_) => _onSosPointerUpOrCancel(),
-                onPointerCancel: (_) => _onSosPointerUpOrCancel(),
-                child: SizedBox(
-                  width: 146,
-                  height: 146,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Outer halo
-                      Container(
-                        width: 146,
-                        height: 146,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _sosRed.withValues(
-                            alpha: _isHolding || _anySosActive ? 0.24 : 0.13,
-                          ),
-                        ),
-                      ),
-                      // Progress ring during Tap & Hold
-                      SizedBox(
-                        width: 138,
-                        height: 138,
-                        child: CustomPaint(
-                          painter: _HoldRingPainter(
-                            progress: _anySosActive ? 1.0 : _holdProgress,
-                            ringColor:
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // LEFT: Flash / Visual Mode Toggle beside big SOS Gauge
+                  _SideHeroActionPill(
+                    pillKey: const ValueKey('sos_flash_mode_toggle'),
+                    theme: theme,
+                    width: sideWidth,
+                    icon: isFlash
+                        ? Icons.flashlight_on_rounded
+                        : Icons.flashlight_off_outlined,
+                    label: isFlash ? 'Flash\nON' : 'Flash\nMode',
+                    isSelected: isFlash,
+                    onTap: () {
+                      SoundService().playTap();
+                      final nextFlash = !_settings.flashModeEnabled;
+                      _updateSettings(
+                        _settings.copyWith(flashModeEnabled: nextFlash),
+                      );
+                    },
+                  ),
+
+                  // CENTER: Large Unboxed Radial/Half-Circle Gauge + Beat Circular SOS Button
+                  Listener(
+                    key: const ValueKey('sos_main_red_button'),
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (_) => _onSosPointerDown(),
+                    onPointerUp: (_) => _onSosPointerUpOrCancel(),
+                    onPointerCancel: (_) => _onSosPointerUpOrCancel(),
+                    child: AnimatedBuilder(
+                      animation: _beatController,
+                      builder: (context, coreButton) {
+                        final bool isBeating = _isHolding || _anySosActive;
+                        final double t = _beatController.value;
+                        double beatPulse = 0.0;
+                        if (isBeating) {
+                          // Realistic double lub-dub beat when pressed or active
+                          if (t >= 0.05 && t < 0.27) {
+                            beatPulse =
+                                math.sin((t - 0.05) / 0.22 * math.pi) * 0.065;
+                          } else if (t >= 0.33 && t < 0.55) {
+                            beatPulse =
+                                math.sin((t - 0.33) / 0.22 * math.pi) * 0.04;
+                          }
+                        }
+
+                        final activeProg = _anySosActive ? 1.0 : _holdProgress;
+
+                        return SizedBox(
+                          width: gaugeSize,
+                          height: gaugeSize,
+                          child: SmoothRadialGauge(
+                            size: gaugeSize,
+                            progress: activeProg,
+                            gaugeColor:
                                 _anySosActive ? Colors.white : _sosRed,
+                            primaryColor: const Color(0xFFF87171),
+                            trackColor: _sosRed.withValues(
+                              alpha: theme.isDark ? 0.24 : 0.18,
+                            ),
+                            endBenchmarkColor: _sosDeepRed,
+                            strokeWidth: 11.0,
+                            smoothDamping: false,
+                            enableAutoPeakHold: false,
+                            showRestingPointer: true,
+                            center: SizedBox(
+                              width: innerDiameter,
+                              height: innerDiameter,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  CustomPaint(
+                                    key: const ValueKey(
+                                      'sos_hold_progress_ring',
+                                    ),
+                                    size: Size(innerDiameter, innerDiameter),
+                                    painter: _HoldRingPainter(
+                                      progress: activeProg,
+                                      ringColor: _anySosActive
+                                          ? Colors.white
+                                          : _sosRed,
+                                      trackColor: _sosRed.withValues(
+                                        alpha: theme.isDark ? 0.22 : 0.16,
+                                      ),
+                                      segments: isFlash
+                                          ? 1
+                                          : _settings.holdDurationSeconds,
+                                      coreRadius: coreSize / 2,
+                                      beatPhase: t,
+                                      isBeating: isBeating,
+                                      isActive: _anySosActive,
+                                    ),
+                                  ),
+                                  Transform.scale(
+                                    scale: 1.0 + beatPulse,
+                                    child: coreButton,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      // Core Bold RED SOS Circle
-                      Container(
-                        width: 120,
-                        height: 120,
+                        );
+                      },
+                      child: Container(
+                        width: coreSize,
+                        height: coreSize,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: const RadialGradient(
@@ -804,172 +895,201 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: _sosRed.withValues(alpha: 0.45),
-                              blurRadius: _anySosActive ? 22 : 14,
-                              spreadRadius: _anySosActive ? 3 : 1,
+                              color: _sosRed.withValues(
+                                alpha: (_isHolding || _anySosActive)
+                                    ? 0.58
+                                    : 0.40,
+                              ),
+                              blurRadius:
+                                  (_isHolding || _anySosActive) ? 24 : 15,
+                              spreadRadius:
+                                  (_isHolding || _anySosActive) ? 3 : 1,
                             ),
                           ],
                         ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              isFlash
-                                  ? Icons.wb_incandescent_rounded
-                                  : Icons.sos_rounded,
-                              color: Colors.white,
-                              size: 32,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'SOS',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 23,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.4,
-                                color: Colors.white,
-                              ),
-                            ),
-                            Text(
-                              _anySosActive
-                                  ? 'ACTIVE'
-                                  : (_isHolding
-                                      ? '${(_holdProgress * 100).round()}%'
-                                      : (isFlash ? 'FLASH' : 'HOLD')),
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                                color: Colors.white.withValues(alpha: 0.92),
-                              ),
-                            ),
-                          ],
+                        alignment: Alignment.center,
+                        child: Text(
+                          'SOS',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 2.0,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
 
-              // RIGHT: Compact Settings Menu Button beside SOS
-              _SideHeroActionPill(
-                pillKey: const ValueKey('sos_settings_menu_btn'),
-                theme: theme,
-                icon: Icons.tune_rounded,
-                label: 'Menu\n${_settings.holdDurationSeconds}s',
-                isSelected: false,
-                onTap: _showSosSettingsMenu,
-              ),
-            ],
+                  // RIGHT: Settings Menu Button (Only Menu + Icon, NO seconds)
+                  _SideHeroActionPill(
+                    pillKey: const ValueKey('sos_settings_menu_btn'),
+                    theme: theme,
+                    width: sideWidth,
+                    icon: Icons.tune_rounded,
+                    label: 'Menu',
+                    isSelected: false,
+                    onTap: _showSosSettingsMenu,
+                  ),
+                ],
+              );
+            },
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
-          Text(
-            _holdHintMessage ?? activeStatusText,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-              color: _anySosActive ? _sosRed : theme.text,
+          // Seconds & Hold Progress Indicator strictly BELOW the SOS circle
+          Container(
+            key: const ValueKey('sos_hold_status_pill'),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: (_isHolding || _anySosActive)
+                  ? _sosRed.withValues(alpha: theme.isDark ? 0.22 : 0.12)
+                  : theme.cardBg,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: (_isHolding || _anySosActive)
+                    ? _sosRed.withValues(alpha: 0.65)
+                    : theme.border,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isFlash
+                      ? Icons.flashlight_on_rounded
+                      : Icons.timer_outlined,
+                  size: 14,
+                  color: (_isHolding || _anySosActive)
+                      ? _sosRed
+                      : theme.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    statusLine,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: (_isHolding || _anySosActive)
+                          ? _sosRed
+                          : theme.text,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
 
           // Pattern selector + Screen Blink option directly visible when Flash toggle ON
           if (isFlash) ...[
             const SizedBox(height: 12),
-            Divider(color: _sosRed.withValues(alpha: 0.2), height: 1),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Flash Pattern (First: Continuous • Morse Codes):',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: theme.textSecondary,
-                ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              decoration: BoxDecoration(
+                color: theme.cardBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _sosRed.withValues(alpha: 0.3)),
               ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              alignment: WrapAlignment.center,
-              children: SosFlashPattern.values.map((pat) {
-                final selected = _settings.flashPattern == pat;
-                return BouncyTap(
-                  key: ValueKey('sos_pattern_chip_${pat.key}'),
-                  onTap: () {
-                    SoundService().playTap();
-                    _updateSettings(_settings.copyWith(flashPattern: pat));
-                  },
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: selected ? _sosRed : theme.cardBg,
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(
-                        color: selected ? _sosRed : theme.border,
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Flash Pattern (First: Continuous • Morse Codes):',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: theme.textSecondary,
                       ),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          pat.label,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    alignment: WrapAlignment.center,
+                    children: SosFlashPattern.values.map((pat) {
+                      final selected = _settings.flashPattern == pat;
+                      return BouncyTap(
+                        key: ValueKey('sos_pattern_chip_${pat.key}'),
+                        onTap: () {
+                          SoundService().playTap();
+                          _updateSettings(_settings.copyWith(flashPattern: pat));
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected ? _sosRed : theme.bg,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: selected ? _sosRed : theme.border,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                pat.label,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected ? Colors.white : theme.text,
+                                ),
+                              ),
+                              Text(
+                                pat.morseNotation,
+                                style: GoogleFonts.jetBrainsMono(
+                                  fontSize: 9.5,
+                                  color: selected
+                                      ? Colors.white.withValues(alpha: 0.9)
+                                      : theme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.phonelink_ring_rounded,
+                        size: 16,
+                        color: theme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Screen Blink with ${_settings.flashPattern.label}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: selected ? Colors.white : theme.text,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
                           ),
                         ),
-                        Text(
-                          pat.morseNotation,
-                          style: GoogleFonts.jetBrainsMono(
-                            fontSize: 9.5,
-                            color: selected
-                                ? Colors.white.withValues(alpha: 0.9)
-                                : theme.textSecondary,
-                          ),
+                      ),
+                      Switch.adaptive(
+                        key: const ValueKey('sos_flash_screen_blink_toggle'),
+                        value: _settings.flashModeScreenBlink,
+                        activeTrackColor: _sosRed,
+                        onChanged: (v) => _updateSettings(
+                          _settings.copyWith(flashModeScreenBlink: v),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Icon(
-                  Icons.phonelink_ring_rounded,
-                  size: 16,
-                  color: theme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Screen Blink with ${_settings.flashPattern.label}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: theme.text,
-                    ),
-                  ),
-                ),
-                Switch.adaptive(
-                  key: const ValueKey('sos_flash_screen_blink_toggle'),
-                  value: _settings.flashModeScreenBlink,
-                  activeTrackColor: _sosRed,
-                  onChanged: (v) => _updateSettings(
-                    _settings.copyWith(flashModeScreenBlink: v),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ],
@@ -1291,6 +1411,7 @@ class _SideHeroActionPill extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool isSelected;
+  final double width;
   final VoidCallback onTap;
 
   const _SideHeroActionPill({
@@ -1299,6 +1420,7 @@ class _SideHeroActionPill extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.isSelected,
+    this.width = 64,
     required this.onTap,
   });
 
@@ -1309,13 +1431,13 @@ class _SideHeroActionPill extends StatelessWidget {
       key: pillKey,
       onTap: onTap,
       child: Container(
-        width: 68,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        width: width,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
         decoration: BoxDecoration(
           color: isSelected
               ? activeRed.withValues(alpha: 0.16)
               : theme.cardBg,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected ? activeRed : theme.border,
             width: 1.2,
@@ -1329,14 +1451,14 @@ class _SideHeroActionPill extends StatelessWidget {
               size: 20,
               color: isSelected ? activeRed : theme.text,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Text(
               label,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.plusJakartaSans(
-                fontSize: 10,
+                fontSize: 10.5,
                 height: 1.15,
                 fontWeight: FontWeight.w800,
                 color: isSelected ? activeRed : theme.text,
@@ -1417,32 +1539,111 @@ class _MenuSwitchTile extends StatelessWidget {
 class _HoldRingPainter extends CustomPainter {
   final double progress;
   final Color ringColor;
+  final Color trackColor;
+  final int segments;
+  final double coreRadius;
+  final double beatPhase;
+  final bool isBeating;
+  final bool isActive;
 
   const _HoldRingPainter({
     required this.progress,
     required this.ringColor,
+    required this.trackColor,
+    required this.segments,
+    required this.coreRadius,
+    required this.beatPhase,
+    required this.isBeating,
+    required this.isActive,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (progress <= 0.0) return;
-    final paint = Paint()
-      ..color = ringColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.5
-      ..strokeCap = StrokeCap.round;
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = math.min(size.width, size.height) / 2 - 2;
+    final progressRadius = coreRadius + (outerRadius - coreRadius) * 0.42;
 
-    final rect = Rect.fromLTWH(3, 3, size.width - 6, size.height - 6);
-    canvas.drawArc(
-      rect,
-      -math.pi / 2,
-      2 * math.pi * progress.clamp(0.0, 1.0),
-      false,
-      paint,
-    );
+    // 1. Concentric Heartbeat Ripple Waves when pressed or active
+    if (isBeating) {
+      for (final offset in [0.0, 0.5]) {
+        final wave = (beatPhase + offset) % 1.0;
+        final radius = coreRadius + (outerRadius - coreRadius) * wave;
+        final alpha = (1.0 - wave).clamp(0.0, 1.0) * 0.46;
+        final wavePaint = Paint()
+          ..color = const Color(0xFFEF4444).withValues(alpha: alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.6 - (1.4 * wave);
+        canvas.drawCircle(center, radius, wavePaint);
+      }
+    }
+
+    // 2. Base Track Circular Progress Bar (always visible around core button)
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(center, progressRadius, trackPaint);
+
+    // Subtle second-marker ticks showing user hold seconds segmentation
+    if (segments > 1) {
+      final tickPaint = Paint()
+        ..color = const Color(0xFFEF4444).withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6;
+      for (int i = 0; i < segments; i++) {
+        final angle = -math.pi / 2 + (2 * math.pi * i / segments);
+        final p1 = Offset(
+          center.dx + (progressRadius - 4.5) * math.cos(angle),
+          center.dy + (progressRadius - 4.5) * math.sin(angle),
+        );
+        final p2 = Offset(
+          center.dx + (progressRadius + 4.5) * math.cos(angle),
+          center.dy + (progressRadius + 4.5) * math.sin(angle),
+        );
+        canvas.drawLine(p1, p2, tickPaint);
+      }
+    }
+
+    // 3. Active Circular Hold Progress Sweep
+    final clamped = progress.clamp(0.0, 1.0);
+    if (clamped > 0.0) {
+      final sweepPaint = Paint()
+        ..color = isActive ? Colors.white : ringColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6.8
+        ..strokeCap = StrokeCap.round;
+      final rect = Rect.fromCircle(center: center, radius: progressRadius);
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        2 * math.pi * clamped,
+        false,
+        sweepPaint,
+      );
+
+      if (!isActive) {
+        final tipAngle = -math.pi / 2 + 2 * math.pi * clamped;
+        final tipOffset = Offset(
+          center.dx + progressRadius * math.cos(tipAngle),
+          center.dy + progressRadius * math.sin(tipAngle),
+        );
+        final tipGlow = Paint()
+          ..color = Colors.white.withValues(alpha: 0.92)
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(tipOffset, 3.6, tipGlow);
+      }
+    }
   }
 
   @override
   bool shouldRepaint(covariant _HoldRingPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.ringColor != ringColor;
+      oldDelegate.progress != progress ||
+      oldDelegate.ringColor != ringColor ||
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.segments != segments ||
+      oldDelegate.coreRadius != coreRadius ||
+      oldDelegate.beatPhase != beatPhase ||
+      oldDelegate.isBeating != isBeating ||
+      oldDelegate.isActive != isActive;
 }
