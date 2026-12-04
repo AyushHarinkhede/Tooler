@@ -142,18 +142,18 @@ void main() {
       switch (call.method) {
         case 'getCurrentVersionInfo':
           return {
-            'versionName': '1.0.46',
-            'versionCode': 36002,
+            'versionName': '1.0.47',
+            'versionCode': 36003,
             'canInstallPackages': true,
           };
         case 'checkForUpdate':
           return {
             'ok': true,
-            'currentVersionName': '1.0.46',
-            'currentVersionCode': 36002,
-            'remoteVersionName': '1.0.47',
-            'remoteVersionCode': 36003,
-            'totalBytes': 51585550, // ~49.2 MB
+            'currentVersionName': '1.0.47',
+            'currentVersionCode': 36003,
+            'remoteVersionName': '1.0.48',
+            'remoteVersionCode': 36004,
+            'totalBytes': 52335614, // 52.34 MB decimal
             'commitSha': 'abc1234',
             'sourceLabel': 'main/Tooler.apk',
             'updateAvailable': true,
@@ -194,15 +194,15 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 150));
 
-    // Version & APK Size fetched from GitHub repo metadata
-    expect(find.text('v1.0.46 → v1.0.47'), findsOneWidget);
-    expect(find.text('APK Size: 49.2 MB • #abc1234'), findsOneWidget);
+    // Version & exact decimal APK Size fetched from GitHub repo metadata
+    expect(find.text('v1.0.47 → v1.0.48'), findsOneWidget);
+    expect(find.text('APK Size: 52.34 MB • #abc1234'), findsOneWidget);
 
     // Warning dialog also displays remote version & APK size
     await tester.ensureVisible(find.text('Update'));
     await tester.tap(find.text('Update'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Latest v1.0.47  •  APK Size: 49.2 MB'), findsOneWidget);
+    expect(find.text('Latest v1.0.48  •  APK Size: 52.34 MB'), findsOneWidget);
 
     await tester.tap(find.text('Download & Update'));
     await tester.pump(const Duration(milliseconds: 150));
@@ -216,16 +216,16 @@ void main() {
     await emitUpdaterEvent(tester, {
       'status': 'downloading',
       'progress': 0.64,
-      'receivedBytes': 33014752,
-      'totalBytes': 51585550,
-      'speedBytesPerSec': 4194304,
+      'receivedBytes': 33494793,
+      'totalBytes': 52335614,
+      'speedBytesPerSec': 4000000,
       'etaSeconds': 4,
       'message': 'Downloading Tooler.apk from GitHub...',
     });
 
     expect(find.text('Downloading Tooler.apk'), findsOneWidget);
     expect(find.text('64%'), findsOneWidget);
-    expect(find.text('APK Size: 31.5 / 49.2 MB'), findsOneWidget);
+    expect(find.text('APK Size: 33.49 / 52.34 MB'), findsOneWidget);
     expect(find.text('4.0 MB/s • ~4s left'), findsOneWidget);
     expect(find.text('Connect'), findsOneWidget);
     expect(find.text('Download'), findsOneWidget);
@@ -236,8 +236,8 @@ void main() {
     await emitUpdaterEvent(tester, {
       'status': 'verifying',
       'progress': 1.0,
-      'receivedBytes': 51585550,
-      'totalBytes': 51585550,
+      'receivedBytes': 52335614,
+      'totalBytes': 52335614,
       'message': 'Verifying APK signature & package manifest...',
     });
     expect(find.text('Verifying APK Package'), findsOneWidget);
@@ -247,13 +247,13 @@ void main() {
     await emitUpdaterEvent(tester, {
       'status': 'ready',
       'progress': 1.0,
-      'receivedBytes': 51585550,
-      'totalBytes': 51585550,
-      'remoteVersionName': '1.0.47',
-      'message': 'Verified v1.0.47 • Launching Android Installer...',
+      'receivedBytes': 52335614,
+      'totalBytes': 52335614,
+      'remoteVersionName': '1.0.48',
+      'message': 'Verified v1.0.48 • Launching Android Installer...',
     });
     expect(find.text('Install Update'), findsOneWidget);
-    expect(find.text('APK Size: 49.2 MB • #abc1234'), findsOneWidget);
+    expect(find.text('APK Size: 52.34 MB • #abc1234'), findsOneWidget);
 
     await tester.tap(find.text('Install Update'));
     await tester.pump();
@@ -263,9 +263,9 @@ void main() {
     await emitUpdaterEvent(tester, {
       'status': 'downloading',
       'progress': 0.25,
-      'receivedBytes': 12896387,
-      'totalBytes': 51585550,
-      'speedBytesPerSec': 2097152,
+      'receivedBytes': 13083903,
+      'totalBytes': 52335614,
+      'speedBytesPerSec': 2000000,
       'etaSeconds': 18,
       'message': 'Downloading Tooler.apk...',
     });

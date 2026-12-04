@@ -983,7 +983,10 @@ class _SettingsScreenState extends State<SettingsScreen>
         Expanded(
           child: BouncyTap(
             onTap: () {
-              if (isReadyToInstall) {
+              if (status == AppUpdateStatus.needsPermission) {
+                SoundService().playClick();
+                _updateService.openInstallPermissionSettings();
+              } else if (isReadyToInstall) {
                 SoundService().playClick();
                 _updateService.launchPendingInstall();
               } else {

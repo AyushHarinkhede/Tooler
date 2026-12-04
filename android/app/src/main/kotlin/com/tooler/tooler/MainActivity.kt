@@ -339,6 +339,8 @@ open class MainActivity : FlutterActivity() {
             } else {
                 resCallback.success(null)
             }
+        } else if (requestCode == ToolerAppUpdater.REQ_CODE_INSTALL_APK) {
+            appUpdater?.handleActivityResult(requestCode, resultCode, data)
         } else if (requestCode == 9048) {
             val resCallback = pendingCloneImageResult
             val kind = pendingCloneImageKind
@@ -3577,6 +3579,9 @@ open class MainActivity : FlutterActivity() {
         } catch (_: Exception) {}
         try {
             qrEngine?.stopScanner()
+        } catch (_: Exception) {}
+        try {
+            appUpdater?.dispose()
         } catch (_: Exception) {}
         try {
             alarmSoundPool?.release()

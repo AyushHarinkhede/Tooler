@@ -38,8 +38,8 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.46';
-  int _currentVersionCode = 36002;
+  String _currentVersionName = '1.0.47';
+  int _currentVersionCode = 36003;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
   String _commitSha = '';
@@ -293,11 +293,14 @@ class AppUpdateService extends ChangeNotifier {
 
   static String formatBytes(int bytes) {
     if (bytes <= 0) return '';
-    if (bytes >= 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    if (bytes >= 1000 * 1000 * 1000) {
+      return '${(bytes / 1000000000).toStringAsFixed(2)} GB';
     }
-    if (bytes >= 1024) {
-      return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    if (bytes >= 1000 * 1000) {
+      return '${(bytes / 1000000).toStringAsFixed(2)} MB';
+    }
+    if (bytes >= 1000) {
+      return '${(bytes / 1000).toStringAsFixed(0)} KB';
     }
     return '$bytes B';
   }
@@ -306,16 +309,16 @@ class AppUpdateService extends ChangeNotifier {
 
   String formatBytesProgress() {
     if (_status == AppUpdateStatus.downloading && _totalBytes > 0) {
-      final recMb = (_receivedBytes / (1024 * 1024)).toStringAsFixed(1);
-      final totMb = (_totalBytes / (1024 * 1024)).toStringAsFixed(1);
+      final recMb = (_receivedBytes / 1000000).toStringAsFixed(2);
+      final totMb = (_totalBytes / 1000000).toStringAsFixed(2);
       return '$recMb / $totMb MB';
     }
     if (_receivedBytes <= 0) {
       return _totalBytes > 0 ? formatBytes(_totalBytes) : '';
     }
-    final recMb = (_receivedBytes / (1024 * 1024)).toStringAsFixed(1);
+    final recMb = (_receivedBytes / 1000000).toStringAsFixed(2);
     if (_totalBytes > 0) {
-      final totMb = (_totalBytes / (1024 * 1024)).toStringAsFixed(1);
+      final totMb = (_totalBytes / 1000000).toStringAsFixed(2);
       return '$recMb / $totMb MB';
     }
     return '$recMb MB';
@@ -323,9 +326,14 @@ class AppUpdateService extends ChangeNotifier {
 
   String formatSpeedAndEta() {
     if (_status != AppUpdateStatus.downloading) return '';
-    final speedStr = _speedBytesPerSec > 0
-        ? '${formatBytes(_speedBytesPerSec)}/s'
-        : '';
+    final String speedStr;
+    if (_speedBytesPerSec >= 1000 * 1000) {
+      speedStr = '${(_speedBytesPerSec / 1000000).toStringAsFixed(1)} MB/s';
+    } else if (_speedBytesPerSec > 0) {
+      speedStr = '${formatBytes(_speedBytesPerSec)}/s';
+    } else {
+      speedStr = '';
+    }
     final etaStr = _etaSeconds > 0
         ? (_etaSeconds >= 60
             ? '~${(_etaSeconds / 60).ceil()}m left'
@@ -347,8 +355,8 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.46';
-    _currentVersionCode = 36002;
+    _currentVersionName = '1.0.47';
+    _currentVersionCode = 36003;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
     _commitSha = '';

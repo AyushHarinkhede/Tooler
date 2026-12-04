@@ -1,11 +1,16 @@
 package com.tooler.tooler
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -15,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.EventChannel
 import org.json.JSONArray
@@ -27,6 +33,7 @@ import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -34,15 +41,14 @@ import kotlin.concurrent.thread
 /**
  * TOOLER IN-APP GITHUB APK SELF-UPDATER
  * ---------------------------------------------------------------------------
- * - Fetches live remote metadata (version from main pubspec.yaml + exact APK
- *   size, commit SHA, and URL) directly from github.com/AyushHarinkhede/Tooler
- *   (main branch raw blob first with cache-busting, falling back to Releases)
- * - Streams APK with `Accept-Encoding: identity` so exact Content-Length,
- *   percentage (0-100%), downloaded/total APK size, live speed & ETA match reality
- * - Verifies byte completeness (received == totalBytes when known), ZIP magic,
- *   and Android PackageManager manifest (`com.tooler.tooler`) before cleanup
- * - Replaces old cached/Downloads Tooler*.apk copies, mirrors fresh Tooler.apk,
- *   and handles runtime unknown-app install permission + auto-resume install
+ * - Locks remote lookup to the exact latest commit SHA on `main` so Fastly CDN
+ *   branch lag never reports a stale/smaller APK size or mismatched version
+ * - Verifies byte completeness, ZIP magic, package name, AND signing-cert SHA-256
+ *   match with the installed app before prompting Android installation
+ * - Installs via Android `PackageInstaller.Session` with live status callbacks
+ *   (supports self-update without prompt on API 31+ when Tooler is the installer,
+ *   catches cancel/conflict errors accurately, and falls back to internal
+ *   `FileProvider` `startActivityForResult` when needed)
  */
 class ToolerAppUpdater(
     private val context: Context,
@@ -50,14 +56,19 @@ class ToolerAppUpdater(
 ) {
 
     companion object {
+        const val REQ_CODE_INSTALL_APK = 9049
+        private const val ACTION_INSTALL_SESSION_STATUS =
+            "com.tooler.tooler.ACTION_APP_UPDATE_INSTALL_STATUS"
         private const val REPO_OWNER = "AyushHarinkhede"
         private const val REPO_NAME = "Tooler"
         private const val APK_FILE_NAME = "Tooler.apk"
-        private const val PUBSPEC_RAW_URL =
+        private const val PUBSPEC_MAIN_RAW_URL =
             "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/main/pubspec.yaml"
         private const val TREE_API_URL =
             "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/git/trees/main"
-        private const val COMMITS_API_URL =
+        private const val MAIN_COMMIT_API_URL =
+            "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/commits/main?per_page=1"
+        private const val APK_COMMITS_API_URL =
             "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/commits?path=$APK_FILE_NAME&per_page=1"
         private const val LATEST_RELEASE_API =
             "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
@@ -83,6 +94,7 @@ class ToolerAppUpdater(
     private val isBusy = AtomicBoolean(false)
     private val isCheckingMeta = AtomicBoolean(false)
     private val cancelRequested = AtomicBoolean(false)
+    private val receiverRegistered = AtomicBoolean(false)
 
     @Volatile
     private var activeConnection: HttpURLConnection? = null
@@ -98,6 +110,163 @@ class ToolerAppUpdater(
 
     @Volatile
     var pendingInstallApkPath: String? = null
+
+    private val installStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (intent == null || intent.action != ACTION_INSTALL_SESSION_STATUS) return
+            val statusCode = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)
+            val statusMsg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+            val currentApkPath = pendingInstallApkPath ?: ""
+            val sizeBytes = currentApkPath.takeIf { it.isNotBlank() }?.let { File(it).length() } ?: -1L
+
+            when (statusCode) {
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                    }
+                    if (confirmIntent != null) {
+                        try {
+                            launchActivitySafely(confirmIntent)
+                            emitState(
+                                status = "installing",
+                                progress = 1.0,
+                                receivedBytes = sizeBytes,
+                                totalBytes = sizeBytes,
+                                message = "Tap Update in Android prompt to install — Tooler will restart.",
+                                apkPath = currentApkPath
+                            )
+                        } catch (e: Exception) {
+                            emitState(
+                                status = "error",
+                                progress = 0.0,
+                                receivedBytes = sizeBytes,
+                                totalBytes = sizeBytes,
+                                message = "Unable to show Android installer prompt: ${e.message ?: "Unknown error"}",
+                                apkPath = currentApkPath
+                            )
+                        }
+                    }
+                }
+                PackageInstaller.STATUS_SUCCESS -> {
+                    emitState(
+                        status = "installing",
+                        progress = 1.0,
+                        receivedBytes = sizeBytes,
+                        totalBytes = sizeBytes,
+                        message = "Update installed cleanly!",
+                        apkPath = currentApkPath
+                    )
+                }
+                PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                    emitState(
+                        status = "ready",
+                        progress = 1.0,
+                        receivedBytes = sizeBytes,
+                        totalBytes = sizeBytes,
+                        message = "Installation canceled — tap Install Update to retry.",
+                        apkPath = currentApkPath
+                    )
+                }
+                PackageInstaller.STATUS_FAILURE_CONFLICT -> {
+                    emitState(
+                        status = "error",
+                        progress = 0.0,
+                        receivedBytes = sizeBytes,
+                        totalBytes = sizeBytes,
+                        message = formatInstallerFailure(
+                            "Signature or version conflict with existing app. Uninstall old build first if certificates differ",
+                            statusMsg
+                        ),
+                        apkPath = currentApkPath
+                    )
+                }
+                PackageInstaller.STATUS_FAILURE_STORAGE -> {
+                    emitState(
+                        status = "error",
+                        progress = 0.0,
+                        receivedBytes = sizeBytes,
+                        totalBytes = sizeBytes,
+                        message = "Not enough device storage to install Tooler update.",
+                        apkPath = currentApkPath
+                    )
+                }
+                PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> {
+                    emitState(
+                        status = "error",
+                        progress = 0.0,
+                        receivedBytes = sizeBytes,
+                        totalBytes = sizeBytes,
+                        message = formatInstallerFailure("APK ABI/OS incompatible with device", statusMsg),
+                        apkPath = currentApkPath
+                    )
+                }
+                else -> {
+                    emitState(
+                        status = "error",
+                        progress = 0.0,
+                        receivedBytes = sizeBytes,
+                        totalBytes = sizeBytes,
+                        message = formatInstallerFailure("Android PackageInstaller rejected update", statusMsg),
+                        apkPath = currentApkPath
+                    )
+                }
+            }
+        }
+    }
+
+    private fun ensureInstallReceiverRegistered() {
+        if (receiverRegistered.compareAndSet(false, true)) {
+            try {
+                ContextCompat.registerReceiver(
+                    context.applicationContext,
+                    installStatusReceiver,
+                    IntentFilter(ACTION_INSTALL_SESSION_STATUS),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+            } catch (_: Exception) {
+                receiverRegistered.set(false)
+            }
+        }
+    }
+
+    fun dispose() {
+        if (receiverRegistered.compareAndSet(true, false)) {
+            try {
+                context.applicationContext.unregisterReceiver(installStatusReceiver)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != REQ_CODE_INSTALL_APK) return false
+        val currentApkPath = pendingInstallApkPath ?: ""
+        val sizeBytes = currentApkPath.takeIf { it.isNotBlank() }?.let { File(it).length() } ?: -1L
+        if (resultCode == Activity.RESULT_CANCELED) {
+            emitState(
+                status = "ready",
+                progress = 1.0,
+                receivedBytes = sizeBytes,
+                totalBytes = sizeBytes,
+                message = "Installation canceled — tap Install Update to retry.",
+                apkPath = currentApkPath
+            )
+        } else if (resultCode != Activity.RESULT_OK) {
+            val extraErr = data?.getIntExtra("android.intent.extra.INSTALL_RESULT", -1) ?: -1
+            emitState(
+                status = "error",
+                progress = 0.0,
+                receivedBytes = sizeBytes,
+                totalBytes = sizeBytes,
+                message = "Android installer did not complete (code $extraErr). Try tapping Install Update again.",
+                apkPath = currentApkPath
+            )
+        }
+        return true
+    }
 
     fun attachActivity(activity: Activity?) {
         activityRef = activity?.let { WeakReference(it) }
@@ -130,9 +299,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.46") to code
+            (pkgInfo.versionName ?: "1.0.47") to code
         } catch (_: Exception) {
-            "1.0.46" to 36002L
+            "1.0.47" to 36003L
         }
     }
 
@@ -418,7 +587,7 @@ class ToolerAppUpdater(
                                     val prog = if (totalBytes > 0L) {
                                         (received.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
                                     } else {
-                                        (received.toDouble() / (52.0 * 1024.0 * 1024.0)).coerceIn(0.0, 0.95)
+                                        (received.toDouble() / (53.0 * 1000.0 * 1000.0)).coerceIn(0.0, 0.95)
                                     }
 
                                     val speedLong = smoothedSpeedBps.toLong().coerceAtLeast(0L)
@@ -552,6 +721,15 @@ class ToolerAppUpdater(
         return triggerSystemInstallInternal(file, file.length(), cachedSource)
     }
 
+    private fun formatInstallerFailure(prefix: String, statusMsg: String): String {
+        val cleaned = statusMsg.trim()
+        return if (cleaned.isNotEmpty() && cleaned.length <= 160) {
+            "$prefix ($cleaned)."
+        } else {
+            "$prefix."
+        }
+    }
+
     private fun triggerSystemInstallInternal(
         apkFile: File,
         sizeBytes: Long,
@@ -572,7 +750,103 @@ class ToolerAppUpdater(
         }
 
         awaitingInstallPermission = false
+        ensureInstallReceiverRegistered()
 
+        emitState(
+            status = "installing",
+            progress = 1.0,
+            receivedBytes = sizeBytes,
+            totalBytes = sizeBytes,
+            message = "Preparing Android update session...",
+            apkPath = apkFile.absolutePath,
+            source = source
+        )
+
+        thread(name = "ToolerPackageSession", isDaemon = true) {
+            val sessionStarted = installViaPackageInstallerSession(apkFile, sizeBytes, source)
+            if (!sessionStarted) {
+                mainHandler.post {
+                    launchFileProviderInstallerFallback(apkFile, sizeBytes, source)
+                }
+            }
+        }
+        return true
+    }
+
+    private fun installViaPackageInstallerSession(
+        apkFile: File,
+        sizeBytes: Long,
+        source: ApkSource?
+    ): Boolean {
+        return try {
+            val installer = context.packageManager.packageInstaller
+            try {
+                installer.mySessions.forEach { info ->
+                    try {
+                        installer.abandonSession(info.sessionId)
+                    } catch (_: Exception) {
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
+            val params = PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL
+            ).apply {
+                setAppPackageName(context.packageName)
+                setSize(sizeBytes)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    setInstallReason(PackageManager.INSTALL_REASON_USER)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(
+                        PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                    )
+                }
+            }
+
+            val sessionId = installer.createSession(params)
+            installer.openSession(sessionId).use { session ->
+                session.openWrite("tooler_base.apk", 0L, sizeBytes).use { out ->
+                    FileInputStream(apkFile).use { input ->
+                        val buffer = ByteArray(65536)
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            out.write(buffer, 0, read)
+                        }
+                        out.flush()
+                        session.fsync(out)
+                    }
+                }
+
+                val statusIntent = Intent(ACTION_INSTALL_SESSION_STATUS).apply {
+                    setPackage(context.packageName)
+                }
+                val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        PendingIntent.FLAG_MUTABLE
+                    } else {
+                        0
+                    }
+                val pendingIntent = PendingIntent.getBroadcast(
+                    context.applicationContext,
+                    sessionId and 0x7FFFFFFF,
+                    statusIntent,
+                    piFlags
+                )
+                session.commit(pendingIntent.intentSender)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun launchFileProviderInstallerFallback(
+        apkFile: File,
+        sizeBytes: Long,
+        source: ApkSource?
+    ): Boolean {
         val uri = try {
             FileProvider.getUriForFile(
                 context,
@@ -594,23 +868,29 @@ class ToolerAppUpdater(
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 clipData = ClipData.newRawUri("Tooler Update", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-                putExtra(Intent.EXTRA_RETURN_RESULT, false)
+                putExtra(Intent.EXTRA_RETURN_RESULT, true)
             },
             @Suppress("DEPRECATION")
             Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
                 data = uri
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                putExtra(Intent.EXTRA_RETURN_RESULT, true)
             }
         )
 
+        val act = activityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
         var lastError: Exception? = null
         for (intent in intentsToTry) {
             try {
-                launchActivitySafely(intent)
+                if (act != null) {
+                    @Suppress("DEPRECATION")
+                    act.startActivityForResult(intent, REQ_CODE_INSTALL_APK)
+                } else {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                }
                 emitState(
                     status = "installing",
                     progress = 1.0,
@@ -636,20 +916,30 @@ class ToolerAppUpdater(
     }
 
     private fun resolveLatestApkSource(): ApkSource? {
-        val (pubName, pubCode) = fetchRemotePubspecVersion()
-        var commitSha = fetchTreeOrCommitSha()
+        val (fullSha, shortShaFromMain) = fetchLatestMainCommitSha()
+        val (pubName, pubCode) = fetchRemotePubspecVersion(fullSha)
+        val treeBlobSize = fetchTreeBlobSize(fullSha)
+        val commitSha = if (shortShaFromMain.isNotBlank()) {
+            shortShaFromMain
+        } else {
+            fetchTreeOrCommitSha()
+        }
 
-        // 1. Probe main branch raw URLs first so fresh pushes to main/Tooler.apk work immediately
-        for (candidate in MAIN_BRANCH_RAW_URLS) {
+        val candidates = buildList {
+            if (fullSha.isNotBlank()) {
+                add("https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$fullSha/$APK_FILE_NAME")
+            }
+            addAll(MAIN_BRANCH_RAW_URLS)
+        }
+
+        // 1. Probe commit-locked raw URL first (zero branch CDN lag) then branch fallbacks
+        for (candidate in candidates) {
             val probedSize = probeApkUrlSize(appendCacheBuster(candidate))
             if (probedSize != null) {
-                val resolvedSize = if (probedSize > 0L) probedSize else fetchTreeBlobSize()
-                if (commitSha.isBlank()) {
-                    commitSha = fetchTreeOrCommitSha()
-                }
+                val exactSize = maxOf(probedSize, treeBlobSize)
                 return ApkSource(
                     url = candidate,
-                    totalBytes = resolvedSize,
+                    totalBytes = exactSize,
                     versionName = pubName,
                     versionCode = pubCode,
                     commitSha = commitSha,
@@ -728,10 +1018,40 @@ class ToolerAppUpdater(
         return null
     }
 
-    private fun fetchRemotePubspecVersion(): Pair<String, Long> {
+    private fun fetchLatestMainCommitSha(): Pair<String, String> {
+        return try {
+            val conn = openWithRedirects(
+                appendCacheBuster(MAIN_COMMIT_API_URL),
+                "GET",
+                accept = "application/vnd.github+json",
+                timeoutMs = 7000
+            )
+            try {
+                if (conn.responseCode in 200..299) {
+                    val obj = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val fullSha = obj.optString("sha", "").trim()
+                    val shortSha = if (fullSha.length >= 7) fullSha.substring(0, 7) else ""
+                    fullSha to shortSha
+                } else {
+                    "" to ""
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            "" to ""
+        }
+    }
+
+    private fun fetchRemotePubspecVersion(commitSha: String): Pair<String, Long> {
+        val rawUrl = if (commitSha.isNotBlank()) {
+            "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$commitSha/pubspec.yaml"
+        } else {
+            PUBSPEC_MAIN_RAW_URL
+        }
         try {
             val conn = openWithRedirects(
-                appendCacheBuster(PUBSPEC_RAW_URL),
+                appendCacheBuster(rawUrl),
                 "GET",
                 timeoutMs = 8000
             )
@@ -754,10 +1074,15 @@ class ToolerAppUpdater(
         return "" to 0L
     }
 
-    private fun fetchTreeBlobSize(): Long {
+    private fun fetchTreeBlobSize(commitSha: String): Long {
+        val treeUrl = if (commitSha.isNotBlank()) {
+            "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/git/trees/$commitSha"
+        } else {
+            TREE_API_URL
+        }
         try {
             val conn = openWithRedirects(
-                TREE_API_URL,
+                appendCacheBuster(treeUrl),
                 "GET",
                 accept = "application/vnd.github+json",
                 timeoutMs = 7000
@@ -784,7 +1109,7 @@ class ToolerAppUpdater(
     private fun fetchTreeOrCommitSha(): String {
         try {
             val conn = openWithRedirects(
-                COMMITS_API_URL,
+                appendCacheBuster(APK_COMMITS_API_URL),
                 "GET",
                 accept = "application/vnd.github+json",
                 timeoutMs = 6000
@@ -905,7 +1230,7 @@ class ToolerAppUpdater(
     }
 
     private fun getUpdatesDirectory(): File {
-        val base = context.getExternalFilesDir("updates") ?: File(context.filesDir, "updates")
+        val base = File(context.filesDir, "updates")
         if (!base.exists()) base.mkdirs()
         return base
     }
@@ -923,23 +1248,78 @@ class ToolerAppUpdater(
         }
     }
 
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractCertSha256Set(info: PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val out = linkedSetOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo
+            if (signingInfo != null) {
+                signingInfo.apkContentsSigners?.forEach { sig ->
+                    out.add(sha256Hex(sig.toByteArray()))
+                }
+                signingInfo.signingCertificateHistory?.forEach { sig ->
+                    out.add(sha256Hex(sig.toByteArray()))
+                }
+            }
+        }
+        if (out.isEmpty()) {
+            info.signatures?.forEach { sig ->
+                out.add(sha256Hex(sig.toByteArray()))
+            }
+        }
+        return out
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledCertSha256Set(): Set<String> {
+        return try {
+            val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(flag.toLong())
+                )
+            } else {
+                context.packageManager.getPackageInfo(context.packageName, flag)
+            }
+            extractCertSha256Set(pkgInfo)
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
     /**
-     * Validates both ZIP PK magic bytes and Android's PackageManager APK parser
-     * so corrupted or mismatched APKs are rejected before installation.
+     * Validates ZIP magic bytes, Android PackageManager manifest, signing
+     * certificate match, and version upgrade ordering before installation.
      */
+    @Suppress("DEPRECATION")
     private fun verifyDownloadedApk(file: File): Pair<String?, Long?> {
         if (!isZipApkMagic(file)) {
             throw IllegalStateException("Downloaded file is not a valid Android APK archive")
+        }
+        val signFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
         }
         val archiveInfo = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageArchiveInfo(
                     file.absolutePath,
-                    PackageManager.PackageInfoFlags.of(0)
+                    PackageManager.PackageInfoFlags.of(signFlag.toLong())
                 )
             } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                context.packageManager.getPackageArchiveInfo(file.absolutePath, signFlag)
             }
         } catch (_: Exception) {
             null
@@ -954,9 +1334,26 @@ class ToolerAppUpdater(
         val verCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             archiveInfo.longVersionCode
         } else {
-            @Suppress("DEPRECATION")
             archiveInfo.versionCode.toLong()
         }
+        val (_, curCode) = currentPkgVersion()
+        if (verCode in 1 until curCode) {
+            throw IllegalStateException(
+                "APK versionCode ($verCode) is older than installed ($curCode); update aborted."
+            )
+        }
+
+        val installedCerts = getInstalledCertSha256Set()
+        val archiveCerts = extractCertSha256Set(archiveInfo)
+        if (installedCerts.isNotEmpty() &&
+            archiveCerts.isNotEmpty() &&
+            installedCerts.intersect(archiveCerts).isEmpty()
+        ) {
+            throw IllegalStateException(
+                "APK signature differs from currently installed Tooler. Uninstall old build first, then install Tooler.apk."
+            )
+        }
+
         return archiveInfo.versionName to verCode
     }
 
@@ -971,9 +1368,12 @@ class ToolerAppUpdater(
         }
 
         try {
-            val internalUpdates = File(context.filesDir, "updates")
-            if (internalUpdates.exists() && internalUpdates != updatesDir) {
-                internalUpdates.listFiles()?.forEach { f ->
+            val legacyExternalUpdates = context.getExternalFilesDir("updates")
+            if (legacyExternalUpdates != null &&
+                legacyExternalUpdates.exists() &&
+                legacyExternalUpdates != updatesDir
+            ) {
+                legacyExternalUpdates.listFiles()?.forEach { f ->
                     if (f != excludeFile && f.name.endsWith(".apk", ignoreCase = true)) {
                         f.delete()
                     }
