@@ -42,12 +42,15 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.53';
-  int _currentVersionCode = 40006;
+  String _currentVersionName = '1.0.54';
+  int _currentVersionCode = 40007;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
   int _localApkBytes = -1;
   String _localApkSource = '';
+  bool _localUpgradeReady = false;
+  bool _isSavingToFiles = false;
+  String _lastSavedFilesLocation = '';
   String _commitSha = '';
   String _sourceLabel = 'main/Tooler.apk';
   bool _hasCheckedRemote = false;
@@ -60,6 +63,9 @@ class AppUpdateService extends ChangeNotifier {
   int get totalBytes => _totalBytes;
   int get localApkBytes => _localApkBytes;
   String get localApkSource => _localApkSource;
+  bool get localUpgradeReady => _localUpgradeReady;
+  bool get isSavingToFiles => _isSavingToFiles;
+  String get lastSavedFilesLocation => _lastSavedFilesLocation;
   int get effectiveTotalBytes =>
       _totalBytes > 0 ? _totalBytes : _localApkBytes;
   int get speedBytesPerSec => _speedBytesPerSec;
@@ -189,6 +195,7 @@ class AppUpdateService extends ChangeNotifier {
         if (localBytes > 0) _localApkBytes = localBytes;
         final localSrc = info['localApkSource'] as String? ?? '';
         if (localSrc.isNotEmpty) _localApkSource = localSrc;
+        _localUpgradeReady = info['localUpgradeReady'] as bool? ?? false;
         final cachedRemoteName = info['remoteVersionName'] as String? ?? '';
         if (cachedRemoteName.isNotEmpty) {
           _remoteVersionName = cachedRemoteName;
@@ -355,6 +362,45 @@ class AppUpdateService extends ChangeNotifier {
     }
   }
 
+  Future<String?> saveApkToFiles() async {
+    if (_isSavingToFiles) return null;
+    ensureListening();
+    _isSavingToFiles = true;
+    notifyListeners();
+    try {
+      final res = await _methodChannel.invokeMethod<dynamic>('saveApkToFiles');
+      if (res is Map && res['ok'] == true) {
+        final loc = res['savedLocation']?.toString() ?? '';
+        if (loc.isNotEmpty) {
+          _lastSavedFilesLocation = loc;
+          _localApkSource = res['localApkSource']?.toString() ?? loc;
+        }
+        final bytes = (res['localApkBytes'] as num?)?.toInt() ?? -1;
+        if (bytes > 0) _localApkBytes = bytes;
+        return loc;
+      }
+      if (res is Map && (res['error']?.toString().isNotEmpty ?? false)) {
+        _message = res['error'].toString();
+      }
+    } catch (_) {
+    } finally {
+      _isSavingToFiles = false;
+      notifyListeners();
+    }
+    return null;
+  }
+
+  Future<bool> syncAndInstallFromFiles() async {
+    ensureListening();
+    try {
+      final ok =
+          await _methodChannel.invokeMethod<bool>('syncAndInstallFromFiles');
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> openInstallPermissionSettings() async {
     try {
       final ok = await _methodChannel
@@ -447,12 +493,15 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.53';
-    _currentVersionCode = 40006;
+    _currentVersionName = '1.0.54';
+    _currentVersionCode = 40007;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
     _localApkBytes = -1;
     _localApkSource = '';
+    _localUpgradeReady = false;
+    _isSavingToFiles = false;
+    _lastSavedFilesLocation = '';
     _commitSha = '';
     _sourceLabel = 'main/Tooler.apk';
     _hasCheckedRemote = false;

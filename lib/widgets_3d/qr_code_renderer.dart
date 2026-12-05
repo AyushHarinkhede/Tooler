@@ -15,6 +15,9 @@ enum QrModuleShape {
   bars,
   star,
   hexagon,
+  plusCross,
+  clover,
+  ringDots,
 }
 
 extension QrModuleShapeX on QrModuleShape {
@@ -36,6 +39,12 @@ extension QrModuleShapeX on QrModuleShape {
         return 'Sparkle';
       case QrModuleShape.hexagon:
         return 'Hex';
+      case QrModuleShape.plusCross:
+        return 'Cross';
+      case QrModuleShape.clover:
+        return 'Clover';
+      case QrModuleShape.ringDots:
+        return 'Rings';
     }
   }
 }
@@ -45,6 +54,9 @@ enum QrEyeStyle {
   rounded,
   circle,
   leaf,
+  haloDot,
+  shield,
+  petal,
 }
 
 extension QrEyeStyleX on QrEyeStyle {
@@ -58,6 +70,12 @@ extension QrEyeStyleX on QrEyeStyle {
         return 'Circle';
       case QrEyeStyle.leaf:
         return 'Leaf';
+      case QrEyeStyle.haloDot:
+        return 'Halo';
+      case QrEyeStyle.shield:
+        return 'Shield';
+      case QrEyeStyle.petal:
+        return 'Petal';
     }
   }
 }
@@ -67,6 +85,8 @@ enum QrFrameStyle {
   cleanBorder,
   scanMe,
   badgeCard,
+  topBanner,
+  cornerBrackets,
 }
 
 extension QrFrameStyleX on QrFrameStyle {
@@ -80,6 +100,32 @@ extension QrFrameStyleX on QrFrameStyle {
         return 'Scan Me';
       case QrFrameStyle.badgeCard:
         return 'Poster';
+      case QrFrameStyle.topBanner:
+        return 'Top Tag';
+      case QrFrameStyle.cornerBrackets:
+        return 'Brackets';
+    }
+  }
+}
+
+enum QrGradientDirection {
+  diagonal,
+  vertical,
+  horizontal,
+  radial,
+}
+
+extension QrGradientDirectionX on QrGradientDirection {
+  String get label {
+    switch (this) {
+      case QrGradientDirection.diagonal:
+        return 'Diagonal';
+      case QrGradientDirection.vertical:
+        return 'Vertical';
+      case QrGradientDirection.horizontal:
+        return 'Horizontal';
+      case QrGradientDirection.radial:
+        return 'Radial';
     }
   }
 }
@@ -190,6 +236,93 @@ class QrThemePreset {
       shape: QrModuleShape.hexagon,
       eyeStyle: QrEyeStyle.circle,
     ),
+    QrThemePreset(
+      id: 'aurora_glow',
+      name: 'Aurora Glow',
+      fg: Color(0xFF0EA5E9),
+      fgGradient: Color(0xFF10B981),
+      bg: Color(0xFF06131F),
+      eyeColor: Color(0xFF34D399),
+      shape: QrModuleShape.fluid,
+      eyeStyle: QrEyeStyle.haloDot,
+      frameStyle: QrFrameStyle.cornerBrackets,
+    ),
+    QrThemePreset(
+      id: 'tokyo_pop',
+      name: 'Tokyo Neon',
+      fg: Color(0xFFEC4899),
+      fgGradient: Color(0xFF3B82F6),
+      bg: Color(0xFF09090B),
+      eyeColor: Color(0xFFF472B6),
+      shape: QrModuleShape.dots,
+      eyeStyle: QrEyeStyle.circle,
+      frameStyle: QrFrameStyle.scanMe,
+    ),
+    QrThemePreset(
+      id: 'lavender_dream',
+      name: 'Lavender Mist',
+      fg: Color(0xFF7E22CE),
+      fgGradient: Color(0xFFEC4899),
+      bg: Color(0xFFFAF5FF),
+      eyeColor: Color(0xFF6B21A8),
+      shape: QrModuleShape.clover,
+      eyeStyle: QrEyeStyle.petal,
+      frameStyle: QrFrameStyle.cleanBorder,
+    ),
+    QrThemePreset(
+      id: 'cyber_mint',
+      name: 'Cyber Mint',
+      fg: Color(0xFF00F5D4),
+      fgGradient: Color(0xFF38BDF8),
+      bg: Color(0xFF030712),
+      eyeColor: Color(0xFF2DD4BF),
+      shape: QrModuleShape.ringDots,
+      eyeStyle: QrEyeStyle.shield,
+      frameStyle: QrFrameStyle.badgeCard,
+    ),
+    QrThemePreset(
+      id: 'terracotta',
+      name: 'Terracotta Sun',
+      fg: Color(0xFFC2410C),
+      fgGradient: Color(0xFFE11D48),
+      bg: Color(0xFFFFF7ED),
+      eyeColor: Color(0xFF9A3412),
+      shape: QrModuleShape.diamond,
+      eyeStyle: QrEyeStyle.leaf,
+      frameStyle: QrFrameStyle.topBanner,
+    ),
+    QrThemePreset(
+      id: 'obsidian_slate',
+      name: 'Obsidian Pro',
+      fg: Color(0xFFF8FAFC),
+      fgGradient: Color(0xFF94A3B8),
+      bg: Color(0xFF0F172A),
+      eyeColor: Color(0xFFE2E8F0),
+      shape: QrModuleShape.rounded,
+      eyeStyle: QrEyeStyle.square,
+      frameStyle: QrFrameStyle.cornerBrackets,
+    ),
+    QrThemePreset(
+      id: 'matcha_zen',
+      name: 'Matcha Zen',
+      fg: Color(0xFF3F6212),
+      fgGradient: Color(0xFF65A30D),
+      bg: Color(0xFFF7FEE7),
+      eyeColor: Color(0xFF365314),
+      shape: QrModuleShape.fluid,
+      eyeStyle: QrEyeStyle.circle,
+    ),
+    QrThemePreset(
+      id: 'sakura_blossom',
+      name: 'Sakura Silk',
+      fg: Color(0xFFBE185D),
+      fgGradient: Color(0xFFFB7185),
+      bg: Color(0xFFFFF1F2),
+      eyeColor: Color(0xFF9D174D),
+      shape: QrModuleShape.plusCross,
+      eyeStyle: QrEyeStyle.petal,
+      frameStyle: QrFrameStyle.cleanBorder,
+    ),
   ];
 }
 
@@ -201,6 +334,16 @@ enum QrCenterLogoPreset {
   upi,
   contact,
   event,
+  whatsapp,
+  phone,
+  email,
+  location,
+  music,
+  shop,
+  bolt,
+  crown,
+  globe,
+  camera,
   star,
   heart,
   shield,
@@ -224,6 +367,26 @@ extension QrCenterLogoPresetX on QrCenterLogoPreset {
         return 'Contact';
       case QrCenterLogoPreset.event:
         return 'Event';
+      case QrCenterLogoPreset.whatsapp:
+        return 'WhatsApp';
+      case QrCenterLogoPreset.phone:
+        return 'Call';
+      case QrCenterLogoPreset.email:
+        return 'Email';
+      case QrCenterLogoPreset.location:
+        return 'Location';
+      case QrCenterLogoPreset.music:
+        return 'Music';
+      case QrCenterLogoPreset.shop:
+        return 'Shop';
+      case QrCenterLogoPreset.bolt:
+        return 'Bolt';
+      case QrCenterLogoPreset.crown:
+        return 'VIP';
+      case QrCenterLogoPreset.globe:
+        return 'Web';
+      case QrCenterLogoPreset.camera:
+        return 'Camera';
       case QrCenterLogoPreset.star:
         return 'Star';
       case QrCenterLogoPreset.heart:
@@ -234,11 +397,59 @@ extension QrCenterLogoPresetX on QrCenterLogoPreset {
         return 'Photo';
     }
   }
+
+  IconData get previewIcon {
+    switch (this) {
+      case QrCenterLogoPreset.none:
+        return Icons.block_rounded;
+      case QrCenterLogoPreset.tooler:
+        return Icons.qr_code_2_rounded;
+      case QrCenterLogoPreset.link:
+        return Icons.link_rounded;
+      case QrCenterLogoPreset.wifi:
+        return Icons.wifi_rounded;
+      case QrCenterLogoPreset.upi:
+        return Icons.currency_rupee_rounded;
+      case QrCenterLogoPreset.contact:
+        return Icons.person_rounded;
+      case QrCenterLogoPreset.event:
+        return Icons.event_rounded;
+      case QrCenterLogoPreset.whatsapp:
+        return Icons.chat_bubble_rounded;
+      case QrCenterLogoPreset.phone:
+        return Icons.call_rounded;
+      case QrCenterLogoPreset.email:
+        return Icons.mail_rounded;
+      case QrCenterLogoPreset.location:
+        return Icons.location_on_rounded;
+      case QrCenterLogoPreset.music:
+        return Icons.music_note_rounded;
+      case QrCenterLogoPreset.shop:
+        return Icons.shopping_bag_rounded;
+      case QrCenterLogoPreset.bolt:
+        return Icons.bolt_rounded;
+      case QrCenterLogoPreset.crown:
+        return Icons.workspace_premium_rounded;
+      case QrCenterLogoPreset.globe:
+        return Icons.public_rounded;
+      case QrCenterLogoPreset.camera:
+        return Icons.photo_camera_rounded;
+      case QrCenterLogoPreset.star:
+        return Icons.star_rounded;
+      case QrCenterLogoPreset.heart:
+        return Icons.favorite_rounded;
+      case QrCenterLogoPreset.shield:
+        return Icons.verified_user_rounded;
+      case QrCenterLogoPreset.customImage:
+        return Icons.image_rounded;
+    }
+  }
 }
 
 class QrStyleConfig {
   final Color foregroundColor;
   final Color? foregroundGradientColor;
+  final QrGradientDirection gradientDirection;
   final Color backgroundColor;
   final Color? eyeColor;
   final QrModuleShape moduleShape;
@@ -253,6 +464,7 @@ class QrStyleConfig {
   const QrStyleConfig({
     this.foregroundColor = const Color(0xFF111827),
     this.foregroundGradientColor,
+    this.gradientDirection = QrGradientDirection.diagonal,
     this.backgroundColor = Colors.white,
     this.eyeColor,
     this.moduleShape = QrModuleShape.rounded,
@@ -274,6 +486,7 @@ class QrStyleConfig {
     Color? foregroundColor,
     Color? foregroundGradientColor,
     bool clearForegroundGradient = false,
+    QrGradientDirection? gradientDirection,
     Color? backgroundColor,
     Color? eyeColor,
     bool clearEyeColor = false,
@@ -293,6 +506,7 @@ class QrStyleConfig {
       foregroundGradientColor: clearForegroundGradient
           ? null
           : (foregroundGradientColor ?? this.foregroundGradientColor),
+      gradientDirection: gradientDirection ?? this.gradientDirection,
       backgroundColor: backgroundColor ?? this.backgroundColor,
       eyeColor: clearEyeColor ? null : (eyeColor ?? this.eyeColor),
       moduleShape: moduleShape ?? this.moduleShape,
@@ -313,6 +527,7 @@ class QrStyleConfig {
     return QrStyleConfig(
       foregroundColor: theme.fg,
       foregroundGradientColor: theme.fgGradient,
+      gradientDirection: gradientDirection,
       backgroundColor: theme.bg,
       eyeColor: theme.eyeColor,
       moduleShape: theme.shape,
@@ -511,13 +726,16 @@ class StyledQrPainter extends CustomPainter {
     final bgPaint = Paint()..color = style.backgroundColor;
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
-    final bool hasBanner = style.frameStyle == QrFrameStyle.scanMe ||
+    final bool hasBottomBanner = style.frameStyle == QrFrameStyle.scanMe ||
         style.frameStyle == QrFrameStyle.badgeCard;
+    final bool hasTopBanner = style.frameStyle == QrFrameStyle.topBanner;
     final bool hasOuterFrame = style.frameStyle == QrFrameStyle.cleanBorder ||
         style.frameStyle == QrFrameStyle.badgeCard;
+    final bool hasBrackets = style.frameStyle == QrFrameStyle.cornerBrackets;
 
-    final double bannerHeight = hasBanner ? fullSide * 0.145 : 0.0;
-    final double frameInset = hasOuterFrame ? fullSide * 0.035 : 0.0;
+    final double bannerHeight = (hasBottomBanner || hasTopBanner) ? fullSide * 0.145 : 0.0;
+    final double frameInset =
+        (hasOuterFrame || hasBrackets) ? fullSide * 0.042 : 0.0;
     final double qrBoxSide = math.min(
       fullSide - frameInset * 2,
       fullSide - frameInset - bannerHeight,
@@ -528,27 +746,59 @@ class StyledQrPainter extends CustomPainter {
     final totalUnits = count + quietModules * 2;
     final cell = qrBoxSide / totalUnits;
     final originX = (size.width - qrBoxSide) / 2 + quietModules * cell;
-    final originY =
-        (size.height - fullSide) / 2 + frameInset + quietModules * cell;
+    final originY = (size.height - fullSide) / 2 +
+        (hasTopBanner ? bannerHeight : 0.0) +
+        frameInset +
+        quietModules * cell;
     final matrixSide = count * cell;
     final matrixRect = Rect.fromLTWH(originX, originY, matrixSide, matrixSide);
 
     if (hasOuterFrame) {
       final frameRect = Rect.fromLTWH(
-        (size.width - fullSide) / 2 + frameInset * 0.6,
-        (size.height - fullSide) / 2 + frameInset * 0.6,
-        fullSide - frameInset * 1.2,
-        fullSide - frameInset * 1.2,
+        (size.width - fullSide) / 2 + frameInset * 0.55,
+        (size.height - fullSide) / 2 + frameInset * 0.55,
+        fullSide - frameInset * 1.1,
+        fullSide - frameInset * 1.1,
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(frameRect, Radius.circular(fullSide * 0.075)),
         Paint()
           ..color = (style.eyeColor ?? style.foregroundColor).withValues(
-            alpha: style.frameStyle == QrFrameStyle.badgeCard ? 0.85 : 0.35,
+            alpha: style.frameStyle == QrFrameStyle.badgeCard ? 0.85 : 0.38,
           )
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(2.0, fullSide * 0.012),
       );
+    }
+
+    if (hasBrackets) {
+      final bRect = Rect.fromLTWH(
+        (size.width - fullSide) / 2 + frameInset * 0.5,
+        (size.height - fullSide) / 2 + frameInset * 0.5,
+        fullSide - frameInset,
+        fullSide - frameInset,
+      );
+      final arm = bRect.width * 0.14;
+      final rad = bRect.width * 0.06;
+      final bPaint = Paint()
+        ..color = style.eyeColor ?? style.foregroundColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(2.4, fullSide * 0.018)
+        ..strokeCap = StrokeCap.round;
+
+      void drawBracketCorner(Offset origin, int dx, int dy) {
+        final path = Path()
+          ..moveTo(origin.dx + dx * arm, origin.dy)
+          ..lineTo(origin.dx + dx * rad, origin.dy)
+          ..quadraticBezierTo(origin.dx, origin.dy, origin.dx, origin.dy + dy * rad)
+          ..lineTo(origin.dx, origin.dy + dy * arm);
+        canvas.drawPath(path, bPaint);
+      }
+
+      drawBracketCorner(bRect.topLeft, 1, 1);
+      drawBracketCorner(bRect.topRight, -1, 1);
+      drawBracketCorner(bRect.bottomLeft, 1, -1);
+      drawBracketCorner(bRect.bottomRight, -1, -1);
     }
 
     final fgPaint = Paint()
@@ -556,11 +806,38 @@ class StyledQrPainter extends CustomPainter {
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
     if (style.foregroundGradientColor != null) {
-      fgPaint.shader = ui.Gradient.linear(
-        matrixRect.topLeft,
-        matrixRect.bottomRight,
-        [style.foregroundColor, style.foregroundGradientColor!],
-      );
+      final c1 = style.foregroundColor;
+      final c2 = style.foregroundGradientColor!;
+      switch (style.gradientDirection) {
+        case QrGradientDirection.diagonal:
+          fgPaint.shader = ui.Gradient.linear(
+            matrixRect.topLeft,
+            matrixRect.bottomRight,
+            [c1, c2],
+          );
+          break;
+        case QrGradientDirection.vertical:
+          fgPaint.shader = ui.Gradient.linear(
+            matrixRect.topCenter,
+            matrixRect.bottomCenter,
+            [c1, c2],
+          );
+          break;
+        case QrGradientDirection.horizontal:
+          fgPaint.shader = ui.Gradient.linear(
+            matrixRect.centerLeft,
+            matrixRect.centerRight,
+            [c1, c2],
+          );
+          break;
+        case QrGradientDirection.radial:
+          fgPaint.shader = ui.Gradient.radial(
+            matrixRect.center,
+            matrixRect.width * 0.65,
+            [c1, c2],
+          );
+          break;
+      }
     }
 
     final eyePaint = Paint()
@@ -722,6 +999,42 @@ class StyledQrPainter extends CustomPainter {
             hex.close();
             canvas.drawPath(hex, fgPaint);
             break;
+          case QrModuleShape.plusCross:
+            final thick = cell * 0.36;
+            final arm = cell * 0.88;
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromCenter(center: Offset(cx, cy), width: arm, height: thick),
+                Radius.circular(thick * 0.35),
+              ),
+              fgPaint,
+            );
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromCenter(center: Offset(cx, cy), width: thick, height: arm),
+                Radius.circular(thick * 0.35),
+              ),
+              fgPaint,
+            );
+            break;
+          case QrModuleShape.clover:
+            final lobeR = cell * 0.25;
+            final offset = cell * 0.17;
+            canvas.drawCircle(Offset(cx - offset, cy - offset), lobeR, fgPaint);
+            canvas.drawCircle(Offset(cx + offset, cy - offset), lobeR, fgPaint);
+            canvas.drawCircle(Offset(cx - offset, cy + offset), lobeR, fgPaint);
+            canvas.drawCircle(Offset(cx + offset, cy + offset), lobeR, fgPaint);
+            break;
+          case QrModuleShape.ringDots:
+            final ringPaint = Paint()
+              ..color = style.foregroundColor
+              ..shader = fgPaint.shader
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = math.max(1.2, cell * 0.24)
+              ..isAntiAlias = true;
+            canvas.drawCircle(Offset(cx, cy), cell * 0.33, ringPaint);
+            canvas.drawCircle(Offset(cx, cy), cell * 0.13, fgPaint);
+            break;
         }
       }
     }
@@ -781,12 +1094,16 @@ class StyledQrPainter extends CustomPainter {
       }
     }
 
-    // Draw bottom SCAN ME pill banner if frame style includes banner
-    if (hasBanner) {
-      final pillW = fullSide * 0.44;
+    // Draw bottom or top pill banner if frame style includes banner
+    if (hasBottomBanner || hasTopBanner) {
+      final pillW = fullSide * 0.46;
       final pillH = bannerHeight * 0.68;
-      final pillTop =
-          (size.height - fullSide) / 2 + fullSide - frameInset - bannerHeight * 0.82;
+      final pillTop = hasTopBanner
+          ? (size.height - fullSide) / 2 + frameInset * 0.45 + bannerHeight * 0.16
+          : (size.height - fullSide) / 2 +
+              fullSide -
+              frameInset -
+              bannerHeight * 0.82;
       final pillRect = Rect.fromCenter(
         center: Offset(size.width / 2, pillTop + pillH / 2),
         width: pillW,
@@ -895,6 +1212,67 @@ class StyledQrPainter extends CustomPainter {
             bottomRight: coreRad,
             topRight: Radius.circular(cell * 0.25),
             bottomLeft: Radius.circular(cell * 0.25),
+          ),
+          fg,
+        );
+        break;
+      case QrEyeStyle.haloDot:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(outerRect, Radius.circular(cell * 2.2)),
+          fg,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(innerCut, Radius.circular(cell * 1.5)),
+          bg,
+        );
+        canvas.drawCircle(coreRect.center, cell * 1.45, fg);
+        break;
+      case QrEyeStyle.shield:
+        Path octagon(Rect r, double cut) => Path()
+          ..moveTo(r.left + cut, r.top)
+          ..lineTo(r.right - cut, r.top)
+          ..lineTo(r.right, r.top + cut)
+          ..lineTo(r.right, r.bottom - cut)
+          ..lineTo(r.right - cut, r.bottom)
+          ..lineTo(r.left + cut, r.bottom)
+          ..lineTo(r.left, r.bottom - cut)
+          ..lineTo(r.left, r.top + cut)
+          ..close();
+        canvas.drawPath(octagon(outerRect, cell * 1.6), fg);
+        canvas.drawPath(octagon(innerCut, cell * 1.1), bg);
+        canvas.drawPath(octagon(coreRect, cell * 0.75), fg);
+        break;
+      case QrEyeStyle.petal:
+        final pOut = Radius.circular(cell * 2.6);
+        final pIn = Radius.circular(cell * 1.8);
+        final pCore = Radius.circular(cell * 1.2);
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            outerRect,
+            topRight: pOut,
+            bottomLeft: pOut,
+            topLeft: Radius.circular(cell * 0.55),
+            bottomRight: Radius.circular(cell * 0.55),
+          ),
+          fg,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            innerCut,
+            topRight: pIn,
+            bottomLeft: pIn,
+            topLeft: Radius.circular(cell * 0.35),
+            bottomRight: Radius.circular(cell * 0.35),
+          ),
+          bg,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            coreRect,
+            topRight: pCore,
+            bottomLeft: pCore,
+            topLeft: Radius.circular(cell * 0.25),
+            bottomRight: Radius.circular(cell * 0.25),
           ),
           fg,
         );
@@ -1026,6 +1404,130 @@ class StyledQrPainter extends CustomPainter {
           ..cubicTo(cx + r * 0.95, cy - r * 0.75, cx + r * 1.1, cy + r * 0.05, cx, cy + r * 0.72);
         canvas.drawPath(heart, solidBg);
         break;
+      case QrCenterLogoPreset.whatsapp:
+        canvas.drawCircle(Offset(cx, cy - r * 0.05), r * 0.72, stroke);
+        final tail = Path()
+          ..moveTo(cx - r * 0.50, cy + r * 0.45)
+          ..lineTo(cx - r * 0.72, cy + r * 0.78)
+          ..lineTo(cx - r * 0.22, cy + r * 0.62);
+        canvas.drawPath(tail, stroke);
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset(cx, cy), width: r * 0.65, height: r * 0.65),
+          math.pi * 0.15,
+          math.pi * 0.9,
+          false,
+          stroke,
+        );
+        break;
+      case QrCenterLogoPreset.phone:
+        final handset = Path()
+          ..moveTo(cx - r * 0.52, cy - r * 0.55)
+          ..quadraticBezierTo(cx - r * 0.72, cy - r * 0.20, cx - r * 0.20, cy + r * 0.26)
+          ..quadraticBezierTo(cx + r * 0.22, cy + r * 0.68, cx + r * 0.58, cy + r * 0.46)
+          ..lineTo(cx + r * 0.36, cy + r * 0.14)
+          ..lineTo(cx + r * 0.14, cy + r * 0.22)
+          ..quadraticBezierTo(cx - r * 0.10, cy + r * 0.06, cx - r * 0.22, cy - r * 0.18)
+          ..lineTo(cx - r * 0.14, cy - r * 0.40)
+          ..close();
+        canvas.drawPath(handset, solidBg);
+        break;
+      case QrCenterLogoPreset.email:
+        final env = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx, cy), width: r * 1.48, height: r * 1.05),
+          Radius.circular(r * 0.2),
+        );
+        canvas.drawRRect(env, stroke);
+        final flap = Path()
+          ..moveTo(cx - r * 0.68, cy - r * 0.38)
+          ..lineTo(cx, cy + r * 0.15)
+          ..lineTo(cx + r * 0.68, cy - r * 0.38);
+        canvas.drawPath(flap, stroke);
+        break;
+      case QrCenterLogoPreset.location:
+        final pin = Path()
+          ..moveTo(cx, cy + r * 0.80)
+          ..cubicTo(cx - r * 0.85, cy + r * 0.18, cx - r * 0.72, cy - r * 0.78, cx, cy - r * 0.78)
+          ..cubicTo(cx + r * 0.72, cy - r * 0.78, cx + r * 0.85, cy + r * 0.18, cx, cy + r * 0.80);
+        canvas.drawPath(pin, solidBg);
+        canvas.drawCircle(
+          Offset(cx, cy - r * 0.20),
+          r * 0.26,
+          Paint()
+            ..color = fg
+            ..style = PaintingStyle.fill,
+        );
+        break;
+      case QrCenterLogoPreset.music:
+        canvas.drawLine(Offset(cx - r * 0.22, cy + r * 0.42), Offset(cx - r * 0.22, cy - r * 0.56), stroke);
+        canvas.drawLine(Offset(cx + r * 0.46, cy + r * 0.28), Offset(cx + r * 0.46, cy - r * 0.70), stroke);
+        canvas.drawLine(Offset(cx - r * 0.22, cy - r * 0.56), Offset(cx + r * 0.46, cy - r * 0.70), stroke);
+        canvas.drawCircle(Offset(cx - r * 0.40, cy + r * 0.48), r * 0.24, solidBg);
+        canvas.drawCircle(Offset(cx + r * 0.28, cy + r * 0.34), r * 0.24, solidBg);
+        break;
+      case QrCenterLogoPreset.shop:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(cx, cy + r * 0.18), width: r * 1.22, height: r * 1.05),
+            Radius.circular(r * 0.20),
+          ),
+          stroke,
+        );
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset(cx, cy - r * 0.34), width: r * 0.66, height: r * 0.76),
+          math.pi,
+          math.pi,
+          false,
+          stroke,
+        );
+        break;
+      case QrCenterLogoPreset.bolt:
+        final bolt = Path()
+          ..moveTo(cx + r * 0.16, cy - r * 0.84)
+          ..lineTo(cx - r * 0.54, cy + r * 0.08)
+          ..lineTo(cx + r * 0.04, cy + r * 0.08)
+          ..lineTo(cx - r * 0.18, cy + r * 0.84)
+          ..lineTo(cx + r * 0.56, cy - r * 0.10)
+          ..lineTo(cx - r * 0.04, cy - r * 0.10)
+          ..close();
+        canvas.drawPath(bolt, solidBg);
+        break;
+      case QrCenterLogoPreset.crown:
+        final crown = Path()
+          ..moveTo(cx - r * 0.72, cy + r * 0.52)
+          ..lineTo(cx - r * 0.78, cy - r * 0.34)
+          ..lineTo(cx - r * 0.30, cy + r * 0.06)
+          ..lineTo(cx, cy - r * 0.58)
+          ..lineTo(cx + r * 0.30, cy + r * 0.06)
+          ..lineTo(cx + r * 0.78, cy - r * 0.34)
+          ..lineTo(cx + r * 0.72, cy + r * 0.52)
+          ..close();
+        canvas.drawPath(crown, solidBg);
+        break;
+      case QrCenterLogoPreset.globe:
+        canvas.drawCircle(Offset(cx, cy), r * 0.74, stroke);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(cx, cy), width: r * 0.74, height: r * 1.48),
+          stroke,
+        );
+        canvas.drawLine(Offset(cx - r * 0.72, cy), Offset(cx + r * 0.72, cy), stroke);
+        break;
+      case QrCenterLogoPreset.camera:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(cx, cy + r * 0.08), width: r * 1.44, height: r * 1.04),
+            Radius.circular(r * 0.24),
+          ),
+          stroke,
+        );
+        canvas.drawCircle(Offset(cx, cy + r * 0.08), r * 0.26, stroke);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(cx, cy - r * 0.52), width: r * 0.56, height: r * 0.22),
+            Radius.circular(r * 0.08),
+          ),
+          solidBg,
+        );
+        break;
       case QrCenterLogoPreset.shield:
         final shield = Path()
           ..moveTo(cx, cy - r * 0.85)
@@ -1049,6 +1551,7 @@ class StyledQrPainter extends CustomPainter {
       oldDelegate.style.foregroundColor != style.foregroundColor ||
       oldDelegate.style.foregroundGradientColor !=
           style.foregroundGradientColor ||
+      oldDelegate.style.gradientDirection != style.gradientDirection ||
       oldDelegate.style.backgroundColor != style.backgroundColor ||
       oldDelegate.style.eyeColor != style.eyeColor ||
       oldDelegate.style.moduleShape != style.moduleShape ||

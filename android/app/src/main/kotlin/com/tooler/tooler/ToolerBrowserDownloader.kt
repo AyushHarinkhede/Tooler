@@ -486,18 +486,15 @@ class ToolerBrowserDownloader(private val context: Context) {
                 else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/Tooler"
             }
 
-            val nowSec = System.currentTimeMillis() / 1000L
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
-                put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
-                put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(collection, values)
                 ?: throw Exception("Unable to create MediaStore entry")
-            val stream = resolver.openOutputStream(uri)
+            val stream = resolver.openOutputStream(uri, "wt")
                 ?: run {
                     try { resolver.delete(uri, null, null) } catch (_: Exception) {}
                     throw Exception("Unable to open destination stream")
@@ -529,11 +526,6 @@ class ToolerBrowserDownloader(private val context: Context) {
             try {
                 val done = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                    put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
-                    if (sizeBytes > 0L) {
-                        put(MediaStore.MediaColumns.SIZE, sizeBytes)
-                    }
                 }
                 context.contentResolver.update(mediaUri, done, null, null)
             } catch (_: Exception) {

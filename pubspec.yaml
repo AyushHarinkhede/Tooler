@@ -1,7 +1,7 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.53+40006
+version: 1.0.54+40007
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

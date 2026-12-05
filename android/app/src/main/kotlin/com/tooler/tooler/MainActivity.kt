@@ -2055,6 +2055,14 @@ open class MainActivity : FlutterActivity() {
                 "launchPendingInstall" -> {
                     result.success(updater.launchPendingInstall())
                 }
+                "saveApkToFiles" -> {
+                    updater.saveCurrentApkToFiles { res ->
+                        result.success(res)
+                    }
+                }
+                "syncAndInstallFromFiles" -> {
+                    result.success(updater.syncAndInstallFromFiles())
+                }
                 else -> result.notImplemented()
             }
         }

@@ -1,5 +1,5 @@
+import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,18 +7,16 @@ import '../services/app_update_service.dart';
 import '../services/sound_service.dart';
 import '../theme/stationery_theme.dart';
 import 'bouncy_tap.dart';
+import 'tooler_hover_sheet.dart';
 import 'tooler_svg_icons.dart';
 
 /// ---------------------------------------------------------------------------
-/// COMPACT HALF-CIRCLE TOOLER UPDATE HOVER PAGE
+/// TOOLER UNIFIED UPDATE HOVER PAGE
 /// ---------------------------------------------------------------------------
-/// Shared by:
-/// 1) Once-daily silent GitHub update check when Tooler opens on HomeScreen
-/// 2) Settings -> Update App card
-///
-/// Always stays strictly compact (< 50% of screen height), rendering only the
-/// essential Half-Circle Progress Gauge (center % + SVG), APK Size, Speed,
-/// and direct Update / Install action.
+/// Matches every other Tooler section pop-up hover page ([ToolerHoverSheet]),
+/// with zero glow effects. All version comparisons, APK byte sizes, commit
+/// metadata, Files sync actions, half-circle progress gauge, and install controls
+/// live exclusively inside this Hover Page (never cluttering Settings home).
 /// ---------------------------------------------------------------------------
 
 class AppUpdateHoverModal extends StatefulWidget {
@@ -48,49 +46,27 @@ class AppUpdateHoverModal extends StatefulWidget {
     HapticFeedback.lightImpact();
 
     try {
-      await showGeneralDialog<void>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: 'Dismiss Update Hover',
-        barrierColor: Colors.black.withValues(alpha: theme.isDark ? 0.60 : 0.36),
-        transitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (ctx, anim, secAnim) {
-          return AppUpdateHoverModal(theme: theme);
-        },
-        transitionBuilder: (ctx, anim, secAnim, child) {
-          final slideAnim = Tween<Offset>(
-            begin: const Offset(0.0, 0.16),
-            end: Offset.zero,
-          ).animate(
-            CurvedAnimation(
-              parent: anim,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            ),
-          );
-          final scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
-            CurvedAnimation(
-              parent: anim,
-              curve: Curves.easeOutBack,
-              reverseCurve: Curves.easeIn,
-            ),
-          );
-          final fadeAnim = CurvedAnimation(
-            parent: anim,
-            curve: Curves.easeOut,
-          );
-          return FadeTransition(
-            opacity: fadeAnim,
-            child: SlideTransition(
-              position: slideAnim,
-              child: ScaleTransition(
-                scale: scaleAnim,
-                alignment: Alignment.bottomCenter,
-                child: child,
-              ),
-            ),
-          );
-        },
+      await Navigator.push<void>(
+        context,
+        PageRouteBuilder<void>(
+          opaque: false,
+          barrierDismissible: true,
+          barrierColor: Colors.transparent,
+          transitionDuration: const Duration(milliseconds: 440),
+          reverseTransitionDuration: const Duration(milliseconds: 280),
+          pageBuilder: (ctx, animation, secondaryAnimation) {
+            return ToolerHoverSheet(
+              title: 'Update App',
+              subtitle: 'GitHub & Files Sync',
+              tag: 'Updater',
+              theme: theme,
+              sheetAnimation: animation,
+              enableDockGlow: false,
+              child: AppUpdateHoverModal(theme: theme),
+            );
+          },
+          transitionsBuilder: (ctx, animation, secondaryAnimation, page) => page,
+        ),
       );
     } finally {
       _isShowing = false;
@@ -105,6 +81,8 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
     with SingleTickerProviderStateMixin {
   final AppUpdateService _service = AppUpdateService();
   late final AnimationController _pulseCtrl;
+  String? _filesNotice;
+  bool _filesNoticeError = false;
 
   @override
   void initState() {
@@ -114,6 +92,14 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          !_service.isBusy &&
+          !_service.isCheckingRemote &&
+          !_service.hasCheckedRemote) {
+        unawaited(_service.checkForUpdate());
+      }
+    });
   }
 
   @override
@@ -128,7 +114,6 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
       case AppUpdateStatus.replacing:
       case AppUpdateStatus.ready:
       case AppUpdateStatus.installing:
-        return ToolerSvgKind.shieldCheck;
       case AppUpdateStatus.needsPermission:
         return ToolerSvgKind.shieldCheck;
       default:
@@ -155,392 +140,553 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
       case AppUpdateStatus.error:
         return 'Issue';
       case AppUpdateStatus.idle:
+        if (service.localUpgradeReady) return 'Files Ready';
         return service.updateAvailable ? 'Update Ready' : 'Synced';
     }
+  }
+
+  Future<void> _handleSaveToFiles() async {
+    SoundService().playClick();
+    final savedLoc = await _service.saveApkToFiles();
+    if (!mounted) return;
+    setState(() {
+      if (savedLoc != null && savedLoc.isNotEmpty) {
+        _filesNotice = 'Saved to $savedLoc — visible in Android Files';
+        _filesNoticeError = false;
+      } else {
+        _filesNotice = _service.message.isNotEmpty
+            ? _service.message
+            : 'Could not save APK to Downloads';
+        _filesNoticeError = true;
+      }
+    });
+  }
+
+  Future<void> _handleSyncFilesAndGitHub() async {
+    SoundService().playClick();
+    await _service.checkForUpdate();
+    if (!mounted) return;
+    setState(() {
+      _filesNotice = null;
+      _filesNoticeError = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final isDark = theme.isDark;
-    final mq = MediaQuery.of(context);
-    final double screenHeight = mq.size.height;
-    // Strictly under half screen height (< 50%) so it stays ultra compact
-    final double maxSheetHeight = (screenHeight * 0.45).clamp(298.0, 396.0);
 
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Material(
-        color: Colors.transparent,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(14, 12, 14, mq.padding.bottom + 14),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 420,
-              maxHeight: maxSheetHeight,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(28),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([_service, _pulseCtrl]),
-                  builder: (context, _) {
-                    final status = _service.status;
-                    final bool isBusy = _service.isBusy;
-                    final bool isReadyToInstall =
-                        status == AppUpdateStatus.ready ||
-                            status == AppUpdateStatus.installing ||
-                            status == AppUpdateStatus.needsPermission;
-                    final bool isError = status == AppUpdateStatus.error;
+    return AnimatedBuilder(
+      key: const ValueKey<String>('app_update_hover_page'),
+      animation: Listenable.merge([_service, _pulseCtrl]),
+      builder: (context, _) {
+        final status = _service.status;
+        final bool isBusy = _service.isBusy;
+        final bool isReadyToInstall = status == AppUpdateStatus.ready ||
+            status == AppUpdateStatus.installing ||
+            status == AppUpdateStatus.needsPermission;
+        final bool isError = status == AppUpdateStatus.error;
 
-                    final double rawProgress = status == AppUpdateStatus.downloading
-                        ? _service.progress.clamp(0.0, 1.0)
-                        : (isReadyToInstall ||
-                                status == AppUpdateStatus.verifying ||
-                                status == AppUpdateStatus.replacing)
-                            ? 1.0
-                            : (status == AppUpdateStatus.checking
-                                ? 0.10 + 0.14 * _pulseCtrl.value
-                                : 0.0);
+        final double rawProgress = status == AppUpdateStatus.downloading
+            ? _service.progress.clamp(0.0, 1.0)
+            : (isReadyToInstall ||
+                    status == AppUpdateStatus.verifying ||
+                    status == AppUpdateStatus.replacing)
+                ? 1.0
+                : (status == AppUpdateStatus.checking
+                    ? 0.12 + 0.14 * _pulseCtrl.value
+                    : 0.0);
 
-                    final int displayPercent = (rawProgress * 100.0).round().clamp(0, 100);
-                    final String sizeValue = _service.formatBytesProgress().isNotEmpty
-                        ? _service.formatBytesProgress()
-                        : (_service.formatTotalApkSize().isNotEmpty
-                            ? _service.formatTotalApkSize()
-                            : 'Checking...');
-                    final String speedOnly = _service.formatSpeedOnly();
-                    final String speedValue = speedOnly.isNotEmpty
-                        ? speedOnly
-                        : (status == AppUpdateStatus.checking
-                            ? 'Connecting'
-                            : (status == AppUpdateStatus.verifying ||
-                                    status == AppUpdateStatus.replacing
-                                ? 'SHA-256'
-                                : (isReadyToInstall
-                                    ? 'Verified'
-                                    : (_service.etaSeconds > 0
-                                        ? '~${_service.etaSeconds}s'
-                                        : 'Ready'))));
+        final int displayPercent = (rawProgress * 100.0).round().clamp(0, 100);
+        final String sizeValue = _service.formatBytesProgress().isNotEmpty
+            ? _service.formatBytesProgress()
+            : (_service.formatTotalApkSize().isNotEmpty
+                ? _service.formatTotalApkSize()
+                : (_service.isCheckingRemote ? 'Syncing...' : 'Tap Sync'));
+        final String speedOnly = _service.formatSpeedOnly();
+        final String speedValue = speedOnly.isNotEmpty
+            ? speedOnly
+            : (status == AppUpdateStatus.checking
+                ? 'Connecting'
+                : (status == AppUpdateStatus.verifying ||
+                        status == AppUpdateStatus.replacing
+                    ? 'SHA-256'
+                    : (isReadyToInstall
+                        ? 'Verified'
+                        : (_service.etaSeconds > 0
+                            ? '~${_service.etaSeconds}s'
+                            : (_service.isCheckingRemote ? 'Checking' : 'Ready')))));
 
-                    final String versionBadge = _service.remoteVersionName.isNotEmpty
-                        ? 'v${_service.currentVersionName} → v${_service.remoteVersionName}'
-                        : 'v${_service.currentVersionName}';
-                    final String sourceTag = _service.commitSha.isNotEmpty
-                        ? '#${_service.commitSha}'
-                        : (_service.localApkSource.isNotEmpty
-                            ? _service.localApkSource
-                            : 'GitHub Main');
+        final String versionBadge = _service.remoteVersionName.isNotEmpty
+            ? 'v${_service.currentVersionName} → v${_service.remoteVersionName}'
+            : 'Installed v${_service.currentVersionName}';
+        final String sourceTag = _service.commitSha.isNotEmpty
+            ? '#${_service.commitSha}'
+            : (_service.localApkSource.isNotEmpty
+                ? _service.localApkSource
+                : 'GitHub Main');
 
-                    final Color accentColor = isError
-                        ? const Color(0xFFE11D48)
-                        : (isReadyToInstall
-                            ? const Color(0xFF10B981)
-                            : theme.primary);
+        final Color accentColor = isError
+            ? const Color(0xFFE11D48)
+            : (isReadyToInstall || _service.localUpgradeReady
+                ? const Color(0xFF10B981)
+                : theme.primary);
 
-                    return Container(
-                      key: const ValueKey<String>('app_update_hover_page'),
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        final String headerTitle;
+        if (isReadyToInstall) {
+          headerTitle = 'Verified Package Ready';
+        } else if (_service.localUpgradeReady) {
+          headerTitle = 'Files APK Ready to Install';
+        } else if (_service.updateAvailable) {
+          headerTitle = 'New Update Available';
+        } else if (_service.hasCheckedRemote) {
+          headerTitle = 'Tooler is Up to Date';
+        } else {
+          headerTitle = 'Tooler App Update';
+        }
+
+        final String filesSummaryText = _filesNotice ??
+            (_service.lastSavedFilesLocation.isNotEmpty
+                ? 'Saved in ${_service.lastSavedFilesLocation}'
+                : (_service.localApkSource.isNotEmpty
+                    ? _service.localApkSource
+                    : 'Save verified APK directly into Downloads'));
+
+        return SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 1. Clean Version & Source Card (zero glow)
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: theme.cardBg,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: theme.border, width: 1.2),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color.lerp(
-                              isDark ? const Color(0xFF1A1B24) : theme.cardBg,
-                              accentColor,
-                              isDark ? 0.10 : 0.05,
-                            )!.withValues(alpha: 0.97),
-                            (isDark ? const Color(0xFF13141B) : theme.cardBg)
-                                .withValues(alpha: 0.98),
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(
-                          color: accentColor.withValues(alpha: 0.48),
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accentColor.withValues(alpha: isDark ? 0.22 : 0.14),
-                            blurRadius: 24,
-                            offset: const Offset(0, 6),
-                          ),
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.22),
-                            blurRadius: 28,
-                            offset: const Offset(0, 12),
-                          ),
-                        ],
+                        color: theme.bg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: theme.border),
                       ),
-                      child: SingleChildScrollView(
-                        physics: const ClampingScrollPhysics(),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Top popup pill handle
-                            Center(
-                              child: Container(
-                                width: 36,
-                                height: 3.5,
-                                margin: const EdgeInsets.only(bottom: 8),
-                                decoration: BoxDecoration(
-                                  color: theme.border.withValues(alpha: 0.85),
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
+                      alignment: Alignment.center,
+                      child: ToolerSvgIcon(
+                        kind: _statusSvg(status),
+                        size: 20,
+                        color: accentColor,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            headerTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: theme.text,
+                              letterSpacing: -0.2,
                             ),
-
-                            // 1. Header Row: SVG Emblem + Title + Version/Source + Close
-                            Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        accentColor.withValues(alpha: 0.24),
-                                        accentColor.withValues(alpha: 0.08),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: accentColor.withValues(alpha: 0.45),
-                                      width: 1.1,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: ToolerSvgIcon(
-                                    kind: _statusSvg(status),
-                                    size: 18,
-                                    color: accentColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _service.updateAvailable
-                                            ? 'New Update Available'
-                                            : 'Tooler App Update',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w800,
-                                          color: theme.text,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 1),
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              versionBadge,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: GoogleFonts.jetBrainsMono(
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: accentColor,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 1.5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: theme.bg,
-                                              borderRadius: BorderRadius.circular(6),
-                                              border: Border.all(
-                                                color: theme.border.withValues(alpha: 0.8),
-                                              ),
-                                            ),
-                                            child: Text(
-                                              sourceTag,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: GoogleFonts.jetBrainsMono(
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.w700,
-                                                color: theme.textSecondary,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                BouncyTap(
-                                  key: const ValueKey<String>('update_hover_close_btn'),
-                                  onTap: () => Navigator.of(context).maybePop(),
-                                  scaleFraction: 0.88,
-                                  child: Container(
-                                    width: 30,
-                                    height: 30,
-                                    decoration: BoxDecoration(
-                                      color: theme.bg,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: theme.border.withValues(alpha: 0.85),
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Icon(
-                                      Icons.close_rounded,
-                                      size: 16,
-                                      color: theme.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 6),
-
-                            // 2. Half-Circle Progress Bar with Centered Percentage & Stage Label
-                            Center(
-                              child: TweenAnimationBuilder<double>(
-                                tween: Tween<double>(begin: 0.0, end: rawProgress),
-                                duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOutCubic,
-                                builder: (context, animProg, _) {
-                                  return SizedBox(
-                                    key: const ValueKey<String>(
-                                        'update_half_circle_progress'),
-                                    width: 184,
-                                    height: 92,
-                                    child: Stack(
-                                      alignment: Alignment.bottomCenter,
-                                      children: [
-                                        CustomPaint(
-                                          size: const Size(184, 92),
-                                          painter: _HalfCircleUpdatePainter(
-                                            progress: animProg,
-                                            accentColor: accentColor,
-                                            trackColor: theme.border.withValues(
-                                                alpha: isDark ? 0.45 : 0.65),
-                                            pulse: _pulseCtrl.value,
-                                            isIndeterminate:
-                                                status == AppUpdateStatus.checking,
-                                          ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.only(bottom: 3),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                '$displayPercent%',
-                                                style: GoogleFonts.jetBrainsMono(
-                                                  fontSize: 26,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: accentColor,
-                                                  height: 1.0,
-                                                  letterSpacing: -0.6,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                _stageStatusWord(_service),
-                                                style: GoogleFonts.plusJakartaSans(
-                                                  fontSize: 10.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: theme.textSecondary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-
-                            const SizedBox(height: 6),
-
-                            // 3. Compact Live Pipeline Strip (shown strictly inside Hover Page)
-                            _buildStagePipelineBar(theme, status, accentColor),
-
-                            const SizedBox(height: 8),
-
-                            // 4. Compact Speed & Size Row (Real GitHub & Files Size + Live Speed)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _buildSvgMetricChip(
-                                    theme,
-                                    svgKind: ToolerSvgKind.packageBox,
-                                    label: 'Size',
-                                    value: sizeValue,
-                                    accent: accentColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: _buildSvgMetricChip(
-                                    theme,
-                                    svgKind: ToolerSvgKind.speedMeter,
-                                    label: 'Speed',
-                                    value: speedValue,
-                                    accent: accentColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            if (isError && _service.message.isNotEmpty) ...[
-                              const SizedBox(height: 6),
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
                               Text(
-                                _service.message,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.plusJakartaSans(
+                                versionBadge,
+                                style: GoogleFonts.jetBrainsMono(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xFFE11D48),
+                                  fontWeight: FontWeight.w700,
+                                  color: accentColor,
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.bg,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: theme.border),
+                                ),
+                                child: Text(
+                                  sourceTag,
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.textSecondary,
+                                  ),
                                 ),
                               ),
                             ],
-
-                            const SizedBox(height: 9),
-
-                            // 5. Primary Direct Action Row
-                            _buildBottomActions(
-                              context,
-                              theme,
-                              status: status,
-                              isBusy: isBusy,
-                              isReadyToInstall: isReadyToInstall,
-                              isError: isError,
-                              accentColor: accentColor,
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
+                    ),
+                    const SizedBox(width: 8),
+                    BouncyTap(
+                      key: const ValueKey<String>('update_sync_btn'),
+                      onTap: (isBusy || _service.isCheckingRemote)
+                          ? null
+                          : _handleSyncFilesAndGitHub,
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: theme.bg,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(color: theme.border),
+                        ),
+                        alignment: Alignment.center,
+                        child: _service.isCheckingRemote
+                            ? SizedBox(
+                                width: 15,
+                                height: 15,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: accentColor,
+                                ),
+                              )
+                            : Icon(
+                                Icons.sync_rounded,
+                                size: 18,
+                                color: theme.primary,
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
+
+              const SizedBox(height: 14),
+
+              // 2. Crisp Glow-Free Half-Circle Progress Gauge Card
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                decoration: BoxDecoration(
+                  color: theme.cardBg,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: theme.border, width: 1.2),
+                ),
+                child: Column(
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0.0, end: rawProgress),
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, animProg, _) {
+                        return SizedBox(
+                          key: const ValueKey<String>(
+                              'update_half_circle_progress'),
+                          width: 204,
+                          height: 104,
+                          child: Stack(
+                            alignment: Alignment.bottomCenter,
+                            children: [
+                              CustomPaint(
+                                size: const Size(204, 104),
+                                painter: _HalfCircleUpdatePainter(
+                                  progress: animProg,
+                                  accentColor: accentColor,
+                                  trackColor: theme.border.withValues(
+                                      alpha: isDark ? 0.45 : 0.65),
+                                  pulse: _pulseCtrl.value,
+                                  isIndeterminate:
+                                      status == AppUpdateStatus.checking,
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '$displayPercent%',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w900,
+                                        color: accentColor,
+                                        height: 1.0,
+                                        letterSpacing: -0.6,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      _stageStatusWord(_service),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: theme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _buildStagePipelineBar(theme, status, accentColor),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // 3. APK Size & Live Speed Row
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildSvgMetricChip(
+                      theme,
+                      svgKind: ToolerSvgKind.packageBox,
+                      label: 'APK Size',
+                      value: sizeValue,
+                      accent: accentColor,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildSvgMetricChip(
+                      theme,
+                      svgKind: ToolerSvgKind.speedMeter,
+                      label: 'Speed',
+                      value: speedValue,
+                      accent: accentColor,
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 12),
+
+              // 4. Local APK File Sync & Downloads Export Card (fixes Android Files visibility)
+              Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: theme.cardBg,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: theme.border, width: 1.2),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: theme.bg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: theme.border),
+                          ),
+                          child: Icon(
+                            Icons.folder_open_rounded,
+                            size: 18,
+                            color: _filesNoticeError
+                                ? const Color(0xFFE11D48)
+                                : accentColor,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'App File in Downloads',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.text,
+                                ),
+                              ),
+                              Text(
+                                filesSummaryText,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.jetBrainsMono(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _filesNoticeError
+                                      ? const Color(0xFFE11D48)
+                                      : theme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: BouncyTap(
+                            key: const ValueKey<String>('save_apk_to_files_btn'),
+                            onTap: (_service.isSavingToFiles || isBusy)
+                                ? null
+                                : _handleSaveToFiles,
+                            child: Container(
+                              height: 40,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                color: theme.bg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: theme.border),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    _service.isSavingToFiles
+                                        ? Icons.hourglass_top_rounded
+                                        : Icons.save_alt_rounded,
+                                    size: 16,
+                                    color: theme.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      _service.isSavingToFiles
+                                          ? 'Saving...'
+                                          : 'Save APK to Files',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_service.localUpgradeReady) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: BouncyTap(
+                              key: const ValueKey<String>(
+                                  'install_from_files_btn'),
+                              onTap: isBusy
+                                  ? null
+                                  : () {
+                                      SoundService().playSpecialClick();
+                                      _service.syncAndInstallFromFiles();
+                                    },
+                              child: Container(
+                                height: 40,
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF10B981),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.install_mobile_rounded,
+                                      size: 16,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        'Install from Files',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              if ((isError || _service.message.isNotEmpty) &&
+                  _service.status != AppUpdateStatus.idle) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.cardBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isError
+                          ? const Color(0xFFE11D48).withValues(alpha: 0.45)
+                          : theme.border,
+                    ),
+                  ),
+                  child: Text(
+                    _service.message,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isError
+                          ? const Color(0xFFE11D48)
+                          : theme.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 14),
+
+              // 5. Primary Direct Action Row (zero glow)
+              _buildBottomActions(
+                context,
+                theme,
+                status: status,
+                isBusy: isBusy,
+                isReadyToInstall: isReadyToInstall,
+                isError: isError,
+                accentColor: accentColor,
+              ),
+            ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -568,7 +714,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
         break;
       case AppUpdateStatus.idle:
       case AppUpdateStatus.error:
-        activeStep = -1;
+        activeStep = _service.localUpgradeReady ? 3 : -1;
         break;
     }
 
@@ -581,7 +727,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
           return Expanded(
             child: Container(
               height: 2,
-              margin: const EdgeInsets.symmetric(horizontal: 3),
+              margin: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(2),
                 color: activeLine
@@ -598,23 +744,21 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
             ? const Color(0xFF10B981)
             : (current ? accentColor : theme.textSecondary);
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
           decoration: BoxDecoration(
             color: (done || current)
-                ? fg.withValues(alpha: 0.14)
-                : theme.bg.withValues(alpha: 0.7),
+                ? fg.withValues(alpha: 0.12)
+                : theme.bg,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: (done || current)
-                  ? fg.withValues(alpha: 0.55)
-                  : theme.border.withValues(alpha: 0.65),
-              width: 0.9,
+              color: (done || current) ? fg : theme.border,
+              width: 1.0,
             ),
           ),
           child: Text(
             stages[step],
             style: GoogleFonts.plusJakartaSans(
-              fontSize: 9.5,
+              fontSize: 10,
               fontWeight: FontWeight.w700,
               color: fg,
             ),
@@ -632,23 +776,23 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
     required Color accent,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
       decoration: BoxDecoration(
-        color: theme.bg,
-        borderRadius: BorderRadius.circular(13),
+        color: theme.cardBg,
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: theme.border.withValues(alpha: 0.78),
-          width: 1.0,
+          color: theme.border,
+          width: 1.1,
         ),
       ),
       child: Row(
         children: [
           ToolerSvgIcon(
             kind: svgKind,
-            size: 16,
+            size: 18,
             color: accent,
           ),
-          const SizedBox(width: 7),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -657,7 +801,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 Text(
                   label,
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 9.5,
+                    fontSize: 10,
                     fontWeight: FontWeight.w700,
                     color: theme.textSecondary,
                   ),
@@ -667,7 +811,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.jetBrainsMono(
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: theme.text,
                   ),
@@ -691,7 +835,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
   }) {
     if (isBusy) {
       return SizedBox(
-        height: 44,
+        height: 46,
         child: BouncyTap(
           key: const ValueKey<String>('update_cancel_btn'),
           onTap: (status == AppUpdateStatus.checking ||
@@ -702,10 +846,10 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 }
               : null,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: theme.bg,
+              color: theme.cardBg,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: theme.border, width: 1.2),
             ),
@@ -717,7 +861,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 children: [
                   ToolerSvgIcon(
                     kind: _statusSvg(status),
-                    size: 16,
+                    size: 17,
                     color: accentColor,
                   ),
                   const SizedBox(width: 7),
@@ -728,7 +872,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                         : 'Verifying Package...',
                     maxLines: 1,
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                       color: theme.text,
                     ),
@@ -757,20 +901,11 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 }
               },
               child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF059669), Color(0xFF10B981)],
-                  ),
+                  color: const Color(0xFF10B981),
                   borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF10B981).withValues(alpha: 0.28),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
                 ),
                 alignment: Alignment.center,
                 child: FittedBox(
@@ -809,15 +944,15 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
               _service.startUpdate();
             },
             child: Container(
-              width: 44,
-              height: 44,
+              width: 46,
+              height: 46,
               decoration: BoxDecoration(
-                color: theme.bg,
+                color: theme.cardBg,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: theme.border),
               ),
               alignment: Alignment.center,
-              child: Icon(Icons.refresh_rounded, size: 19, color: theme.text),
+              child: Icon(Icons.refresh_rounded, size: 20, color: theme.text),
             ),
           ),
         ],
@@ -829,16 +964,17 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
         Expanded(
           flex: 2,
           child: BouncyTap(
+            key: const ValueKey<String>('update_hover_close_btn'),
             onTap: () {
               SoundService().playClick();
               Navigator.of(context).maybePop();
             },
             child: Container(
-              height: 44,
+              height: 46,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: theme.bg,
+                color: theme.cardBg,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: theme.border, width: 1.2),
               ),
@@ -848,7 +984,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                   'Later',
                   maxLines: 1,
                   style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                     color: theme.textSecondary,
                   ),
@@ -868,24 +1004,12 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
               _service.startUpdate();
             },
             child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              height: 46,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    accentColor,
-                    Color.lerp(accentColor, Colors.white, 0.16)!,
-                  ],
-                ),
+                color: accentColor,
                 borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: accentColor.withValues(alpha: 0.30),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -903,7 +1027,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                       isError ? 'Retry Update' : 'Download & Update',
                       maxLines: 1,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w800,
                         color: Colors.white,
                       ),
@@ -919,7 +1043,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
   }
 }
 
-/// Precision 180-degree semi-circle download arc painter with glowing tip & ticks.
+/// Clean 180-degree semi-circle download arc painter with crisp ticks (zero glow).
 class _HalfCircleUpdatePainter extends CustomPainter {
   final double progress;
   final Color accentColor;
@@ -980,7 +1104,7 @@ class _HalfCircleUpdatePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(arcRect, startAngle, totalSweep, false, trackPaint);
 
-    // Active progress semi-circle arc + glow + tip orb
+    // Crisp solid progress semi-circle arc + tip indicator (zero blur glow)
     if (clamped > 0.005 || isIndeterminate) {
       final double activeStart =
           isIndeterminate ? startAngle + pulse * math.pi * 0.65 : startAngle;
@@ -988,23 +1112,8 @@ class _HalfCircleUpdatePainter extends CustomPainter {
           ? math.pi * 0.28
           : math.max(totalSweep * clamped, 0.05);
 
-      final Paint glowPaint = Paint()
-        ..color = accentColor.withValues(alpha: 0.22 + 0.10 * pulse)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeW + 6.0
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
-      canvas.drawArc(arcRect, activeStart, activeSweep, false, glowPaint);
-
       final Paint fillPaint = Paint()
-        ..shader = SweepGradient(
-          startAngle: startAngle,
-          endAngle: startAngle + totalSweep,
-          colors: [
-            accentColor.withValues(alpha: 0.78),
-            accentColor,
-          ],
-        ).createShader(arcRect)
+        ..color = accentColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeW
         ..strokeCap = StrokeCap.round;
@@ -1017,12 +1126,7 @@ class _HalfCircleUpdatePainter extends CustomPainter {
       );
       canvas.drawCircle(
         tipCenter,
-        5.5,
-        Paint()..color = accentColor.withValues(alpha: 0.28),
-      );
-      canvas.drawCircle(
-        tipCenter,
-        3.2,
+        3.6,
         Paint()..color = Colors.white,
       );
     }

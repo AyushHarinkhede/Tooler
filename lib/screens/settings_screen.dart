@@ -537,192 +537,46 @@ class _SettingsScreenState extends State<SettingsScreen>
   Widget _buildUpdateAppCard(StationeryTheme theme) {
     return _buildSectionCard(
       title: 'Update App',
-      child: AnimatedBuilder(
-        animation: _updateService,
-        builder: (context, _) {
-          final totalSize = _updateService.formatTotalApkSize();
-          final versionLabel = _updateService.remoteVersionName.isNotEmpty
-              ? 'v${_updateService.currentVersionName} → v${_updateService.remoteVersionName}'
-              : 'Installed v${_updateService.currentVersionName}';
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildUpdateMetaStrip(
-                theme,
-                versionLabel: versionLabel,
-                totalSize: totalSize,
-              ),
-              const SizedBox(height: 12),
-              _buildUpdateActionRow(theme),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildUpdateMetaStrip(
-    StationeryTheme theme, {
-    required String versionLabel,
-    required String totalSize,
-  }) {
-    final bool hasNew = _updateService.updateAvailable;
-    final Color chipColor = hasNew ? theme.primary : const Color(0xFF10B981);
-
-    final String sizeSubtitle;
-    if (_updateService.isCheckingRemote) {
-      sizeSubtitle = 'Checking github.com/AyushHarinkhede/Tooler...';
-    } else if (totalSize.isNotEmpty) {
-      if (_updateService.commitSha.isNotEmpty) {
-        sizeSubtitle = 'APK Size: $totalSize • #${_updateService.commitSha}';
-      } else if (_updateService.totalBytes <= 0 &&
-          _updateService.localApkSource.isNotEmpty) {
-        sizeSubtitle = 'APK Size: $totalSize • ${_updateService.localApkSource}';
-      } else {
-        sizeSubtitle = 'APK Size: $totalSize';
-      }
-    } else {
-      sizeSubtitle = 'GitHub & Files • Tap sync for APK size';
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: theme.bg,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: theme.border, width: 1.0),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: chipColor,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  versionLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12.2,
-                    fontWeight: FontWeight.w700,
-                    color: theme.text,
-                  ),
-                ),
-                const SizedBox(height: 1),
-                Text(
-                  sizeSubtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: theme.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          BouncyTap(
-            key: const ValueKey('update_check_btn'),
-            onTap: _updateService.isCheckingRemote
-                ? null
-                : () {
-                    SoundService().playClick();
-                    _updateService.checkForUpdate();
-                  },
-            child: Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: theme.cardBg,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: theme.border),
-              ),
-              child: _updateService.isCheckingRemote
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: theme.primary,
-                      ),
-                    )
-                  : Icon(
-                      Icons.sync_rounded,
-                      size: 16,
-                      color: theme.primary,
-                    ),
-            ),
-          ),
-        ],
-      ),
+      child: _buildUpdateActionRow(theme),
     );
   }
 
   Widget _buildUpdateActionRow(StationeryTheme theme) {
-    return Row(
+    return BouncyTap(
       key: const ValueKey('update_action_hover_trigger'),
-      children: [
-        Expanded(
-          child: BouncyTap(
-            onTap: _openUpdateHoverPage,
-            scaleFraction: 0.97,
-            child: Container(
-              height: 48,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    theme.primary,
-                    theme.primary.withValues(alpha: 0.85),
-                  ],
+      onTap: _openUpdateHoverPage,
+      scaleFraction: 0.98,
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: theme.primary,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const ToolerSvgIcon(
+              kind: ToolerSvgKind.cloudDownload,
+              size: 18,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Update',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
                 ),
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: theme.primary, width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: theme.primary.withValues(alpha: 0.24),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const ToolerSvgIcon(
-                    kind: ToolerSvgKind.cloudDownload,
-                    size: 18,
-                    color: Colors.white,
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'Update',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 

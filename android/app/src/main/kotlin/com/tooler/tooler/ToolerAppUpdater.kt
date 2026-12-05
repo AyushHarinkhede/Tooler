@@ -1,6 +1,7 @@
 package com.tooler.tooler
 
 import android.app.Activity
+import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -320,9 +321,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.53") to code
+            (pkgInfo.versionName ?: "1.0.54") to code
         } catch (_: Exception) {
-            "1.0.53" to 40006L
+            "1.0.54" to 40007L
         }
     }
 
@@ -368,17 +369,242 @@ class ToolerAppUpdater(
         val (name, code) = currentPkgVersion()
         val cached = cachedSource
         val (localBytes, localSource) = resolveLocalApkSizeAndLabel()
+        val readyLocal = findVerifiedLocalUpgradeApk(code)
         return hashMapOf(
             "versionName" to name,
             "versionCode" to code,
             "canInstallPackages" to canInstallUnknownPackages(),
-            "remoteVersionName" to (cached?.versionName ?: ""),
-            "remoteVersionCode" to (cached?.versionCode ?: 0L),
-            "remoteTotalBytes" to (cached?.totalBytes ?: -1L),
+            "remoteVersionName" to (cached?.versionName ?: (readyLocal?.versionName ?: "")),
+            "remoteVersionCode" to (cached?.versionCode ?: (readyLocal?.versionCode ?: 0L)),
+            "remoteTotalBytes" to (cached?.totalBytes ?: (readyLocal?.file?.length() ?: -1L)),
             "localApkBytes" to localBytes,
             "localApkSource" to localSource,
+            "localUpgradeReady" to (readyLocal != null),
             "commitSha" to (cached?.commitSha ?: "")
         )
+    }
+
+    private data class VerifiedLocalApk(
+        val file: File,
+        val versionName: String,
+        val versionCode: Long,
+        val label: String
+    )
+
+    private fun verifyApkNonThrowing(file: File): Pair<String, Long>? {
+        return try {
+            val pair = verifyDownloadedApk(file)
+            (pair.first ?: "") to (pair.second ?: 0L)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun findVerifiedLocalUpgradeApk(curCode: Long): VerifiedLocalApk? {
+        val candidateFiles = linkedMapOf<String, Pair<File, String>>()
+        try {
+            val cached = File(getUpdatesDirectory(), APK_FILE_NAME)
+            if (cached.exists() && cached.length() > 65536L) {
+                candidateFiles[cached.absolutePath] = cached to "Files ($APK_FILE_NAME)"
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val toolerDir = File(dlDir, "Tooler")
+            listOf(dlDir, toolerDir).forEach { dir ->
+                if (dir.exists() && dir.isDirectory) {
+                    dir.listFiles()
+                        ?.filter {
+                            it.isFile &&
+                                it.name.startsWith("Tooler", ignoreCase = true) &&
+                                it.name.endsWith(".apk", ignoreCase = true) &&
+                                it.length() > 65536L
+                        }
+                        ?.forEach { f ->
+                            val label = if (dir == toolerDir) {
+                                "Downloads/Tooler/${f.name}"
+                            } else {
+                                "Downloads/${f.name}"
+                            }
+                            candidateFiles.putIfAbsent(f.absolutePath, f to label)
+                        }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        var best: VerifiedLocalApk? = null
+        candidateFiles.values.forEach { (file, label) ->
+            val meta = verifyApkNonThrowing(file)
+            if (meta != null && meta.second > curCode) {
+                if (best == null || meta.second > best!!.versionCode) {
+                    best = VerifiedLocalApk(file, meta.first, meta.second, label)
+                }
+            }
+        }
+        return best
+    }
+
+    /**
+     * Copies any verified pending update APK or the active installed APK directly
+     * to public Downloads so `Tooler_vX.Y.Z.apk` always appears in Android Files.
+     */
+    fun saveCurrentApkToFiles(onComplete: (Map<String, Any>) -> Unit) {
+        thread(name = "ToolerSaveApkToFiles", isDaemon = true) {
+            try {
+                val (verName, curCode) = currentPkgVersion()
+                val cachedUpdate = File(getUpdatesDirectory(), APK_FILE_NAME)
+                val cachedMeta = if (cachedUpdate.exists() && cachedUpdate.length() > 65536L) {
+                    verifyApkNonThrowing(cachedUpdate)
+                } else {
+                    null
+                }
+                val sourceFile: File
+                val exportVersion: String
+                if (cachedMeta != null && cachedMeta.second >= curCode) {
+                    sourceFile = cachedUpdate
+                    exportVersion = cachedMeta.first.ifBlank { verName }
+                } else {
+                    val srcDir = context.applicationInfo?.sourceDir
+                        ?: throw IllegalStateException("Installed app APK unavailable")
+                    val installedFile = File(srcDir)
+                    if (!installedFile.exists() || !isZipApkMagic(installedFile)) {
+                        throw IllegalStateException("App base APK cannot be read")
+                    }
+                    sourceFile = installedFile
+                    exportVersion = verName
+                }
+
+                val savedLoc = mirrorToDownloadsFolder(sourceFile, exportVersion)
+                if (savedLoc.isBlank()) {
+                    throw IllegalStateException("Could not write APK to Downloads")
+                }
+                val (localBytes, localSource) = resolveLocalApkSizeAndLabel()
+                mainHandler.post {
+                    onComplete(
+                        hashMapOf(
+                            "ok" to true,
+                            "savedLocation" to savedLoc,
+                            "localApkBytes" to if (localBytes > 0L) localBytes else sourceFile.length(),
+                            "localApkSource" to localSource.ifBlank { savedLoc }
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    onComplete(
+                        hashMapOf(
+                            "ok" to false,
+                            "error" to (e.message ?: "Failed to save APK to Files")
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Installs from a verified newer APK file in phone Downloads / cache if available,
+     * falling back to MediaStore Downloads URI copy into internal cache if scoped-only.
+     */
+    fun syncAndInstallFromFiles(): Boolean {
+        val (_, curCode) = currentPkgVersion()
+        val directBest = findVerifiedLocalUpgradeApk(curCode)
+        if (directBest != null) {
+            val updatesDir = getUpdatesDirectory()
+            val staged = File(updatesDir, APK_FILE_NAME)
+            if (directBest.file.absolutePath != staged.absolutePath) {
+                directBest.file.copyTo(staged, overwrite = true)
+            }
+            pendingInstallApkPath = staged.absolutePath
+            val src = ApkSource(
+                url = "",
+                totalBytes = staged.length(),
+                versionName = directBest.versionName,
+                versionCode = directBest.versionCode,
+                commitSha = "",
+                sourceLabel = directBest.label
+            )
+            cachedSource = src
+            emitState(
+                status = "ready",
+                progress = 1.0,
+                receivedBytes = staged.length(),
+                totalBytes = staged.length(),
+                message = "Synced ${directBest.label} • Launching Installer...",
+                apkPath = staged.absolutePath,
+                source = src
+            )
+            mainHandler.post {
+                triggerSystemInstallInternal(staged, staged.length(), src)
+            }
+            return true
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val resolver = context.contentResolver
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+                    arrayOf("Tooler%.apk"),
+                    "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                    val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                    while (cursor.moveToNext()) {
+                        if (idCol < 0) continue
+                        val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(idCol))
+                        val disp = if (nameCol >= 0) cursor.getString(nameCol) else APK_FILE_NAME
+                        val tmp = File(getUpdatesDirectory(), "Tooler.files.part")
+                        try {
+                            resolver.openInputStream(uri)?.use { input ->
+                                FileOutputStream(tmp).use { out ->
+                                    input.copyTo(out)
+                                    out.flush()
+                                }
+                            }
+                            val meta = verifyApkNonThrowing(tmp)
+                            if (meta != null && meta.second > curCode) {
+                                val staged = File(getUpdatesDirectory(), APK_FILE_NAME)
+                                tmp.copyTo(staged, overwrite = true)
+                                tmp.delete()
+                                pendingInstallApkPath = staged.absolutePath
+                                val src = ApkSource(
+                                    url = "",
+                                    totalBytes = staged.length(),
+                                    versionName = meta.first,
+                                    versionCode = meta.second,
+                                    commitSha = "",
+                                    sourceLabel = "Downloads/$disp"
+                                )
+                                cachedSource = src
+                                emitState(
+                                    status = "ready",
+                                    progress = 1.0,
+                                    receivedBytes = staged.length(),
+                                    totalBytes = staged.length(),
+                                    message = "Synced Downloads/$disp • Launching Installer...",
+                                    apkPath = staged.absolutePath,
+                                    source = src
+                                )
+                                mainHandler.post {
+                                    triggerSystemInstallInternal(staged, staged.length(), src)
+                                }
+                                return true
+                            }
+                        } catch (_: Exception) {
+                        } finally {
+                            if (tmp.exists()) tmp.delete()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return false
     }
 
     fun canInstallUnknownPackages(): Boolean {
@@ -521,16 +747,55 @@ class ToolerAppUpdater(
                     message = "Checking GitHub repo ($REPO_OWNER/$REPO_NAME)..."
                 )
 
-                val source = resolveLatestApkSource()
-                    ?: throw IllegalStateException(
-                        "Tooler.apk was not found in github.com/$REPO_OWNER/$REPO_NAME (main branch or Releases)."
-                    )
-                cachedSource = source
+                val resolvedSource = resolveLatestApkSource()
+                if (resolvedSource != null) {
+                    cachedSource = resolvedSource
+                }
 
                 if (cancelRequested.get()) {
                     emitState(status = "idle", progress = 0.0, message = "Update canceled.")
                     return@thread
                 }
+
+                val (_, curCode) = currentPkgVersion()
+                val localUpgrade = findVerifiedLocalUpgradeApk(curCode)
+                if (localUpgrade != null &&
+                    (resolvedSource == null || localUpgrade.versionCode >= resolvedSource.versionCode)
+                ) {
+                    val updatesDir = getUpdatesDirectory()
+                    val staged = File(updatesDir, APK_FILE_NAME)
+                    if (localUpgrade.file.absolutePath != staged.absolutePath) {
+                        localUpgrade.file.copyTo(staged, overwrite = true)
+                    }
+                    val src = ApkSource(
+                        url = resolvedSource?.url ?: "",
+                        totalBytes = staged.length(),
+                        versionName = localUpgrade.versionName.ifBlank { resolvedSource?.versionName ?: "" },
+                        versionCode = localUpgrade.versionCode,
+                        commitSha = resolvedSource?.commitSha ?: "",
+                        sourceLabel = localUpgrade.label
+                    )
+                    cachedSource = src
+                    pendingInstallApkPath = staged.absolutePath
+                    emitState(
+                        status = "ready",
+                        progress = 1.0,
+                        receivedBytes = staged.length(),
+                        totalBytes = staged.length(),
+                        message = "Synced ${localUpgrade.label} • Launching Installer...",
+                        apkPath = staged.absolutePath,
+                        source = src
+                    )
+                    mainHandler.post {
+                        triggerSystemInstallInternal(staged, staged.length(), src)
+                    }
+                    return@thread
+                }
+
+                val source = resolvedSource
+                    ?: throw IllegalStateException(
+                        "Tooler.apk was not found in github.com/$REPO_OWNER/$REPO_NAME or device Files."
+                    )
 
                 val totalExpected = source.totalBytes
                 emitState(
@@ -1512,70 +1777,36 @@ class ToolerAppUpdater(
             }
         } catch (_: Exception) {
         }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                val resolver = context.contentResolver
-                val projection = arrayOf(MediaStore.MediaColumns._ID)
-                val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
-                val args = arrayOf("Tooler%.apk")
-                resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, projection, selection, args, null)?.use { cursor ->
-                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                    while (cursor.moveToNext()) {
-                        val id = cursor.getLong(idCol)
-                        val rowUri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
-                        try {
-                            resolver.delete(rowUri, null, null)
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-
-        try {
-            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            val toolerDl = File(dlDir, "Tooler")
-            listOf(toolerDl, dlDir).forEach { dir ->
-                if (dir.exists() && dir.isDirectory) {
-                    dir.listFiles()?.forEach { f ->
-                        if (f.isFile && f.name.startsWith("Tooler", ignoreCase = true) && f.name.endsWith(".apk", ignoreCase = true)) {
-                            try { f.delete() } catch (_: Exception) {}
-                        }
-                    }
-                }
-            }
-        } catch (_: Exception) {
-        }
     }
 
-    private fun hasExistingDownloadsApk(name: String): Boolean {
-        val dlFileExists = try {
-            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            File(dlDir, name).exists()
-        } catch (_: Exception) {
-            false
-        }
-        if (dlFileExists) return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                val resolver = context.contentResolver
-                val projection = arrayOf(MediaStore.MediaColumns._ID)
-                val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
-                resolver.query(
-                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    projection,
-                    selection,
-                    arrayOf(name),
-                    null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) return true
+    private fun removeOwnedMediaStoreApk(displayName: String, relPath: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        try {
+            val resolver = context.contentResolver
+            val selection =
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
+            val args = arrayOf(displayName, "$relPath/")
+            resolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns._ID),
+                selection,
+                args,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                while (cursor.moveToNext()) {
+                    val rowUri = ContentUris.withAppendedId(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        cursor.getLong(idCol)
+                    )
+                    try {
+                        resolver.delete(rowUri, null, null)
+                    } catch (_: Exception) {
+                    }
                 }
-            } catch (_: Exception) {
             }
+        } catch (_: Exception) {
         }
-        return false
     }
 
     private fun mirrorToDownloadsFolder(apkFile: File, versionName: String = ""): String {
@@ -1587,31 +1818,41 @@ class ToolerAppUpdater(
         } else {
             "Tooler_${System.currentTimeMillis() / 1000L}.apk"
         }
-        val nowSec = System.currentTimeMillis() / 1000L
+        val tsFallbackName = "Tooler_${cleanVer.ifEmpty { "update" }}_${System.currentTimeMillis() / 1000L}.apk"
         val apkSize = apkFile.length().coerceAtLeast(0L)
 
+        // Direct File path when All Files Access or pre-Android Q allows public Downloads write
+        val canDirectFileWrite = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager())
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val candidates = if (hasExistingDownloadsApk(APK_FILE_NAME)) {
-                listOf(versionedName, "Tooler_${System.currentTimeMillis() / 1000L}.apk", APK_FILE_NAME)
-            } else {
-                listOf(APK_FILE_NAME, versionedName, "Tooler_${System.currentTimeMillis() / 1000L}.apk")
-            }.distinct()
-            for (displayName in candidates) {
-                try {
-                    val values = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                        put(MediaStore.MediaColumns.MIME_TYPE, apkMime)
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
-                        put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
-                        if (apkSize > 0L) {
-                            put(MediaStore.MediaColumns.SIZE, apkSize)
-                        }
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }
-                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: continue
+            val relPaths = listOf(
+                Environment.DIRECTORY_DOWNLOADS,
+                "${Environment.DIRECTORY_DOWNLOADS}/Tooler"
+            )
+            val nameCandidates = listOf(
+                versionedName,
+                APK_FILE_NAME,
+                tsFallbackName
+            ).distinct()
+
+            for (relPath in relPaths) {
+                for (displayName in nameCandidates) {
+                    removeOwnedMediaStoreApk(displayName, relPath)
+                    var uri: Uri? = null
                     try {
-                        resolver.openOutputStream(uri)?.use { out ->
+                        // Omit read-only MediaStore columns (SIZE / DATE_ADDED) during pending insert/finalize
+                        // so ColorOS/OxygenOS/Xiaomi MediaProvider never rejects update(IS_PENDING=0)
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                            put(MediaStore.MediaColumns.MIME_TYPE, apkMime)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: continue
+
+                        resolver.openOutputStream(uri, "wt")?.use { out ->
                             FileInputStream(apkFile).use { input ->
                                 input.copyTo(out)
                                 out.flush()
@@ -1620,17 +1861,15 @@ class ToolerAppUpdater(
 
                         val done = ContentValues().apply {
                             put(MediaStore.MediaColumns.IS_PENDING, 0)
-                            put(MediaStore.MediaColumns.MIME_TYPE, apkMime)
-                            put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
-                            if (apkSize > 0L) {
-                                put(MediaStore.MediaColumns.SIZE, apkSize)
-                            }
                         }
                         resolver.update(uri, done, null, null)
 
-                        val (queriedName, resolvedPath) = resolveInsertedInfo(uri)
-                        val effectivePath = resolvedPath
-                            ?: "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/${queriedName ?: displayName}"
+                        val (queriedName, resolvedPath, queriedSize) = resolveInsertedInfo(uri)
+                        if (queriedSize == 0L && apkSize > 0L) {
+                            throw IllegalStateException("MediaStore wrote empty APK")
+                        }
+                        val effectivePath = resolvedPath?.takeIf { it.isNotBlank() }
+                            ?: "/storage/emulated/0/$relPath/${queriedName ?: displayName}"
                         val actualName = queriedName?.takeIf { it.isNotBlank() }
                             ?: File(effectivePath).name.ifBlank { displayName }
                         MediaScannerConnection.scanFile(
@@ -1639,52 +1878,87 @@ class ToolerAppUpdater(
                             arrayOf(apkMime),
                             null
                         )
-                        return "Downloads/$actualName"
+                        val prefix = if (relPath.contains("/Tooler")) "Downloads/Tooler" else "Downloads"
+                        return "$prefix/$actualName"
                     } catch (_: Exception) {
-                        try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                        if (uri != null) {
+                            try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                        }
                     }
-                } catch (_: Exception) {
                 }
             }
         }
 
-        return try {
-            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            if (!dlDir.exists()) dlDir.mkdirs()
-            val targetName = if (hasExistingDownloadsApk(APK_FILE_NAME)) versionedName else APK_FILE_NAME
-            val dest = File(dlDir, targetName)
-            if (dest.exists()) dest.delete()
-            apkFile.copyTo(dest, overwrite = true)
-            MediaScannerConnection.scanFile(
-                context,
-                arrayOf(dest.absolutePath),
-                arrayOf(apkMime),
-                null
-            )
-            "Downloads/$targetName"
-        } catch (_: Exception) {
-            ""
+        if (canDirectFileWrite) {
+            return try {
+                val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!dlDir.exists()) dlDir.mkdirs()
+                val candidates = listOf(versionedName, APK_FILE_NAME, tsFallbackName).distinct()
+                for (name in candidates) {
+                    try {
+                        val dest = File(dlDir, name)
+                        if (dest.exists()) dest.delete()
+                        apkFile.copyTo(dest, overwrite = true)
+                        if (dest.exists() && dest.length() > 65536L) {
+                            MediaScannerConnection.scanFile(
+                                context,
+                                arrayOf(dest.absolutePath),
+                                arrayOf(apkMime),
+                                null
+                            )
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                                try {
+                                    @Suppress("DEPRECATION")
+                                    (context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager)
+                                        ?.addCompletedDownload(
+                                            dest.name,
+                                            "Tooler APK Package",
+                                            true,
+                                            apkMime,
+                                            dest.absolutePath,
+                                            dest.length(),
+                                            false
+                                        )
+                                } catch (_: Exception) {
+                                }
+                            }
+                            return "Downloads/${dest.name}"
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+                ""
+            } catch (_: Exception) {
+                ""
+            }
         }
+        return ""
     }
 
-    private fun resolveInsertedInfo(uri: Uri): Pair<String?, String?> {
+    private fun resolveInsertedInfo(uri: Uri): Triple<String?, String?, Long> {
         return try {
             context.contentResolver.query(
                 uri,
-                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATA),
+                arrayOf(
+                    MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.DATA,
+                    MediaStore.MediaColumns.SIZE
+                ),
                 null,
                 null,
                 null
             )?.use { cursor ->
-                if (!cursor.moveToFirst()) return null to null
+                if (!cursor.moveToFirst()) return Triple(null, null, -1L)
                 val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
                 val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
                 val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
                 val data = if (dataIdx >= 0) cursor.getString(dataIdx) else null
-                name to data
-            } ?: (null to null)
+                val sz = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else -1L
+                Triple(name, data, sz)
+            } ?: Triple(null, null, -1L)
         } catch (_: Exception) {
-            null to null
+            Triple(null, null, -1L)
         }
     }
 }

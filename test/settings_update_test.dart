@@ -12,6 +12,7 @@ import 'package:tooler/services/sos_service.dart';
 import 'package:tooler/services/weather_telemetry_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
 import 'package:tooler/widgets_3d/app_update_hover_sheet.dart';
+import 'package:tooler/widgets_3d/tooler_hover_sheet.dart';
 import 'package:tooler/widgets_3d/tooler_svg_icons.dart';
 
 void main() {
@@ -89,11 +90,12 @@ void main() {
   }
 
   testWidgets(
-      'SettingsScreen places Update App before Legal & Privacy and opens compact (<50% height) half-circle Hover Page with SVG icons, Speed, Size & center percentage',
+      'SettingsScreen hides APK metadata on home page and opens unified glow-free ToolerHoverSheet Update page with Files sync & half-circle progress',
       (WidgetTester tester) async {
     bool startUpdateCalled = false;
     bool cancelCalled = false;
     bool installCalled = false;
+    bool saveToFilesCalled = false;
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
@@ -122,6 +124,14 @@ void main() {
             'commitSha': 'abc1234',
             'sourceLabel': 'main/Tooler.apk',
             'updateAvailable': true,
+          };
+        case 'saveApkToFiles':
+          saveToFilesCalled = true;
+          return {
+            'ok': true,
+            'savedLocation': 'Downloads/Tooler_v1.0.54.apk',
+            'localApkBytes': 46210000,
+            'localApkSource': 'Downloads/Tooler_v1.0.54.apk',
           };
         case 'startUpdate':
           startUpdateCalled = true;
@@ -175,26 +185,29 @@ void main() {
       tester.getTopLeft(updateTitleFinder).dy,
       lessThan(tester.getTopLeft(legalTitleFinder).dy),
     );
-    expect(find.text('v1.0.53 → v1.0.54'), findsOneWidget);
-    expect(find.text('APK Size: 46.12 MB • #abc1234'), findsOneWidget);
+    // Settings home page stays clean: APK size, version comparison & commit stay ONLY inside the hover page
+    expect(find.text('v1.0.53 → v1.0.54'), findsNothing);
+    expect(find.textContaining('APK Size:'), findsNothing);
+    expect(find.textContaining('#abc1234'), findsNothing);
 
-    // Tapping Update directly opens the compact unified Update Hover Page
+    // Tapping Update opens Tooler's unified ToolerHoverSheet Update Page
     final updateBtnFinder = find.text('Update');
     await tester.ensureVisible(updateBtnFinder);
     await tester.tap(updateBtnFinder);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 480));
 
     final hoverSheetFinder =
         find.byKey(const ValueKey<String>('app_update_hover_page'));
+    expect(find.byType(ToolerHoverSheet), findsOneWidget);
     expect(hoverSheetFinder, findsOneWidget);
     expect(AppUpdateHoverModal.isShowing, isTrue);
 
-    // Must be compact: strictly less than half of the 844dp screen height (< 422dp)
-    final hoverRect = tester.getRect(hoverSheetFinder);
-    expect(hoverRect.height, lessThan(844 * 0.50));
+    // APK size, commit & version details live inside the hover page
+    expect(find.text('v1.0.53 → v1.0.54'), findsOneWidget);
+    expect(find.text('#abc1234'), findsOneWidget);
 
-    // Half-circle gauge + centered % + Speed + Size + proper SVGs
+    // Half-circle gauge + centered % + Speed + APK Size + Save APK to Files + proper SVGs
     expect(
       find.byKey(const ValueKey<String>('update_half_circle_progress')),
       findsOneWidget,
@@ -213,7 +226,7 @@ void main() {
       ),
       findsWidgets,
     );
-    expect(find.text('Size'), findsOneWidget);
+    expect(find.text('APK Size'), findsOneWidget);
     expect(find.text('Speed'), findsOneWidget);
     expect(find.text('0%'), findsOneWidget);
     expect(find.text('46.12 MB'), findsOneWidget);
@@ -221,8 +234,24 @@ void main() {
     expect(find.text('Download'), findsOneWidget);
     expect(find.text('Verify'), findsOneWidget);
     expect(find.text('Install'), findsOneWidget);
+    expect(find.text('Save APK to Files'), findsOneWidget);
+
+    // Save APK to Files exports directly to Downloads
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('save_apk_to_files_btn')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('save_apk_to_files_btn')));
+    await tester.pump();
+    expect(saveToFilesCalled, isTrue);
+    expect(
+      find.text('Saved to Downloads/Tooler_v1.0.54.apk — visible in Android Files'),
+      findsOneWidget,
+    );
 
     // Tap Download & Update directly inside the Hover Page
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('update_download_now_btn')),
+    );
     await tester.tap(find.byKey(const ValueKey<String>('update_download_now_btn')));
     await tester.pump(const Duration(milliseconds: 150));
     expect(startUpdateCalled, isTrue);
@@ -260,6 +289,9 @@ void main() {
     );
 
     // Cancel download button works inside Hover Page
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('update_cancel_btn')),
+    );
     await tester.tap(find.byKey(const ValueKey<String>('update_cancel_btn')));
     await tester.pump();
     expect(cancelCalled, isTrue);
@@ -304,14 +336,17 @@ void main() {
       ),
       findsNothing,
     );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('update_install_btn')),
+    );
     await tester.tap(find.byKey(const ValueKey<String>('update_install_btn')));
     await tester.pump();
     expect(installCalled, isTrue);
 
-    // Dismiss hover cleanly
-    await tester.tap(find.byKey(const ValueKey<String>('update_hover_close_btn')));
+    // Dismiss hover via ToolerHoverSheet back button
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded).last);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 350));
     expect(hoverSheetFinder, findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -403,6 +438,9 @@ void main() {
     expect(find.text('New Update Available'), findsOneWidget);
     expect(find.text('v1.0.53 → v1.0.54'), findsOneWidget);
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('update_hover_close_btn')),
+    );
     await tester.tap(find.byKey(const ValueKey<String>('update_hover_close_btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
@@ -466,8 +504,10 @@ void main() {
   });
 
   testWidgets(
-      'AppUpdateService displays real Files APK size when offline before GitHub sync completes',
+      'AppUpdateService shows real Files APK size & Install-from-Files action only inside Update Hover Page',
       (WidgetTester tester) async {
+    bool installFromFilesCalled = false;
+
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
 
@@ -478,7 +518,10 @@ void main() {
           'versionName': '1.0.53',
           'versionCode': 40006,
           'localApkBytes': 45800000,
-          'localApkSource': 'Files (Tooler_v1.0.53.apk)',
+          'localApkSource': 'Files (Tooler_v1.0.54.apk)',
+          'localUpgradeReady': true,
+          'remoteVersionName': '1.0.54',
+          'remoteVersionCode': 40007,
           'canInstallPackages': true,
         };
       }
@@ -488,10 +531,14 @@ void main() {
           'currentVersionName': '1.0.53',
           'currentVersionCode': 40006,
           'localApkBytes': 45800000,
-          'localApkSource': 'Files (Tooler_v1.0.53.apk)',
+          'localApkSource': 'Files (Tooler_v1.0.54.apk)',
           'totalBytes': -1,
           'updateAvailable': false,
         };
+      }
+      if (call.method == 'syncAndInstallFromFiles') {
+        installFromFilesCalled = true;
+        return true;
       }
       return null;
     });
@@ -517,10 +564,27 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 120));
 
-    expect(
-      find.text('APK Size: 45.80 MB • Files (Tooler_v1.0.53.apk)'),
-      findsOneWidget,
+    // Settings home page does not show APK size
+    expect(find.textContaining('45.80 MB'), findsNothing);
+
+    // Open Update Hover Page -> shows Files APK size + Install from Files button
+    final updateBtn = find.text('Update');
+    await tester.ensureVisible(updateBtn);
+    await tester.tap(updateBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 480));
+
+    expect(find.text('45.80 MB'), findsOneWidget);
+    expect(find.text('Files (Tooler_v1.0.54.apk)'), findsWidgets);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('install_from_files_btn')),
     );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('install_from_files_btn')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(installFromFilesCalled, isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

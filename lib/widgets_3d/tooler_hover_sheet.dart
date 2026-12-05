@@ -30,6 +30,7 @@ class ToolerHoverSheet extends StatefulWidget {
   final VoidCallback? onClose;
   final bool isDirectHomeOverlay;
   final Animation<double>? sheetAnimation;
+  final bool enableDockGlow;
 
   const ToolerHoverSheet({
     super.key,
@@ -41,6 +42,7 @@ class ToolerHoverSheet extends StatefulWidget {
     this.onClose,
     this.isDirectHomeOverlay = false,
     this.sheetAnimation,
+    this.enableDockGlow = true,
   });
 
   static Future<T?> show<T>({
@@ -267,7 +269,7 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
                 ? theme.primary
                 : (isDark ? Colors.white.withValues(alpha: 0.32) : theme.border.withValues(alpha: 0.95)),
             borderRadius: BorderRadius.circular(3),
-                    boxShadow: _isDockActive
+                    boxShadow: (_isDockActive && widget.enableDockGlow)
                         ? [
                             BoxShadow(
                               color: theme.primary.withValues(alpha: 0.55),
@@ -342,7 +344,7 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
                     color: (_isFullScreen || _isImmersive) ? Colors.transparent : theme.border,
                     width: (_isFullScreen || _isImmersive) ? 0 : 1.2,
                   ),
-                  boxShadow: _isImmersive
+                  boxShadow: (_isImmersive || !widget.enableDockGlow)
                       ? null
                       : [
                           BoxShadow(

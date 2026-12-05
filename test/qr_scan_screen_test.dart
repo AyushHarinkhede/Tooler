@@ -110,6 +110,52 @@ void main() {
     final prod = QrPayloadParser.parse('8901058000124', format: 'EAN_13');
     expect(prod.type, QrContentType.product);
     expect(prod.canOpenInBrowser, isTrue);
+
+    // Expanded QR scenarios: WhatsApp, Phone, SMS, Email, Location, Social
+    final wa = QrPayloadBuilder.buildWhatsApp(
+      phone: '+91 98765-43210',
+      message: 'Hello Tooler',
+    );
+    expect(wa, 'https://wa.me/919876543210?text=Hello%20Tooler');
+    expect(QrPayloadParser.parse(wa).type, QrContentType.link);
+
+    final tel = QrPayloadBuilder.buildPhone('+91 98765 43210');
+    expect(tel, 'tel:+919876543210');
+    expect(QrPayloadParser.parse(tel).type, QrContentType.phone);
+
+    final sms = QrPayloadBuilder.buildSms(phone: '+919876543210', message: 'Hi');
+    final parsedSms = QrPayloadParser.parse(sms);
+    expect(parsedSms.type, QrContentType.sms);
+    expect(parsedSms.fields['Phone'], '+919876543210');
+    expect(parsedSms.fields['Message'], 'Hi');
+
+    final mail = QrPayloadBuilder.buildEmail(
+      email: 'team@tooler.app',
+      subject: 'Invoice QR',
+      body: 'Attached',
+    );
+    final parsedMail = QrPayloadParser.parse(mail);
+    expect(parsedMail.type, QrContentType.email);
+    expect(parsedMail.fields['Email'], 'team@tooler.app');
+    expect(parsedMail.fields['Subject'], 'Invoice QR');
+
+    final geoPayload = QrPayloadBuilder.buildLocation(
+      latitude: '28.6139',
+      longitude: '77.2090',
+      label: 'India Gate',
+    );
+    final parsedGeo = QrPayloadParser.parse(geoPayload);
+    expect(parsedGeo.type, QrContentType.geo);
+    expect(parsedGeo.fields['Label'], 'India Gate');
+
+    expect(
+      QrPayloadBuilder.buildSocial(platform: 'Instagram', handle: '@tooler.app'),
+      'https://instagram.com/tooler.app',
+    );
+    expect(
+      QrPayloadBuilder.buildSocial(platform: 'YouTube', handle: 'toolerapp'),
+      'https://youtube.com/@toolerapp',
+    );
   });
 
   test('QrApiService resolves URL redirects/titles and OpenFoodFacts barcode data via internet API', () async {
@@ -199,10 +245,17 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 250));
 
-    // Scan tab UI + bottom switcher
+    // Scan tab UI + bottom switcher: clutter removed per redesign
     expect(find.text('QR Scan'), findsWidgets);
     expect(find.text('QR Generate'), findsOneWidget);
-    expect(find.text('Auto-Push: ON'), findsOneWidget);
+    expect(find.text('Setup'), findsOneWidget);
+    expect(find.text('Auto Scan'), findsOneWidget);
+    expect(find.text('API Setup'), findsNothing);
+    expect(find.text('Live ON'), findsNothing);
+    expect(find.text('Manual OFF'), findsNothing);
+    expect(find.text('Auto-Push: ON'), findsNothing);
+    expect(find.text('Auto-Push: OFF'), findsNothing);
+    expect(find.text('URL + DNS'), findsNothing);
     expect(find.text('Gallery QR'), findsOneWidget);
     expect(find.text('Manual Link'), findsOneWidget);
 
@@ -211,11 +264,28 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('QR Generator'), findsOneWidget);
-    for (final chip in ['Link', 'Text', 'Wi-Fi', 'Contact', 'UPI payment', 'Event']) {
+    // Standalone 'QR Generator' subtitle, empty captions, and outside theme strip removed
+    expect(find.text('QR Generator'), findsNothing);
+    expect(find.text('Type a web address to make its QR code.'), findsNothing);
+    expect(find.text('Sunset Coral'), findsNothing);
+
+    for (final chip in [
+      'Link',
+      'WhatsApp',
+      'UPI payment',
+      'Wi-Fi',
+      'Contact',
+      'Phone',
+      'SMS',
+      'Email',
+      'Location',
+      'Social',
+      'Event',
+      'Text',
+    ]) {
       expect(find.text(chip), findsOneWidget);
     }
-    expect(find.text('Type a web address to make its QR code.'), findsOneWidget);
+    expect(find.text('Import QR Image'), findsOneWidget);
     expect(find.text('Share'), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
     expect(find.text('Save to gallery'), findsOneWidget);
@@ -238,7 +308,7 @@ void main() {
     await tester.pump();
     expect(find.byType(StyledQrPreviewWidget), findsOneWidget);
 
-    // Open QR Styles Studio bottom sheet
+    // Open QR Styles Studio bottom sheet (where themes live exclusively)
     await tester.ensureVisible(find.text('Styles'));
     await tester.tap(find.text('Styles'));
     await tester.pump();
@@ -253,6 +323,7 @@ void main() {
     // Pick Sunset Coral theme, Diamond pattern, Leaf eye style & Scan Me frame
     await tester.tap(find.text('Sunset Coral').last);
     await tester.pump();
+    expect(find.text('Gradient Direction'), findsOneWidget);
     await tester.ensureVisible(find.text('Diamond'));
     await tester.tap(find.text('Diamond'));
     await tester.pump();
@@ -449,17 +520,22 @@ void main() {
     expect(rotBoxFinder, findsOneWidget);
     expect(tester.widget<RotatedBox>(rotBoxFinder).quarterTurns, 1);
 
-    // Controls layout order: Viewfinder -> Flash/Back Cam/Gallery QR/Manual Link -> Zoom Slider -> History / Auto Scan / API Setup
+    // Controls layout order: Viewfinder -> Flash/Back Cam/Gallery QR/Manual Link -> Zoom Slider -> History / Auto Scan / Setup
     final flashY = tester.getCenter(find.text('Flash')).dy;
     final zoomY = tester.getCenter(find.byType(Slider)).dy;
     final historyY = tester.getCenter(find.text('History')).dy;
     final autoScanY = tester.getCenter(find.text('Auto Scan')).dy;
-    final apiSetupY = tester.getCenter(find.text('API Setup')).dy;
+    final setupY = tester.getCenter(find.text('Setup')).dy;
+
+    expect(find.text('API Setup'), findsNothing);
+    expect(find.text('Live ON'), findsNothing);
+    expect(find.text('URL + DNS'), findsNothing);
+    expect(find.text('Auto-Push: ON'), findsNothing);
 
     expect(flashY, lessThan(zoomY));
     expect(zoomY, lessThan(historyY));
     expect(zoomY, lessThan(autoScanY));
-    expect(zoomY, lessThan(apiSetupY));
+    expect(zoomY, lessThan(setupY));
 
     // Toggle Auto Scan OFF -> pauses native scanner & shows manual 'Scan Frame Now' button
     await tester.tap(find.byType(Switch));
@@ -523,15 +599,17 @@ void main() {
   });
 
   test('QrThemePreset presets and extended shapes/eyes/frames render high-res PNG bytes', () async {
-    expect(QrThemePreset.presets.length, greaterThanOrEqualTo(8));
-    expect(QrModuleShape.values.length, 8);
-    expect(QrEyeStyle.values.length, 4);
-    expect(QrFrameStyle.values.length, 4);
+    expect(QrThemePreset.presets.length, greaterThanOrEqualTo(16));
+    expect(QrModuleShape.values.length, 11);
+    expect(QrEyeStyle.values.length, 7);
+    expect(QrFrameStyle.values.length, 6);
 
     final neonStyle = const QrStyleConfig().applyTheme(QrThemePreset.presets.last).copyWith(
-      moduleShape: QrModuleShape.hexagon,
-      eyeStyle: QrEyeStyle.circle,
-      frameStyle: QrFrameStyle.badgeCard,
+      moduleShape: QrModuleShape.clover,
+      eyeStyle: QrEyeStyle.shield,
+      frameStyle: QrFrameStyle.cornerBrackets,
+      gradientDirection: QrGradientDirection.radial,
+      centerLogo: QrCenterLogoPreset.whatsapp,
       frameLabel: 'TOOLER QR',
       exportResolution: 512,
     );
@@ -547,6 +625,62 @@ void main() {
     expect(frame.image.width, 512);
     expect(frame.image.height, 512);
     frame.image.dispose();
+  });
+
+  testWidgets('QR Generate imports QR image via gallery decode and re-renders exact payload with Tooler Styles', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 880));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    const importedUpiRaw = 'upi://pay?pa=merchant@okaxis&pn=ToolerStore&am=250&mc=5411&tr=ORD77';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/qr'),
+      (call) async {
+        if (call.method == 'scanGalleryImage') {
+          return {
+            'ok': true,
+            'rawValue': importedUpiRaw,
+            'format': 'QR_CODE',
+          };
+        }
+        return true;
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ToolerHoverSheet(
+          title: 'QR Scan',
+          subtitle: 'Scanner',
+          tag: 'Scanner',
+          theme: darkTheme,
+          child: QrScanScreen(theme: darkTheme, initialModeIndex: 1),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('QR Generator'), findsNothing);
+    expect(find.text('Import QR Image'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Import QR Image'));
+    await tester.tap(find.text('Import QR Image'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.textContaining('Imported QR'), findsOneWidget);
+    expect(find.text(importedUpiRaw), findsOneWidget);
+    final preview = tester.widget<StyledQrPreviewWidget>(
+      find.byType(StyledQrPreviewWidget),
+    );
+    expect(preview.data, importedUpiRaw);
+
+    await tester.tap(find.text('Edit Fields'));
+    await tester.pump();
+    expect(find.text('Edit Fields'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('Scan-to-Browser process animation shows stages and Edit QR loads scanned code into Generator', (WidgetTester tester) async {
@@ -598,12 +732,12 @@ void main() {
     expect(find.text('Edit QR & Style'), findsOneWidget);
     expect(find.text('Edit Text'), findsOneWidget);
 
-    // Tap Edit QR & Style -> opens QR Generator with scanned link populated
+    // Tap Edit QR & Style -> opens QR Generate with scanned link populated
     await tester.tap(find.text('Edit QR & Style'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    expect(find.text('QR Generator'), findsOneWidget);
+    expect(find.text('QR Generator'), findsNothing);
     final linkField = tester.widget<TextField>(find.byType(TextField).first);
     expect(linkField.controller?.text, 'https://tooler.app/demo');
 

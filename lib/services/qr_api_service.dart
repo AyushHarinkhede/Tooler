@@ -464,15 +464,24 @@ class QrPayloadParser {
     }
 
     if (lower.startsWith('mailto:')) {
-      final email = raw.substring(7).split('?').first;
+      final parsedUri = Uri.tryParse(raw);
+      final email = (parsedUri != null && parsedUri.path.isNotEmpty)
+          ? parsedUri.path
+          : raw.substring(7).split('?').first;
+      final subject = parsedUri?.queryParameters['subject'] ?? '';
+      final body = parsedUri?.queryParameters['body'] ?? '';
       return QrParsedResult(
         rawValue: raw,
         format: format,
         type: QrContentType.email,
         title: email.isNotEmpty ? email : 'Email',
-        subtitle: raw,
+        subtitle: subject.isNotEmpty ? subject : raw,
         actionUrl: raw,
-        fields: {'Email': email},
+        fields: {
+          'Email': email,
+          if (subject.isNotEmpty) 'Subject': subject,
+          if (body.isNotEmpty) 'Body': body,
+        },
         scannedAt: now,
       );
     }
@@ -492,9 +501,17 @@ class QrPayloadParser {
     }
 
     if (lower.startsWith('smsto:') || lower.startsWith('sms:')) {
-      final parts = raw.split(':');
-      final phone = parts.length > 1 ? parts[1] : raw;
-      final body = parts.length > 2 ? parts.sublist(2).join(':') : '';
+      String phone;
+      String body = '';
+      if (lower.startsWith('sms:') && raw.contains('?')) {
+        final uri = Uri.tryParse(raw);
+        phone = uri?.path ?? raw.substring(4).split('?').first;
+        body = uri?.queryParameters['body'] ?? '';
+      } else {
+        final parts = raw.split(':');
+        phone = parts.length > 1 ? parts[1] : raw;
+        body = parts.length > 2 ? parts.sublist(2).join(':') : '';
+      }
       return QrParsedResult(
         rawValue: raw,
         format: format,
@@ -511,23 +528,31 @@ class QrPayloadParser {
     }
 
     if (lower.startsWith('geo:')) {
-      final coords = raw.substring(4).split('?').first;
+      final qIdx = raw.indexOf('?');
+      final coords = (qIdx > 4 ? raw.substring(4, qIdx) : raw.substring(4));
       final parts = coords.split(',');
       final lat = parts.isNotEmpty ? parts[0].trim() : '';
       final lon = parts.length > 1 ? parts[1].trim() : '';
+      final parsedGeoUri = Uri.tryParse(raw);
+      final qLabel = parsedGeoUri?.queryParameters['q'] ?? '';
+      String label = '';
+      if (qLabel.contains('(') && qLabel.endsWith(')')) {
+        label = qLabel.substring(qLabel.indexOf('(') + 1, qLabel.length - 1);
+      }
       final mapsUrl =
           'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(coords)}';
       return QrParsedResult(
         rawValue: raw,
         format: format,
         type: QrContentType.geo,
-        title: 'Location ($coords)',
+        title: label.isNotEmpty ? label : 'Location ($coords)',
         subtitle: mapsUrl,
         actionUrl: mapsUrl,
         fields: {
           'Coordinates': coords,
           if (lat.isNotEmpty) 'Latitude': lat,
           if (lon.isNotEmpty) 'Longitude': lon,
+          if (label.isNotEmpty) 'Label': label,
         },
         scannedAt: now,
       );
@@ -865,6 +890,109 @@ class QrPayloadBuilder {
     }
     buf.write('END:VEVENT');
     return buf.toString();
+  }
+
+  /// Builds a WhatsApp click-to-chat deep link (`https://wa.me/<digits>?text=...`).
+  static String buildWhatsApp({
+    required String phone,
+    String message = '',
+  }) {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) return '';
+    final msg = message.trim();
+    if (msg.isEmpty) return 'https://wa.me/$digits';
+    return 'https://wa.me/$digits?text=${Uri.encodeComponent(msg)}';
+  }
+
+  /// Builds a direct dialer `tel:` QR payload.
+  static String buildPhone(String phone) {
+    final clean = phone.trim().replaceAll(RegExp(r'[\s()-]'), '');
+    if (clean.isEmpty) return '';
+    return clean.toLowerCase().startsWith('tel:') ? clean : 'tel:$clean';
+  }
+
+  /// Builds a standard `smsto:<number>:<message>` SMS QR payload.
+  static String buildSms({
+    required String phone,
+    String message = '',
+  }) {
+    final clean = phone.trim();
+    if (clean.isEmpty) return '';
+    final msg = message.trim();
+    return msg.isEmpty ? 'smsto:$clean' : 'smsto:$clean:$msg';
+  }
+
+  /// Builds an RFC-6068 `mailto:` QR payload with percent-encoded parameters.
+  static String buildEmail({
+    required String email,
+    String subject = '',
+    String body = '',
+  }) {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty) return '';
+    final params = <String>[];
+    if (subject.trim().isNotEmpty) {
+      params.add('subject=${Uri.encodeComponent(subject.trim())}');
+    }
+    if (body.trim().isNotEmpty) {
+      params.add('body=${Uri.encodeComponent(body.trim())}');
+    }
+    if (params.isEmpty) return 'mailto:$cleanEmail';
+    return 'mailto:$cleanEmail?${params.join('&')}';
+  }
+
+  /// Builds a `geo:lat,lng` payload or Google Maps place query when only a label is supplied.
+  static String buildLocation({
+    required String latitude,
+    required String longitude,
+    String label = '',
+  }) {
+    final lat = latitude.trim();
+    final lon = longitude.trim();
+    final cleanLabel = label.trim();
+    if (lat.isNotEmpty && lon.isNotEmpty) {
+      if (cleanLabel.isEmpty) return 'geo:$lat,$lon';
+      return 'geo:$lat,$lon?q=$lat,$lon(${Uri.encodeComponent(cleanLabel)})';
+    }
+    if (cleanLabel.isNotEmpty) {
+      return 'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(cleanLabel)}';
+    }
+    return '';
+  }
+
+  /// Builds a canonical social profile URL from platform + handle/username.
+  static String buildSocial({
+    required String platform,
+    required String handle,
+  }) {
+    final raw = handle.trim();
+    if (raw.isEmpty) return '';
+    final lower = raw.toLowerCase();
+    if (lower.startsWith('http://') || lower.startsWith('https://')) {
+      return raw;
+    }
+    final noAt = raw.startsWith('@') ? raw.substring(1).trim() : raw;
+    if (noAt.isEmpty) return '';
+    switch (platform) {
+      case 'Instagram':
+        return 'https://instagram.com/$noAt';
+      case 'YouTube':
+        return 'https://youtube.com/${raw.startsWith('@') ? raw : '@$noAt'}';
+      case 'X / Twitter':
+        return 'https://x.com/$noAt';
+      case 'LinkedIn':
+        return 'https://linkedin.com/in/$noAt';
+      case 'GitHub':
+        return 'https://github.com/$noAt';
+      case 'Telegram':
+        return 'https://t.me/$noAt';
+      case 'Facebook':
+        return 'https://facebook.com/$noAt';
+      case 'Spotify':
+        return 'https://open.spotify.com/search/${Uri.encodeComponent(noAt)}';
+      default:
+        return buildLink(raw);
+    }
   }
 }
 
