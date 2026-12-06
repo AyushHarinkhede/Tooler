@@ -106,6 +106,7 @@ void main() {
     expect(clockFinder, findsOneWidget);
     expect(find.text('Number'), findsOneWidget);
     expect(find.text('NFC Reader'), findsOneWidget);
+    expect(find.text('IR Remote'), findsOneWidget);
     expect(find.text('Device Test'), findsOneWidget);
     expect(find.text('SOS'), findsOneWidget);
     expect(find.text('Table'), findsOneWidget);

@@ -625,6 +625,11 @@ class _IllustrationPainter extends CustomPainter {
       case 'clone':
         _drawClone(canvas, w, h, p, fillAccent);
         break;
+      case 'ir_remote':
+      case 'ir':
+      case 'remote':
+        _drawIrRemote(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1628,6 +1633,54 @@ class _IllustrationPainter extends CustomPainter {
       false,
       accentWave,
     );
+  }
+
+  void _drawIrRemote(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    // Sleek 2D remote controller body
+    final body = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.30, h * 0.32, w * 0.40, h * 0.56),
+      Radius.circular(w * 0.11),
+    );
+    final softTint = Paint()
+      ..color = fill.color.withValues(alpha: isDark ? 0.22 : 0.13)
+      ..style = PaintingStyle.fill;
+    canvas.drawRRect(body, softTint);
+    canvas.drawRRect(body, p);
+
+    // Top IR emitter lens diode
+    canvas.drawCircle(Offset(w * 0.50, h * 0.32), w * 0.042, fill);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.32), w * 0.042, p);
+
+    // Radiating infrared signal arcs above remote
+    final wavePaint = Paint()
+      ..color = fill.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.1
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(w * 0.50, h * 0.31), radius: w * 0.13),
+      -math.pi * 0.78,
+      math.pi * 0.56,
+      false,
+      wavePaint,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: Offset(w * 0.50, h * 0.31), radius: w * 0.22),
+      -math.pi * 0.78,
+      math.pi * 0.56,
+      false,
+      p,
+    );
+
+    // Power dot & circular D-pad inside remote
+    canvas.drawCircle(Offset(w * 0.41, h * 0.43), w * 0.036, fill);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.58), w * 0.11, p);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.58), w * 0.035, fill);
+
+    // Bottom keypad bars
+    canvas.drawLine(Offset(w * 0.40, h * 0.76), Offset(w * 0.46, h * 0.76), p);
+    canvas.drawLine(Offset(w * 0.54, h * 0.76), Offset(w * 0.60, h * 0.76), p);
   }
 
   @override

@@ -34,6 +34,7 @@ import 'sos_screen.dart';
 import 'table_screen.dart';
 import 'qr_scan_screen.dart';
 import 'clone_screen.dart';
+import 'ir_remote_screen.dart';
 
 /// Direct Transparent Home Screen Floating Hover Page launched by Android Widgets.
 /// Floats directly on top of the user's phone Home Screen / Wallpaper without
@@ -291,6 +292,13 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           subtitle: 'Read, Write, Clone & Automate Tags',
           tag: 'Hardware',
           child: NfcReaderScreen(theme: t),
+        );
+      case 'ir_remote':
+        return _PopupToolMeta(
+          title: 'IR Remote',
+          subtitle: 'Sync IR Sensor & Control Any Home Brand',
+          tag: 'IR Blaster',
+          child: IrRemoteScreen(theme: t),
         );
       case 'device_test':
         return _PopupToolMeta(

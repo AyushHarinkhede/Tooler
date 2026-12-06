@@ -51,6 +51,7 @@ import 'sos_screen.dart';
 import 'table_screen.dart';
 import 'qr_scan_screen.dart';
 import 'clone_screen.dart';
+import 'ir_remote_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -113,6 +114,7 @@ class _HomeScreenState extends State<HomeScreen>
     'counters',
     'number',
     'nfc',
+    'ir_remote',
     'device_test',
     'sos',
     'table',
@@ -971,6 +973,30 @@ class _HomeScreenState extends State<HomeScreen>
           'memory dump', 'apdu', 'password lock', 'contactless', 'smart card', 'task tag',
         ],
         'builder': (context) => NfcReaderScreen(theme: widget.theme),
+      },
+      {
+        'id': 'ir_remote',
+        'title': 'IR Remote',
+        'subtitle': 'Sync IR Sensor & Control Any Home Brand',
+        'category': 'Hardware',
+        'tag': 'IR Blaster',
+        'iconType': 'ir_remote',
+        'isFeatured': true,
+        'features': [
+          {'name': 'Hardware IR Sensor Sync', 'desc': 'Detects & syncs device IR Blaster (30-60 kHz ConsumerIrManager) with 1-tap diode test'},
+          {'name': 'Universal Home Brand Catalog', 'desc': 'Controls TV, AC, Set-Top Box, BLDC Fan, Soundbar, Projector, LED & DSLR across 55+ brands'},
+          {'name': 'Cloud IRDB & Flipper-IRDB API', 'desc': 'Live sync with global probonopd/irdb & Flipper-IRDB APIs plus offline profile caching'},
+          {'name': 'Wi-Fi IR Bridge & Code Importer', 'desc': 'Custom REST/Webhook API relay, Pair Wizard & Pronto/Flipper .ir/CSV/Hex code import'},
+        ],
+        'keywords': [
+          'ir remote', 'ir', 'remote', 'infrared', 'ir blaster', 'ir sensor', 'universal remote',
+          'tv remote', 'ac remote', 'fan remote', 'set top box', 'dth', 'projector', 'soundbar',
+          'samsung', 'lg', 'sony', 'mi', 'xiaomi', 'redmi', 'tcl', 'hisense', 'panasonic', 'daikin',
+          'voltas', 'bluestar', 'lloyd', 'carrier', 'hitachi', 'haier', 'whirlpool', 'godrej',
+          'atomberg', 'orient', 'crompton', 'havells', 'tata play', 'airtel', 'dish tv', 'jio',
+          'epson', 'benq', 'jbl', 'boat', 'rgb led', 'canon', 'nikon', 'irdb', 'flipper',
+        ],
+        'builder': (context) => IrRemoteScreen(theme: widget.theme),
       },
       {
         'id': 'device_test',

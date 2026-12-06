@@ -52,6 +52,8 @@ class StorageService {
   static const String keyNfcHistory = 'tooler_nfc_history_v1';
   static const String keyNfcSavedMessages = 'tooler_nfc_saved_messages_v1';
   static const String keyNfcTasks = 'tooler_nfc_tasks_v1';
+  static const String keyIrSavedRemotes = 'tooler_ir_saved_remotes_v1';
+  static const String keyIrBackendConfig = 'tooler_ir_backend_config_v1';
 
   Future<bool> loadTamperProtection() async {
     final prefs = await SharedPreferences.getInstance();
@@ -502,6 +504,27 @@ class StorageService {
   Future<List<Map<String, dynamic>>> loadNfcTasks() => _loadJsonMapList(keyNfcTasks);
   Future<void> saveNfcTasks(List<Map<String, dynamic>> items) =>
       _saveJsonMapList(keyNfcTasks, items);
+
+  Future<List<Map<String, dynamic>>> loadIrSavedRemotes() =>
+      _loadJsonMapList(keyIrSavedRemotes);
+  Future<void> saveIrSavedRemotes(List<Map<String, dynamic>> items) =>
+      _saveJsonMapList(keyIrSavedRemotes, items);
+
+  Future<Map<String, dynamic>?> loadIrBackendConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(keyIrBackendConfig);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> saveIrBackendConfig(Map<String, dynamic> config) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(keyIrBackendConfig, jsonEncode(config));
+  }
 
   Future<void> clearAllData() async {
     final prefs = await SharedPreferences.getInstance();

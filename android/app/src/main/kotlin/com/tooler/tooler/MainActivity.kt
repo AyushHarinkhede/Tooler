@@ -74,6 +74,8 @@ open class MainActivity : FlutterActivity() {
     private val QR_EVENTS_CHANNEL = "com.tooler.tooler/qr_events"
     private val CLONE_CHANNEL = "com.tooler.tooler/clone"
     private val POINTER_CHANNEL = "com.tooler.tooler/pointer"
+    private val IR_CHANNEL = "com.tooler.tooler/ir_remote"
+    private val IR_EVENTS_CHANNEL = "com.tooler.tooler/ir_remote_events"
 
     companion object {
         @Volatile
@@ -91,6 +93,7 @@ open class MainActivity : FlutterActivity() {
     private var deviceTestEngine: ToolerDeviceTestEngine? = null
     private var sosEngine: ToolerSosEngine? = null
     private var qrEngine: ToolerQrEngine? = null
+    private var irEngine: ToolerIrEngine? = null
     private var mousePointerManager: ToolerMousePointerManager? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingNfcLaunchUri: String? = null
@@ -2336,6 +2339,41 @@ open class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Native ConsumerIrManager Hardware Sync & Multi-Protocol IR Blaster Engine
+        val ir = ToolerIrEngine(applicationContext)
+        irEngine = ir
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, IR_EVENTS_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    ir.eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    ir.eventSink = null
+                }
+            }
+        )
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, IR_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "syncIrHardware" -> result.success(ir.syncIrHardware())
+                "runHardwareSelfTest" -> {
+                    ir.runHardwareSelfTest { res ->
+                        result.success(res)
+                    }
+                }
+                "transmitSignal" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = (call.arguments as? Map<String, Any?>) ?: emptyMap()
+                    ir.transmitSignal(args) { res ->
+                        result.success(res)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private data class HardwareSpec(
@@ -3649,6 +3687,10 @@ open class MainActivity : FlutterActivity() {
         } catch (_: Exception) {}
         try {
             qrEngine?.stopScanner()
+        } catch (_: Exception) {}
+        try {
+            irEngine?.shutdown()
+            irEngine = null
         } catch (_: Exception) {}
         try {
             appUpdater?.dispose()
