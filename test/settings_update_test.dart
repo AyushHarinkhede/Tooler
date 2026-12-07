@@ -103,18 +103,22 @@ void main() {
       switch (call.method) {
         case 'getCurrentVersionInfo':
           return {
-            'versionName': '1.0.52',
-            'versionCode': 40005,
+            'versionName': '1.0.53',
+            'versionCode': 40006,
+            'localApkBytes': 46210000,
+            'localApkSource': 'Files (Tooler.apk)',
             'canInstallPackages': true,
           };
         case 'checkForUpdate':
           return {
             'ok': true,
-            'currentVersionName': '1.0.52',
-            'currentVersionCode': 40005,
-            'remoteVersionName': '1.0.53',
-            'remoteVersionCode': 40006,
-            'totalBytes': 52335614, // 52.34 MB decimal
+            'currentVersionName': '1.0.53',
+            'currentVersionCode': 40006,
+            'remoteVersionName': '1.0.54',
+            'remoteVersionCode': 40007,
+            'totalBytes': 46123456,
+            'localApkBytes': 46210000,
+            'localApkSource': 'Files (Tooler.apk)',
             'commitSha': 'abc1234',
             'sourceLabel': 'main/Tooler.apk',
             'updateAvailable': true,
@@ -171,8 +175,8 @@ void main() {
       tester.getTopLeft(updateTitleFinder).dy,
       lessThan(tester.getTopLeft(legalTitleFinder).dy),
     );
-    expect(find.text('v1.0.52 → v1.0.53'), findsOneWidget);
-    expect(find.text('APK Size: 52.34 MB • #abc1234'), findsOneWidget);
+    expect(find.text('v1.0.53 → v1.0.54'), findsOneWidget);
+    expect(find.text('APK Size: 46.12 MB • #abc1234'), findsOneWidget);
 
     // Tapping Update directly opens the compact unified Update Hover Page
     final updateBtnFinder = find.text('Update');
@@ -212,7 +216,11 @@ void main() {
     expect(find.text('Size'), findsOneWidget);
     expect(find.text('Speed'), findsOneWidget);
     expect(find.text('0%'), findsOneWidget);
-    expect(find.text('52.34 MB'), findsOneWidget);
+    expect(find.text('46.12 MB'), findsOneWidget);
+    expect(find.text('Sync'), findsOneWidget);
+    expect(find.text('Download'), findsOneWidget);
+    expect(find.text('Verify'), findsOneWidget);
+    expect(find.text('Install'), findsOneWidget);
 
     // Tap Download & Update directly inside the Hover Page
     await tester.tap(find.byKey(const ValueKey<String>('update_download_now_btn')));
@@ -224,15 +232,32 @@ void main() {
     await emitUpdaterEvent(tester, {
       'status': 'downloading',
       'progress': 0.64,
-      'receivedBytes': 33494793,
-      'totalBytes': 52335614,
+      'receivedBytes': 29519012,
+      'totalBytes': 46123456,
       'speedBytesPerSec': 4000000,
       'etaSeconds': 4,
       'message': 'Downloading Tooler.apk...',
     });
     expect(find.text('64%'), findsOneWidget);
-    expect(find.text('33.49 / 52.34 MB'), findsOneWidget);
+    expect(find.text('29.52 / 46.12 MB'), findsOneWidget);
     expect(find.text('4.0 MB/s'), findsOneWidget);
+
+    // Process UI must NOT appear inline inside SettingsScreen itself
+    final settingsFinder = find.byType(SettingsScreen);
+    expect(
+      find.descendant(
+        of: settingsFinder,
+        matching: find.textContaining('Updating ('),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: settingsFinder,
+        matching: find.text('Downloading Tooler.apk...'),
+      ),
+      findsNothing,
+    );
 
     // Cancel download button works inside Hover Page
     await tester.tap(find.byKey(const ValueKey<String>('update_cancel_btn')));
@@ -243,8 +268,8 @@ void main() {
     await emitUpdaterEvent(tester, {
       'status': 'verifying',
       'progress': 1.0,
-      'receivedBytes': 52335614,
-      'totalBytes': 52335614,
+      'receivedBytes': 46123456,
+      'totalBytes': 46123456,
       'message': 'Verifying APK...',
     });
     expect(find.text('100%'), findsOneWidget);
@@ -253,10 +278,10 @@ void main() {
     await emitUpdaterEvent(tester, {
       'status': 'ready',
       'progress': 1.0,
-      'receivedBytes': 52335614,
-      'totalBytes': 52335614,
-      'remoteVersionName': '1.0.52',
-      'message': 'Verified',
+      'receivedBytes': 46123456,
+      'totalBytes': 46123456,
+      'remoteVersionName': '1.0.54',
+      'message': 'Verified APK Ready',
     });
     expect(
       find.descendant(
@@ -264,6 +289,20 @@ void main() {
         matching: find.text('Install Update'),
       ),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: settingsFinder,
+        matching: find.text('Install Update'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: settingsFinder,
+        matching: find.text('Verified APK Ready'),
+      ),
+      findsNothing,
     );
     await tester.tap(find.byKey(const ValueKey<String>('update_install_btn')));
     await tester.pump();
@@ -292,8 +331,10 @@ void main() {
         .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
       if (call.method == 'getCurrentVersionInfo') {
         return {
-          'versionName': '1.0.52',
-          'versionCode': 40005,
+          'versionName': '1.0.53',
+          'versionCode': 40006,
+          'localApkBytes': 46210000,
+          'localApkSource': 'Files (Tooler.apk)',
           'canInstallPackages': true,
         };
       }
@@ -301,11 +342,13 @@ void main() {
         checkCount++;
         return {
           'ok': true,
-          'currentVersionName': '1.0.52',
-          'currentVersionCode': 40005,
-          'remoteVersionName': remoteIsNewer ? '1.0.53' : '1.0.52',
-          'remoteVersionCode': remoteIsNewer ? 40006 : 40005,
-          'totalBytes': 52371778,
+          'currentVersionName': '1.0.53',
+          'currentVersionCode': 40006,
+          'remoteVersionName': remoteIsNewer ? '1.0.54' : '1.0.53',
+          'remoteVersionCode': remoteIsNewer ? 40007 : 40006,
+          'totalBytes': 46123456,
+          'localApkBytes': 46210000,
+          'localApkSource': 'Files (Tooler.apk)',
           'commitSha': 'b86381c',
           'sourceLabel': 'main/Tooler.apk',
           'updateAvailable': remoteIsNewer,
@@ -358,7 +401,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('New Update Available'), findsOneWidget);
-    expect(find.text('v1.0.52 → v1.0.53'), findsOneWidget);
+    expect(find.text('v1.0.53 → v1.0.54'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('update_hover_close_btn')));
     await tester.pump();
@@ -380,19 +423,22 @@ void main() {
         .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
       if (call.method == 'getCurrentVersionInfo') {
         return {
-          'versionName': '1.0.52',
-          'versionCode': 40005,
+          'versionName': '1.0.53',
+          'versionCode': 40006,
+          'localApkBytes': 46210000,
+          'localApkSource': 'Files (Tooler.apk)',
           'canInstallPackages': true,
         };
       }
       if (call.method == 'checkForUpdate') {
         return {
           'ok': true,
-          'currentVersionName': '1.0.52',
-          'currentVersionCode': 40005,
-          'remoteVersionName': '1.0.53',
+          'currentVersionName': '1.0.53',
+          'versionCode': 40006,
+          'currentVersionCode': 40006,
+          'remoteVersionName': '1.0.54',
           'remoteVersionCode': 36003,
-          'totalBytes': 52342750,
+          'totalBytes': 46123456,
           'commitSha': 'e3ee19e',
           'sourceLabel': 'main/Tooler.apk',
           'updateAvailable': false,
@@ -408,14 +454,75 @@ void main() {
     await emitUpdaterEvent(tester, {
       'status': 'ready',
       'progress': 1.0,
-      'receivedBytes': 52342750,
-      'totalBytes': 52342750,
-      'currentVersionName': '1.0.52',
-      'currentVersionCode': 40005,
-      'remoteVersionName': '1.0.53',
+      'receivedBytes': 46123456,
+      'totalBytes': 46123456,
+      'currentVersionName': '1.0.53',
+      'currentVersionCode': 40006,
+      'remoteVersionName': '1.0.54',
       'remoteVersionCode': 36003,
       'message': 'Checked remote',
     });
     expect(service.updateAvailable, isFalse);
+  });
+
+  testWidgets(
+      'AppUpdateService displays real Files APK size when offline before GitHub sync completes',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      if (call.method == 'getCurrentVersionInfo') {
+        return {
+          'versionName': '1.0.53',
+          'versionCode': 40006,
+          'localApkBytes': 45800000,
+          'localApkSource': 'Files (Tooler_v1.0.53.apk)',
+          'canInstallPackages': true,
+        };
+      }
+      if (call.method == 'checkForUpdate') {
+        return {
+          'ok': false,
+          'currentVersionName': '1.0.53',
+          'currentVersionCode': 40006,
+          'localApkBytes': 45800000,
+          'localApkSource': 'Files (Tooler_v1.0.53.apk)',
+          'totalBytes': -1,
+          'updateAvailable': false,
+        };
+      }
+      return null;
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 220));
+
+    final mainScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Update App'),
+      250,
+      scrollable: mainScrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(
+      find.text('APK Size: 45.80 MB • Files (Tooler_v1.0.53.apk)'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

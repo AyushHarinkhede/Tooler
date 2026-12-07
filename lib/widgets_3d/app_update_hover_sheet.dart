@@ -52,20 +52,27 @@ class AppUpdateHoverModal extends StatefulWidget {
         context: context,
         barrierDismissible: true,
         barrierLabel: 'Dismiss Update Hover',
-        barrierColor: Colors.black.withValues(alpha: theme.isDark ? 0.56 : 0.34),
-        transitionDuration: const Duration(milliseconds: 280),
+        barrierColor: Colors.black.withValues(alpha: theme.isDark ? 0.60 : 0.36),
+        transitionDuration: const Duration(milliseconds: 300),
         pageBuilder: (ctx, anim, secAnim) {
           return AppUpdateHoverModal(theme: theme);
         },
         transitionBuilder: (ctx, anim, secAnim, child) {
           final slideAnim = Tween<Offset>(
-            begin: const Offset(0.0, 0.22),
+            begin: const Offset(0.0, 0.16),
             end: Offset.zero,
           ).animate(
             CurvedAnimation(
               parent: anim,
               curve: Curves.easeOutCubic,
               reverseCurve: Curves.easeInCubic,
+            ),
+          );
+          final scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
+            CurvedAnimation(
+              parent: anim,
+              curve: Curves.easeOutBack,
+              reverseCurve: Curves.easeIn,
             ),
           );
           final fadeAnim = CurvedAnimation(
@@ -76,7 +83,11 @@ class AppUpdateHoverModal extends StatefulWidget {
             opacity: fadeAnim,
             child: SlideTransition(
               position: slideAnim,
-              child: child,
+              child: ScaleTransition(
+                scale: scaleAnim,
+                alignment: Alignment.bottomCenter,
+                child: child,
+              ),
             ),
           );
         },
@@ -155,23 +166,23 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
     final mq = MediaQuery.of(context);
     final double screenHeight = mq.size.height;
     // Strictly under half screen height (< 50%) so it stays ultra compact
-    final double maxSheetHeight = (screenHeight * 0.45).clamp(294.0, 384.0);
+    final double maxSheetHeight = (screenHeight * 0.45).clamp(298.0, 396.0);
 
     return Align(
       alignment: Alignment.bottomCenter,
       child: Material(
         color: Colors.transparent,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, mq.padding.bottom + 14),
+          padding: EdgeInsets.fromLTRB(14, 12, 14, mq.padding.bottom + 14),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: 420,
               maxHeight: maxSheetHeight,
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(26),
+              borderRadius: BorderRadius.circular(28),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                 child: AnimatedBuilder(
                   animation: Listenable.merge([_service, _pulseCtrl]),
                   builder: (context, _) {
@@ -216,6 +227,11 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                     final String versionBadge = _service.remoteVersionName.isNotEmpty
                         ? 'v${_service.currentVersionName} → v${_service.remoteVersionName}'
                         : 'v${_service.currentVersionName}';
+                    final String sourceTag = _service.commitSha.isNotEmpty
+                        ? '#${_service.commitSha}'
+                        : (_service.localApkSource.isNotEmpty
+                            ? _service.localApkSource
+                            : 'GitHub Main');
 
                     final Color accentColor = isError
                         ? const Color(0xFFE11D48)
@@ -225,20 +241,36 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
 
                     return Container(
                       key: const ValueKey<String>('app_update_hover_page'),
-                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                       decoration: BoxDecoration(
-                        color: (isDark ? const Color(0xFF16161B) : theme.cardBg)
-                            .withValues(alpha: 0.96),
-                        borderRadius: BorderRadius.circular(26),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color.lerp(
+                              isDark ? const Color(0xFF1A1B24) : theme.cardBg,
+                              accentColor,
+                              isDark ? 0.10 : 0.05,
+                            )!.withValues(alpha: 0.97),
+                            (isDark ? const Color(0xFF13141B) : theme.cardBg)
+                                .withValues(alpha: 0.98),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(28),
                         border: Border.all(
-                          color: accentColor.withValues(alpha: 0.42),
-                          width: 1.4,
+                          color: accentColor.withValues(alpha: 0.48),
+                          width: 1.5,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.20),
+                            color: accentColor.withValues(alpha: isDark ? 0.22 : 0.14),
                             blurRadius: 24,
-                            offset: const Offset(0, 10),
+                            offset: const Offset(0, 6),
+                          ),
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.22),
+                            blurRadius: 28,
+                            offset: const Offset(0, 12),
                           ),
                         ],
                       ),
@@ -248,18 +280,38 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // 1. Minimal Header Row: SVG + Title + Version Pill + Close
+                            // Top popup pill handle
+                            Center(
+                              child: Container(
+                                width: 36,
+                                height: 3.5,
+                                margin: const EdgeInsets.only(bottom: 8),
+                                decoration: BoxDecoration(
+                                  color: theme.border.withValues(alpha: 0.85),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+
+                            // 1. Header Row: SVG Emblem + Title + Version/Source + Close
                             Row(
                               children: [
                                 Container(
-                                  width: 34,
-                                  height: 34,
+                                  width: 36,
+                                  height: 36,
                                   decoration: BoxDecoration(
-                                    color: accentColor.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(11),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        accentColor.withValues(alpha: 0.24),
+                                        accentColor.withValues(alpha: 0.08),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
-                                      color: accentColor.withValues(alpha: 0.35),
-                                      width: 1.0,
+                                      color: accentColor.withValues(alpha: 0.45),
+                                      width: 1.1,
                                     ),
                                   ),
                                   alignment: Alignment.center,
@@ -287,15 +339,46 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                                           letterSpacing: -0.2,
                                         ),
                                       ),
-                                      Text(
-                                        versionBadge,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.jetBrainsMono(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: accentColor,
-                                        ),
+                                      const SizedBox(height: 1),
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              versionBadge,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.jetBrainsMono(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: accentColor,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 1.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: theme.bg,
+                                              borderRadius: BorderRadius.circular(6),
+                                              border: Border.all(
+                                                color: theme.border.withValues(alpha: 0.8),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              sourceTag,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.jetBrainsMono(
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.w700,
+                                                color: theme.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
@@ -325,9 +408,9 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                               ],
                             ),
 
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 6),
 
-                            // 2. Half-Circle Progress Bar with Centered Percentage & SVG
+                            // 2. Half-Circle Progress Bar with Centered Percentage & Stage Label
                             Center(
                               child: TweenAnimationBuilder<double>(
                                 tween: Tween<double>(begin: 0.0, end: rawProgress),
@@ -337,13 +420,13 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                                   return SizedBox(
                                     key: const ValueKey<String>(
                                         'update_half_circle_progress'),
-                                    width: 188,
-                                    height: 98,
+                                    width: 184,
+                                    height: 92,
                                     child: Stack(
                                       alignment: Alignment.bottomCenter,
                                       children: [
                                         CustomPaint(
-                                          size: const Size(188, 98),
+                                          size: const Size(184, 92),
                                           painter: _HalfCircleUpdatePainter(
                                             progress: animProg,
                                             accentColor: accentColor,
@@ -355,21 +438,21 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                                           ),
                                         ),
                                         Padding(
-                                          padding: const EdgeInsets.only(bottom: 4),
+                                          padding: const EdgeInsets.only(bottom: 3),
                                           child: Column(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Text(
                                                 '$displayPercent%',
                                                 style: GoogleFonts.jetBrainsMono(
-                                                  fontSize: 27,
+                                                  fontSize: 26,
                                                   fontWeight: FontWeight.w900,
                                                   color: accentColor,
                                                   height: 1.0,
                                                   letterSpacing: -0.6,
                                                 ),
                                               ),
-                                              const SizedBox(height: 3),
+                                              const SizedBox(height: 2),
                                               Text(
                                                 _stageStatusWord(_service),
                                                 style: GoogleFonts.plusJakartaSans(
@@ -388,9 +471,14 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                               ),
                             ),
 
+                            const SizedBox(height: 6),
+
+                            // 3. Compact Live Pipeline Strip (shown strictly inside Hover Page)
+                            _buildStagePipelineBar(theme, status, accentColor),
+
                             const SizedBox(height: 8),
 
-                            // 3. Compact Speed & Size Row ONLY (Clean SVG Badges)
+                            // 4. Compact Speed & Size Row (Real GitHub & Files Size + Live Speed)
                             Row(
                               children: [
                                 Expanded(
@@ -416,7 +504,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                             ),
 
                             if (isError && _service.message.isNotEmpty) ...[
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 6),
                               Text(
                                 _service.message,
                                 maxLines: 2,
@@ -430,9 +518,9 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                               ),
                             ],
 
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 9),
 
-                            // 4. Primary Direct Action Row
+                            // 5. Primary Direct Action Row
                             _buildBottomActions(
                               context,
                               theme,
@@ -453,6 +541,86 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildStagePipelineBar(
+    StationeryTheme theme,
+    AppUpdateStatus status,
+    Color accentColor,
+  ) {
+    final int activeStep;
+    switch (status) {
+      case AppUpdateStatus.checking:
+        activeStep = 0;
+        break;
+      case AppUpdateStatus.downloading:
+        activeStep = 1;
+        break;
+      case AppUpdateStatus.verifying:
+      case AppUpdateStatus.replacing:
+        activeStep = 2;
+        break;
+      case AppUpdateStatus.ready:
+      case AppUpdateStatus.installing:
+      case AppUpdateStatus.needsPermission:
+        activeStep = 3;
+        break;
+      case AppUpdateStatus.idle:
+      case AppUpdateStatus.error:
+        activeStep = -1;
+        break;
+    }
+
+    const stages = ['Sync', 'Download', 'Verify', 'Install'];
+    return Row(
+      children: List.generate(stages.length * 2 - 1, (idx) {
+        if (idx.isOdd) {
+          final int leftStep = idx ~/ 2;
+          final bool activeLine = activeStep > leftStep;
+          return Expanded(
+            child: Container(
+              height: 2,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(2),
+                color: activeLine
+                    ? const Color(0xFF10B981)
+                    : theme.border.withValues(alpha: 0.65),
+              ),
+            ),
+          );
+        }
+        final int step = idx ~/ 2;
+        final bool done = activeStep > step;
+        final bool current = activeStep == step;
+        final Color fg = done
+            ? const Color(0xFF10B981)
+            : (current ? accentColor : theme.textSecondary);
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: (done || current)
+                ? fg.withValues(alpha: 0.14)
+                : theme.bg.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: (done || current)
+                  ? fg.withValues(alpha: 0.55)
+                  : theme.border.withValues(alpha: 0.65),
+              width: 0.9,
+            ),
+          ),
+          child: Text(
+            stages[step],
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        );
+      }),
     );
   }
 
@@ -592,8 +760,17 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF10B981),
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF059669), Color(0xFF10B981)],
+                  ),
                   borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.28),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
                 alignment: Alignment.center,
                 child: FittedBox(
@@ -695,11 +872,16 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
               padding: const EdgeInsets.symmetric(horizontal: 10),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: accentColor,
+                gradient: LinearGradient(
+                  colors: [
+                    accentColor,
+                    Color.lerp(accentColor, Colors.white, 0.16)!,
+                  ],
+                ),
                 borderRadius: BorderRadius.circular(14),
                 boxShadow: [
                   BoxShadow(
-                    color: accentColor.withValues(alpha: 0.28),
+                    color: accentColor.withValues(alpha: 0.30),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),

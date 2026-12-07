@@ -50,6 +50,12 @@ android {
         release {
             val useReleaseSigning = project.hasProperty("useReleaseSigning") && hasReleaseKeystore
             signingConfig = if (useReleaseSigning) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 

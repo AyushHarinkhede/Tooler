@@ -320,9 +320,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.52") to code
+            (pkgInfo.versionName ?: "1.0.53") to code
         } catch (_: Exception) {
-            "1.0.52" to 40005L
+            "1.0.53" to 40006L
         }
     }
 
@@ -367,6 +367,7 @@ class ToolerAppUpdater(
     fun getCurrentVersionInfo(): Map<String, Any> {
         val (name, code) = currentPkgVersion()
         val cached = cachedSource
+        val (localBytes, localSource) = resolveLocalApkSizeAndLabel()
         return hashMapOf(
             "versionName" to name,
             "versionCode" to code,
@@ -374,6 +375,8 @@ class ToolerAppUpdater(
             "remoteVersionName" to (cached?.versionName ?: ""),
             "remoteVersionCode" to (cached?.versionCode ?: 0L),
             "remoteTotalBytes" to (cached?.totalBytes ?: -1L),
+            "localApkBytes" to localBytes,
+            "localApkSource" to localSource,
             "commitSha" to (cached?.commitSha ?: "")
         )
     }
@@ -472,6 +475,7 @@ class ToolerAppUpdater(
         ok: Boolean,
         error: String
     ): Map<String, Any> {
+        val (localBytes, localSource) = resolveLocalApkSizeAndLabel()
         val updateAvailable = src != null && when {
             src.versionCode in 1 until curCode -> false
             src.versionCode > curCode -> true
@@ -484,6 +488,8 @@ class ToolerAppUpdater(
             "remoteVersionName" to (src?.versionName ?: ""),
             "remoteVersionCode" to (src?.versionCode ?: 0L),
             "totalBytes" to (src?.totalBytes ?: -1L),
+            "localApkBytes" to localBytes,
+            "localApkSource" to localSource,
             "commitSha" to (src?.commitSha ?: ""),
             "sourceLabel" to (src?.sourceLabel ?: "main/Tooler.apk"),
             "updateAvailable" to updateAvailable,
@@ -941,6 +947,12 @@ class ToolerAppUpdater(
         val (fullSha, shortShaFromMain) = fetchLatestMainCommitSha()
         val (pubName, pubCode) = fetchRemotePubspecVersion(fullSha)
         val treeBlobSize = fetchTreeBlobSize(fullSha)
+        val contentsSize = fetchContentsApkSize(fullSha)
+        val authoritativeGitHubSize = when {
+            contentsSize > 65536L -> contentsSize
+            treeBlobSize > 65536L -> treeBlobSize
+            else -> -1L
+        }
         val commitSha = if (shortShaFromMain.isNotBlank()) {
             shortShaFromMain
         } else {
@@ -958,7 +970,11 @@ class ToolerAppUpdater(
         for (candidate in candidates) {
             val probedSize = probeApkUrlSize(appendCacheBuster(candidate))
             if (probedSize != null) {
-                val exactSize = maxOf(probedSize, treeBlobSize)
+                val exactSize = if (authoritativeGitHubSize > 65536L) {
+                    authoritativeGitHubSize
+                } else {
+                    probedSize
+                }
                 return ApkSource(
                     url = candidate,
                     totalBytes = exactSize,
@@ -1126,6 +1142,99 @@ class ToolerAppUpdater(
         } catch (_: Exception) {
         }
         return -1L
+    }
+
+    private fun fetchContentsApkSize(commitSha: String): Long {
+        val contentsUrl = if (commitSha.isNotBlank()) {
+            "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/contents/$APK_FILE_NAME?ref=$commitSha"
+        } else {
+            "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/contents/$APK_FILE_NAME"
+        }
+        try {
+            val conn = openWithRedirects(
+                appendCacheBuster(contentsUrl),
+                "GET",
+                accept = "application/vnd.github+json",
+                timeoutMs = 7000
+            )
+            try {
+                if (conn.responseCode in 200..299) {
+                    val obj = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val sz = obj.optLong("size", -1L)
+                    if (sz > 0L) return sz
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+        }
+        return -1L
+    }
+
+    private fun resolveLocalApkSizeAndLabel(): Pair<Long, String> {
+        // 1. Pending downloaded update APK
+        try {
+            val cachedFile = File(getUpdatesDirectory(), APK_FILE_NAME)
+            if (cachedFile.exists() && cachedFile.length() > 65536L && isZipApkMagic(cachedFile)) {
+                return cachedFile.length() to "Files ($APK_FILE_NAME)"
+            }
+        } catch (_: Exception) {
+        }
+
+        // 2. Public Downloads / Files APK synced via MediaStore or filesystem
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val resolver = context.contentResolver
+                val proj = arrayOf(
+                    MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.SIZE
+                )
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    proj,
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+                    arrayOf("Tooler%.apk"),
+                    "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                        val disp = if (nameIdx >= 0) cursor.getString(nameIdx) else APK_FILE_NAME
+                        val sz = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else -1L
+                        if (sz > 65536L) {
+                            return sz to "Files ($disp)"
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        try {
+            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (dlDir.exists()) {
+                val best = dlDir.listFiles()
+                    ?.filter { it.isFile && it.name.startsWith("Tooler", ignoreCase = true) && it.name.endsWith(".apk", ignoreCase = true) && it.length() > 65536L }
+                    ?.maxByOrNull { it.lastModified() }
+                if (best != null) {
+                    return best.length() to "Files (${best.name})"
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        // 3. Installed Tooler APK on device
+        try {
+            val srcDir = context.applicationInfo?.sourceDir
+            if (!srcDir.isNullOrBlank()) {
+                val installed = File(srcDir)
+                if (installed.exists() && installed.length() > 65536L) {
+                    return installed.length() to "Installed APK"
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return -1L to ""
     }
 
     private fun fetchTreeOrCommitSha(): String {

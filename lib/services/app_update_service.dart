@@ -42,10 +42,12 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.52';
-  int _currentVersionCode = 40005;
+  String _currentVersionName = '1.0.53';
+  int _currentVersionCode = 40006;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
+  int _localApkBytes = -1;
+  String _localApkSource = '';
   String _commitSha = '';
   String _sourceLabel = 'main/Tooler.apk';
   bool _hasCheckedRemote = false;
@@ -56,6 +58,10 @@ class AppUpdateService extends ChangeNotifier {
   double get progress => _progress;
   int get receivedBytes => _receivedBytes;
   int get totalBytes => _totalBytes;
+  int get localApkBytes => _localApkBytes;
+  String get localApkSource => _localApkSource;
+  int get effectiveTotalBytes =>
+      _totalBytes > 0 ? _totalBytes : _localApkBytes;
   int get speedBytesPerSec => _speedBytesPerSec;
   int get etaSeconds => _etaSeconds;
   String get message => _message;
@@ -179,6 +185,10 @@ class AppUpdateService extends ChangeNotifier {
         if (cachedRemoteBytes > 0 && _totalBytes <= 0) {
           _totalBytes = cachedRemoteBytes;
         }
+        final localBytes = (info['localApkBytes'] as num?)?.toInt() ?? -1;
+        if (localBytes > 0) _localApkBytes = localBytes;
+        final localSrc = info['localApkSource'] as String? ?? '';
+        if (localSrc.isNotEmpty) _localApkSource = localSrc;
         final cachedRemoteName = info['remoteVersionName'] as String? ?? '';
         if (cachedRemoteName.isNotEmpty) {
           _remoteVersionName = cachedRemoteName;
@@ -210,6 +220,10 @@ class AppUpdateService extends ChangeNotifier {
             (meta['remoteVersionCode'] as num?)?.toInt() ?? _remoteVersionCode;
         final bytes = (meta['totalBytes'] as num?)?.toInt() ?? -1;
         if (bytes > 0) _totalBytes = bytes;
+        final localBytes = (meta['localApkBytes'] as num?)?.toInt() ?? -1;
+        if (localBytes > 0) _localApkBytes = localBytes;
+        final localSrc = meta['localApkSource'] as String? ?? '';
+        if (localSrc.isNotEmpty) _localApkSource = localSrc;
         _commitSha = (meta['commitSha'] as String?) ?? _commitSha;
         _sourceLabel = (meta['sourceLabel'] as String?) ?? _sourceLabel;
         if (_remoteVersionCode > 0 && _remoteVersionCode < _currentVersionCode) {
@@ -218,6 +232,11 @@ class AppUpdateService extends ChangeNotifier {
           _updateAvailable = meta['updateAvailable'] as bool? ?? false;
         }
         await _persistSyncDay(_activeSyncDate ?? DateTime.now());
+      } else if (meta is Map) {
+        final localBytes = (meta['localApkBytes'] as num?)?.toInt() ?? -1;
+        if (localBytes > 0) _localApkBytes = localBytes;
+        final localSrc = meta['localApkSource'] as String? ?? '';
+        if (localSrc.isNotEmpty) _localApkSource = localSrc;
       }
     } catch (_) {
       // Offline / headless test fallback: fail quietly during passive metadata check
@@ -370,7 +389,9 @@ class AppUpdateService extends ChangeNotifier {
     return '$bytes B';
   }
 
-  String formatTotalApkSize() => formatBytes(_totalBytes);
+  String formatTotalApkSize() => formatBytes(effectiveTotalBytes);
+
+  String formatLocalApkSize() => formatBytes(_localApkBytes);
 
   String formatBytesProgress() {
     if (_status == AppUpdateStatus.downloading && _totalBytes > 0) {
@@ -426,10 +447,12 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.52';
-    _currentVersionCode = 40005;
+    _currentVersionName = '1.0.53';
+    _currentVersionCode = 40006;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
+    _localApkBytes = -1;
+    _localApkSource = '';
     _commitSha = '';
     _sourceLabel = 'main/Tooler.apk';
     _hasCheckedRemote = false;

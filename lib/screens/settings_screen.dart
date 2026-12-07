@@ -540,13 +540,6 @@ class _SettingsScreenState extends State<SettingsScreen>
       child: AnimatedBuilder(
         animation: _updateService,
         builder: (context, _) {
-          final status = _updateService.status;
-          final isBusy = _updateService.isBusy;
-          final bool isReadyToInstall = status == AppUpdateStatus.ready ||
-              status == AppUpdateStatus.installing ||
-              status == AppUpdateStatus.needsPermission;
-          final bool isError = status == AppUpdateStatus.error;
-
           final totalSize = _updateService.formatTotalApkSize();
           final versionLabel = _updateService.remoteVersionName.isNotEmpty
               ? 'v${_updateService.currentVersionName} → v${_updateService.remoteVersionName}'
@@ -559,28 +552,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                 theme,
                 versionLabel: versionLabel,
                 totalSize: totalSize,
-                isReadyToInstall: isReadyToInstall,
               ),
               const SizedBox(height: 12),
-              _buildUpdateActionRow(
-                theme,
-                status: status,
-                isBusy: isBusy,
-                isReadyToInstall: isReadyToInstall,
-                isError: isError,
-              ),
-              if ((isError ||
-                      status == AppUpdateStatus.needsPermission ||
-                      status == AppUpdateStatus.ready ||
-                      status == AppUpdateStatus.installing) &&
-                  _updateService.message.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                _buildUpdateStatusNote(
-                  theme,
-                  status: status,
-                  isError: isError,
-                ),
-              ],
+              _buildUpdateActionRow(theme),
             ],
           );
         },
@@ -592,12 +566,25 @@ class _SettingsScreenState extends State<SettingsScreen>
     StationeryTheme theme, {
     required String versionLabel,
     required String totalSize,
-    required bool isReadyToInstall,
   }) {
     final bool hasNew = _updateService.updateAvailable;
-    final Color chipColor = hasNew
-        ? theme.primary
-        : (isReadyToInstall ? const Color(0xFF10B981) : theme.textSecondary);
+    final Color chipColor = hasNew ? theme.primary : const Color(0xFF10B981);
+
+    final String sizeSubtitle;
+    if (_updateService.isCheckingRemote) {
+      sizeSubtitle = 'Checking github.com/AyushHarinkhede/Tooler...';
+    } else if (totalSize.isNotEmpty) {
+      if (_updateService.commitSha.isNotEmpty) {
+        sizeSubtitle = 'APK Size: $totalSize • #${_updateService.commitSha}';
+      } else if (_updateService.totalBytes <= 0 &&
+          _updateService.localApkSource.isNotEmpty) {
+        sizeSubtitle = 'APK Size: $totalSize • ${_updateService.localApkSource}';
+      } else {
+        sizeSubtitle = 'APK Size: $totalSize';
+      }
+    } else {
+      sizeSubtitle = 'GitHub & Files • Tap sync for APK size';
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -633,11 +620,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  _updateService.isCheckingRemote
-                      ? 'Checking github.com/AyushHarinkhede/Tooler...'
-                      : totalSize.isNotEmpty
-                          ? 'APK Size: $totalSize${_updateService.commitSha.isNotEmpty ? " • #${_updateService.commitSha}" : ""}'
-                          : 'GitHub Main • Tap sync to check APK size',
+                  sizeSubtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.jetBrainsMono(
@@ -686,96 +669,51 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildUpdateActionRow(
-    StationeryTheme theme, {
-    required AppUpdateStatus status,
-    required bool isBusy,
-    required bool isReadyToInstall,
-    required bool isError,
-  }) {
-    final String buttonLabel;
-    if (isBusy) {
-      buttonLabel = 'Updating (${_updateService.percent}%)';
-    } else if (isReadyToInstall) {
-      buttonLabel = status == AppUpdateStatus.needsPermission
-          ? 'Allow & Install'
-          : 'Install Update';
-    } else if (isError) {
-      buttonLabel = 'Open Update Hover';
-    } else {
-      buttonLabel = 'Update';
-    }
-
+  Widget _buildUpdateActionRow(StationeryTheme theme) {
     return Row(
-      key: ValueKey('update_action_${status.name}'),
+      key: const ValueKey('update_action_hover_trigger'),
       children: [
         Expanded(
           child: BouncyTap(
-            onTap: () {
-              if (status == AppUpdateStatus.needsPermission) {
-                SoundService().playClick();
-                _updateService.openInstallPermissionSettings();
-              } else {
-                _openUpdateHoverPage();
-              }
-            },
+            onTap: _openUpdateHoverPage,
             scaleFraction: 0.97,
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                gradient: isError
-                    ? null
-                    : LinearGradient(
-                        colors: isReadyToInstall
-                            ? const [Color(0xFF059669), Color(0xFF10B981)]
-                            : [
-                                theme.primary,
-                                theme.primary.withValues(alpha: 0.85),
-                              ],
-                      ),
-                color: isError ? Colors.red.withValues(alpha: 0.12) : null,
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(
-                  color: isError
-                      ? Colors.red.withValues(alpha: 0.5)
-                      : (isReadyToInstall
-                          ? const Color(0xFF10B981)
-                          : theme.primary),
-                  width: 1.2,
+                gradient: LinearGradient(
+                  colors: [
+                    theme.primary,
+                    theme.primary.withValues(alpha: 0.85),
+                  ],
                 ),
-                boxShadow: isError
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: (isReadyToInstall
-                                  ? const Color(0xFF10B981)
-                                  : theme.primary)
-                              .withValues(alpha: 0.24),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: theme.primary, width: 1.2),
+                boxShadow: [
+                  BoxShadow(
+                    color: theme.primary.withValues(alpha: 0.24),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  ToolerSvgIcon(
-                    kind: isReadyToInstall
-                        ? ToolerSvgKind.shieldCheck
-                        : ToolerSvgKind.cloudDownload,
+                  const ToolerSvgIcon(
+                    kind: ToolerSvgKind.cloudDownload,
                     size: 18,
-                    color: isError ? Colors.red : Colors.white,
+                    color: Colors.white,
                   ),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      buttonLabel,
+                      'Update',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w800,
-                        color: isError ? Colors.red : Colors.white,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -785,48 +723,6 @@ class _SettingsScreenState extends State<SettingsScreen>
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildUpdateStatusNote(
-    StationeryTheme theme, {
-    required AppUpdateStatus status,
-    required bool isError,
-  }) {
-    final Color noteColor = isError
-        ? Colors.red
-        : (status == AppUpdateStatus.needsPermission
-            ? const Color(0xFFF59E0B)
-            : const Color(0xFF10B981));
-    final IconData icon = isError
-        ? Icons.error_outline_rounded
-        : (status == AppUpdateStatus.needsPermission
-            ? Icons.admin_panel_settings_outlined
-            : Icons.verified_rounded);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-      decoration: BoxDecoration(
-        color: noteColor.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(color: noteColor.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: noteColor),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              _updateService.message,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: theme.text,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
