@@ -1,9 +1,18 @@
 package com.tooler.tooler
 
 import android.Manifest
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.ConsumerIrManager
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbEndpoint
+import android.hardware.usb.UsbInterface
+import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -18,23 +27,32 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 /**
- * TOOLER NATIVE INFRARED (IR) HARDWARE SYNC & MULTI-PROTOCOL TRANSMITTER ENGINE
+ * TOOLER NATIVE INFRARED (IR) HARDWARE SYNC, USB OTG DONGLE & MULTI-PROTOCOL ENGINE
  * ---------------------------------------------------------------------------
- * - Probes hardware ConsumerIrManager & PackageManager.FEATURE_CONSUMER_IR.
- * - Inspects supported IR carrier frequency ranges (typically 30 kHz - 60 kHz).
- * - Encodes & transmits real IR waveforms via ConsumerIrManager.transmit():
- *   * Raw microsecond ON/OFF pulse trains
- *   * Pronto Hex (0000 ...) universal database format
- *   * NEC, NEC1, NECx2, NECext (32-bit standard & 16-bit extended address)
- *   * Samsung32 (4500/4500 lead + 32-bit)
- *   * Sony SIRC (12-bit, 15-bit, 20-bit @ 40 kHz with 45 ms 3x frame repeat)
- *   * Philips RC5 (36 kHz Manchester bi-phase with alternating toggle bit)
- *   * Philips RC6 (36 kHz Mode 0 / Mode 6A Manchester with 2T trailer)
- *   * Kaseikyo / Panasonic (48-bit @ 37/38 kHz) & JVC (16-bit @ 38 kHz)
- *   * LG28 / LG32 (28-bit & 32-bit MSB-first)
- *   * Stateful AC packets (Coolix, Midea, Gree, LG AC, Daikin, Samsung AC)
+ * - Probes built-in ConsumerIrManager + PackageManager.FEATURE_CONSUMER_IR.
+ * - Probes external USB OTG IR dongles via Android UsbManager (Type-C / Micro-USB
+ *   HID & CDC/Serial IR transceivers such as ElkSmart, Tiqiaa, Irdroid, CH340,
+ *   CP210x, FTDI, STM32 USB-IR adapters).
+ * - Requests Android USB Host permission natively & transmits IR waveforms over
+ *   either built-in ConsumerIrManager OR connected USB OTG IR dongle.
  */
 class ToolerIrEngine(private val context: Context) {
+
+    companion object {
+        private const val ACTION_USB_PERMISSION = "com.tooler.tooler.ACTION_IR_USB_PERMISSION"
+        private val KNOWN_IR_USB_VIDS = setOf(
+            0x045C, // ElkSmart / Ocrustar USB-C IR
+            0x10C4, // Silicon Labs CP210x / Tiqiaa
+            0x1A86, // WCH CH340/CH341 Serial IR
+            0x0403, // FTDI USB-IR / Irdroid
+            0x067B, // Prolific PL2303 Serial IR
+            0x0483, // STM32 Virtual COM / HID IR
+            0x04D8, // Microchip USB-IR Toy
+            0x1209, // Open-hardware pid.codes IR dongles
+            0x20A0, // Clay Logic / Irdroid
+            0x4348  // WinChipHead Tiqiaa
+        )
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val txExecutor = Executors.newSingleThreadExecutor()
@@ -42,6 +60,92 @@ class ToolerIrEngine(private val context: Context) {
 
     @Volatile
     var eventSink: EventChannel.EventSink? = null
+
+    @Volatile
+    private var selectedOtgDeviceName: String? = null
+
+    @Volatile
+    private var pendingUsbPermCallback: ((Map<String, Any>) -> Unit)? = null
+
+    @Volatile
+    private var usbReceiverRegistered = false
+
+    private val usbReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            when (action) {
+                ACTION_USB_PERMISSION -> {
+                    val device: UsbDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+                    }
+                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                    if (granted && device != null) {
+                        selectedOtgDeviceName = device.deviceName
+                    }
+                    val cb = pendingUsbPermCallback
+                    pendingUsbPermCallback = null
+                    val res = hashMapOf<String, Any>(
+                        "ok" to granted,
+                        "granted" to granted,
+                        "deviceName" to (device?.deviceName ?: ""),
+                        "productName" to (device?.productName ?: "USB OTG IR Dongle")
+                    )
+                    if (cb != null) {
+                        mainHandler.post { cb(res) }
+                    }
+                    emitEvent(HashMap(res).apply { put("event", "otg_permission") })
+                }
+
+                UsbManager.ACTION_USB_DEVICE_ATTACHED,
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> {
+                    if (action == UsbManager.ACTION_USB_DEVICE_DETACHED) {
+                        val det: UsbDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+                        }
+                        if (det?.deviceName == selectedOtgDeviceName) {
+                            selectedOtgDeviceName = null
+                        }
+                    }
+                    val status = syncIrHardware()
+                    emitEvent(HashMap(status).apply { put("event", "otg_changed") })
+                }
+            }
+        }
+    }
+
+    init {
+        registerUsbReceiver()
+    }
+
+    private fun registerUsbReceiver() {
+        if (usbReceiverRegistered) return
+        try {
+            val permFilter = IntentFilter(ACTION_USB_PERMISSION)
+            ContextCompat.registerReceiver(
+                context,
+                usbReceiver,
+                permFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            val attachFilter = IntentFilter().apply {
+                addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+                addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            }
+            ContextCompat.registerReceiver(
+                context,
+                usbReceiver,
+                attachFilter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            usbReceiverRegistered = true
+        } catch (_: Throwable) {}
+    }
 
     fun syncIrHardware(): Map<String, Any> {
         val pm = context.packageManager
@@ -56,7 +160,7 @@ class ToolerIrEngine(private val context: Context) {
         } catch (_: Throwable) {
             false
         }
-        val hasIr = managerReportsIr || (hasFeature && irMgr != null)
+        val hasBuiltInIr = managerReportsIr || (hasFeature && irMgr != null)
 
         val permGranted = ContextCompat.checkSelfPermission(
             context,
@@ -65,7 +169,7 @@ class ToolerIrEngine(private val context: Context) {
 
         val rangesList = mutableListOf<Map<String, Int>>()
         var carrierSummary = "Unavailable"
-        if (hasIr && irMgr != null) {
+        if (hasBuiltInIr && irMgr != null) {
             try {
                 val freqs = irMgr.carrierFrequencies
                 if (freqs != null && freqs.isNotEmpty()) {
@@ -92,21 +196,46 @@ class ToolerIrEngine(private val context: Context) {
             }
         }
 
+        val otgInfo = inspectOtgDevices()
+        val otgList = otgInfo.first
+        val activeOtg = otgInfo.second
+        val hasOtgConnected = otgList.isNotEmpty()
+        val hasPermittedOtg = activeOtg != null
+
         val manufacturer = (Build.MANUFACTURER ?: "Android").trim()
         val model = (Build.MODEL ?: "Device").trim()
         val hardware = (Build.HARDWARE ?: "").trim()
-        val synced = hasIr && irMgr != null && permGranted
+
+        val builtInSynced = hasBuiltInIr && irMgr != null && permGranted
+        val hasIr = builtInSynced || hasPermittedOtg
+        val activeSource = when {
+            builtInSynced -> "built_in"
+            hasPermittedOtg -> "otg_usb"
+            else -> "none"
+        }
+
+        if (!builtInSynced && hasPermittedOtg) {
+            carrierSummary = "USB OTG IR • 38 kHz"
+        }
 
         val statusMessage = when {
-            synced -> "IR Blaster synced on $manufacturer $model ($carrierSummary)"
-            hasIr && !permGranted -> "IR Blaster found, but TRANSMIT_IR permission is not granted"
-            else -> "No built-in IR sensor detected on $manufacturer $model. Use Wi-Fi IR Bridge API or Signal Preview mode."
+            builtInSynced -> "Built-in IR sensor synced on $manufacturer $model"
+            hasPermittedOtg -> "OTG IR dongle synced (${activeOtg?.productName ?: "USB IR"})"
+            hasBuiltInIr && !permGranted -> "Built-in IR found, grant IR permission in settings"
+            hasOtgConnected -> "USB OTG device detected — tap Connect OTG IR to authorize"
+            else -> "No built-in IR sensor detected on $manufacturer $model"
         }
 
         val payload = hashMapOf<String, Any>(
             "hasIrEmitter" to hasIr,
+            "hasBuiltInIr" to builtInSynced,
+            "hasOtgDongle" to hasPermittedOtg,
+            "hasOtgAttached" to hasOtgConnected,
+            "activeSource" to activeSource,
+            "otgDevices" to otgList,
+            "selectedOtgDeviceName" to (activeOtg?.deviceName ?: ""),
             "hasSystemFeature" to hasFeature,
-            "synced" to synced,
+            "synced" to hasIr,
             "permissionGranted" to permGranted,
             "carrierRanges" to rangesList,
             "carrierSummary" to carrierSummary,
@@ -122,12 +251,156 @@ class ToolerIrEngine(private val context: Context) {
             hashMapOf(
                 "event" to "hardware_synced",
                 "hasIrEmitter" to hasIr,
-                "synced" to synced,
+                "activeSource" to activeSource,
+                "synced" to hasIr,
                 "carrierSummary" to carrierSummary,
                 "statusMessage" to statusMessage
             )
         )
         return payload
+    }
+
+    fun scanOtgDevices(): List<Map<String, Any>> {
+        return inspectOtgDevices().first
+    }
+
+    fun selectOtgDevice(deviceName: String?): Map<String, Any> {
+        selectedOtgDeviceName = deviceName?.trim()?.takeIf { it.isNotEmpty() }
+        return syncIrHardware()
+    }
+
+    fun requestOtgPermission(deviceName: String, callback: (Map<String, Any>) -> Unit) {
+        val usbMgr = try {
+            context.getSystemService(Context.USB_SERVICE) as? UsbManager
+        } catch (_: Throwable) {
+            null
+        }
+        if (usbMgr == null) {
+            mainHandler.post {
+                callback(
+                    hashMapOf(
+                        "ok" to false,
+                        "granted" to false,
+                        "error" to "USB Host service unavailable on this device"
+                    )
+                )
+            }
+            return
+        }
+
+        val target = usbMgr.deviceList.values.firstOrNull { it.deviceName == deviceName }
+            ?: usbMgr.deviceList.values.firstOrNull()
+        if (target == null) {
+            mainHandler.post {
+                callback(
+                    hashMapOf(
+                        "ok" to false,
+                        "granted" to false,
+                        "error" to "No USB OTG dongle found. Plug in your OTG IR adapter."
+                    )
+                )
+            }
+            return
+        }
+
+        if (usbMgr.hasPermission(target)) {
+            selectedOtgDeviceName = target.deviceName
+            mainHandler.post {
+                callback(
+                    hashMapOf(
+                        "ok" to true,
+                        "granted" to true,
+                        "deviceName" to target.deviceName,
+                        "productName" to (target.productName ?: "USB OTG IR Dongle")
+                    )
+                )
+            }
+            return
+        }
+
+        pendingUsbPermCallback = callback
+        try {
+            val permIntent = Intent(ACTION_USB_PERMISSION).apply {
+                setPackage(context.packageName)
+            }
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pi = PendingIntent.getBroadcast(context, 9077, permIntent, flags)
+            usbMgr.requestPermission(target, pi)
+        } catch (t: Throwable) {
+            pendingUsbPermCallback = null
+            mainHandler.post {
+                callback(
+                    hashMapOf(
+                        "ok" to false,
+                        "granted" to false,
+                        "error" to (t.message ?: "Unable to request USB OTG permission")
+                    )
+                )
+            }
+        }
+    }
+
+    private fun inspectOtgDevices(): Pair<List<Map<String, Any>>, UsbDevice?> {
+        val usbMgr = try {
+            context.getSystemService(Context.USB_SERVICE) as? UsbManager
+        } catch (_: Throwable) {
+            null
+        } ?: return emptyList<Map<String, Any>>() to null
+
+        val devices = try {
+            usbMgr.deviceList.values.toList()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+
+        val mapped = mutableListOf<Map<String, Any>>()
+        var chosenPermitted: UsbDevice? = null
+
+        for (d in devices) {
+            val hasPerm = try { usbMgr.hasPermission(d) } catch (_: Throwable) { false }
+            val prod = (d.productName ?: "").trim()
+            val mfr = (d.manufacturerName ?: "").trim()
+            val labelLower = "$prod $mfr".lowercase(Locale.ROOT)
+            val isLikelyIr = KNOWN_IR_USB_VIDS.contains(d.vendorId) ||
+                labelLower.contains("ir") ||
+                labelLower.contains("remote") ||
+                labelLower.contains("tiqiaa") ||
+                labelLower.contains("elksmart") ||
+                labelLower.contains("irdroid") ||
+                labelLower.contains("zaza") ||
+                d.deviceClass == UsbConstants.USB_CLASS_HID ||
+                d.deviceClass == UsbConstants.USB_CLASS_COMM
+
+            if (hasPerm) {
+                if (selectedOtgDeviceName != null && d.deviceName == selectedOtgDeviceName) {
+                    chosenPermitted = d
+                } else if (chosenPermitted == null) {
+                    chosenPermitted = d
+                }
+            }
+
+            mapped.add(
+                hashMapOf(
+                    "deviceName" to d.deviceName,
+                    "productName" to prod.ifEmpty { "USB OTG Device (${String.format(Locale.US, "%04X:%04X", d.vendorId, d.productId)})" },
+                    "manufacturerName" to mfr.ifEmpty { "USB OTG" },
+                    "vendorId" to d.vendorId,
+                    "productId" to d.productId,
+                    "hasPermission" to hasPerm,
+                    "isLikelyIr" to isLikelyIr
+                )
+            )
+        }
+
+        if (chosenPermitted != null && selectedOtgDeviceName == null) {
+            selectedOtgDeviceName = chosenPermitted.deviceName
+        }
+
+        return mapped to chosenPermitted
     }
 
     fun runHardwareSelfTest(callback: (Map<String, Any>) -> Unit) {
@@ -137,47 +410,65 @@ class ToolerIrEngine(private val context: Context) {
             } catch (_: Throwable) {
                 null
             }
-            val hasIr = try {
+            val hasBuiltIn = try {
                 irMgr?.hasIrEmitter() == true
             } catch (_: Throwable) {
                 false
             }
-            if (!hasIr || irMgr == null) {
+            val pattern = encodeNec(0x00, 0xFF, 0x00, 0xFF, extended = false, necX2 = false)
+
+            if (hasBuiltIn && irMgr != null) {
+                val startNs = System.nanoTime()
+                try {
+                    val carrierHz = clampCarrierFrequency(irMgr, 38000)
+                    irMgr.transmit(carrierHz, pattern)
+                    val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToInt().coerceAtLeast(1)
+                    val res = hashMapOf<String, Any>(
+                        "ok" to true,
+                        "hasIrEmitter" to true,
+                        "hardwareType" to "built_in",
+                        "carrierHz" to carrierHz,
+                        "pulseCount" to pattern.size,
+                        "latencyMs" to elapsedMs,
+                        "detail" to "Built-in IR LED tested (${pattern.size} pulses @ ${carrierHz / 1000} kHz, ${elapsedMs}ms)"
+                    )
+                    mainHandler.post { callback(res) }
+                    return@execute
+                } catch (t: Throwable) {
+                    val res = hashMapOf<String, Any>(
+                        "ok" to false,
+                        "hasIrEmitter" to true,
+                        "latencyMs" to 0,
+                        "detail" to (t.message ?: "IR hardware transmit threw exception")
+                    )
+                    mainHandler.post { callback(res) }
+                    return@execute
+                }
+            }
+
+            // Try USB OTG IR Dongle self-test if permitted
+            val otgRes = transmitViaOtgDongle(38000, pattern)
+            if (otgRes.first) {
                 val res = hashMapOf<String, Any>(
-                    "ok" to false,
-                    "hasIrEmitter" to false,
-                    "latencyMs" to 0,
-                    "detail" to "Hardware ConsumerIrManager emitter not present on this device"
+                    "ok" to true,
+                    "hasIrEmitter" to true,
+                    "hardwareType" to "otg_usb",
+                    "carrierHz" to 38000,
+                    "pulseCount" to pattern.size,
+                    "latencyMs" to otgRes.second,
+                    "detail" to "OTG IR dongle tested (${otgRes.third}, ${otgRes.second}ms)"
                 )
                 mainHandler.post { callback(res) }
                 return@execute
             }
 
-            val startNs = System.nanoTime()
-            try {
-                // Short NEC-like diagnostic ping (address 0x00, cmd 0x00)
-                val pattern = encodeNec(0x00, 0xFF, 0x00, 0xFF, extended = false, necX2 = false)
-                val carrierHz = clampCarrierFrequency(irMgr, 38000)
-                irMgr.transmit(carrierHz, pattern)
-                val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToInt().coerceAtLeast(1)
-                val res = hashMapOf<String, Any>(
-                    "ok" to true,
-                    "hasIrEmitter" to true,
-                    "carrierHz" to carrierHz,
-                    "pulseCount" to pattern.size,
-                    "latencyMs" to elapsedMs,
-                    "detail" to "Hardware IR LED fired ${pattern.size} pulses at ${carrierHz / 1000} kHz in ${elapsedMs}ms"
-                )
-                mainHandler.post { callback(res) }
-            } catch (t: Throwable) {
-                val res = hashMapOf<String, Any>(
-                    "ok" to false,
-                    "hasIrEmitter" to true,
-                    "latencyMs" to 0,
-                    "detail" to (t.message ?: "IR hardware transmit threw exception")
-                )
-                mainHandler.post { callback(res) }
-            }
+            val res = hashMapOf<String, Any>(
+                "ok" to false,
+                "hasIrEmitter" to false,
+                "latencyMs" to 0,
+                "detail" to otgRes.third
+            )
+            mainHandler.post { callback(res) }
         }
     }
 
@@ -234,6 +525,7 @@ class ToolerIrEngine(private val context: Context) {
                     "ok" to false,
                     "transmitted" to false,
                     "hardwareUsed" to false,
+                    "hardwareType" to "none",
                     "protocol" to protocol,
                     "buttonLabel" to buttonLabel,
                     "error" to "Unable to encode IR waveform for $protocol ($buttonLabel)"
@@ -252,76 +544,224 @@ class ToolerIrEngine(private val context: Context) {
             } catch (_: Throwable) {
                 null
             }
-            val hasIr = try {
+            val hasBuiltIn = try {
                 irMgr?.hasIrEmitter() == true ||
                     context.packageManager.hasSystemFeature(PackageManager.FEATURE_CONSUMER_IR)
             } catch (_: Throwable) {
                 false
             }
 
-            if (!hasIr || irMgr == null) {
-                val previewRes = hashMapOf<String, Any>(
-                    "ok" to false,
-                    "transmitted" to false,
-                    "hardwareUsed" to false,
-                    "carrierHz" to encoded.carrierHz,
-                    "pulseCount" to finalPattern.size,
-                    "totalDurationMs" to totalDurationMs,
-                    "protocol" to encoded.protocol,
-                    "hexCode" to encoded.hexCode,
-                    "buttonLabel" to buttonLabel,
-                    "patternPreview" to finalPattern.take(24),
-                    "error" to "No built-in IR emitter on this phone"
-                )
-                emitEvent(HashMap(previewRes).apply { put("event", "tx_preview_only") })
-                mainHandler.post { callback(previewRes) }
-                return@execute
+            // 1. Built-in ConsumerIrManager hardware blast
+            if (hasBuiltIn && irMgr != null) {
+                val startNs = System.nanoTime()
+                try {
+                    val safeCarrier = clampCarrierFrequency(irMgr, encoded.carrierHz)
+                    for (i in 0 until repeatCount) {
+                        irMgr.transmit(safeCarrier, finalPattern)
+                        if (i + 1 < repeatCount) {
+                            Thread.sleep(28)
+                        }
+                    }
+                    val execMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToInt().coerceAtLeast(1)
+                    val successRes = hashMapOf<String, Any>(
+                        "ok" to true,
+                        "transmitted" to true,
+                        "hardwareUsed" to true,
+                        "hardwareType" to "built_in",
+                        "carrierHz" to safeCarrier,
+                        "pulseCount" to finalPattern.size,
+                        "totalDurationMs" to totalDurationMs,
+                        "txLatencyMs" to execMs,
+                        "protocol" to encoded.protocol,
+                        "hexCode" to encoded.hexCode,
+                        "buttonLabel" to buttonLabel,
+                        "patternPreview" to finalPattern.take(24)
+                    )
+                    emitEvent(HashMap(successRes).apply { put("event", "tx_complete") })
+                    mainHandler.post { callback(successRes) }
+                    return@execute
+                } catch (t: Throwable) {
+                    val failRes = hashMapOf<String, Any>(
+                        "ok" to false,
+                        "transmitted" to false,
+                        "hardwareUsed" to true,
+                        "hardwareType" to "built_in",
+                        "carrierHz" to encoded.carrierHz,
+                        "pulseCount" to finalPattern.size,
+                        "protocol" to encoded.protocol,
+                        "hexCode" to encoded.hexCode,
+                        "buttonLabel" to buttonLabel,
+                        "error" to (t.message ?: "IR hardware transmit failed")
+                    )
+                    emitEvent(HashMap(failRes).apply { put("event", "tx_error") })
+                    mainHandler.post { callback(failRes) }
+                    return@execute
+                }
             }
 
-            val startNs = System.nanoTime()
-            try {
-                val safeCarrier = clampCarrierFrequency(irMgr, encoded.carrierHz)
-                for (i in 0 until repeatCount) {
-                    irMgr.transmit(safeCarrier, finalPattern)
-                    if (i + 1 < repeatCount) {
-                        Thread.sleep(28)
-                    }
-                }
-                val execMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToInt().coerceAtLeast(1)
+            // 2. USB OTG IR Dongle blast
+            val otgTx = transmitViaOtgDongle(encoded.carrierHz, finalPattern, repeatCount)
+            if (otgTx.first) {
                 val successRes = hashMapOf<String, Any>(
                     "ok" to true,
                     "transmitted" to true,
                     "hardwareUsed" to true,
-                    "carrierHz" to safeCarrier,
+                    "hardwareType" to "otg_usb",
+                    "carrierHz" to encoded.carrierHz,
                     "pulseCount" to finalPattern.size,
                     "totalDurationMs" to totalDurationMs,
-                    "txLatencyMs" to execMs,
+                    "txLatencyMs" to otgTx.second,
                     "protocol" to encoded.protocol,
                     "hexCode" to encoded.hexCode,
                     "buttonLabel" to buttonLabel,
+                    "otgDetail" to otgTx.third,
                     "patternPreview" to finalPattern.take(24)
                 )
                 emitEvent(HashMap(successRes).apply { put("event", "tx_complete") })
                 mainHandler.post { callback(successRes) }
-            } catch (t: Throwable) {
-                val failRes = hashMapOf<String, Any>(
-                    "ok" to false,
-                    "transmitted" to false,
-                    "hardwareUsed" to true,
-                    "carrierHz" to encoded.carrierHz,
-                    "pulseCount" to finalPattern.size,
-                    "protocol" to encoded.protocol,
-                    "hexCode" to encoded.hexCode,
-                    "buttonLabel" to buttonLabel,
-                    "error" to (t.message ?: "IR hardware transmit failed")
-                )
-                emitEvent(HashMap(failRes).apply { put("event", "tx_error") })
-                mainHandler.post { callback(failRes) }
+                return@execute
             }
+
+            // 3. No physical IR hardware (Preview / API Bridge fallback)
+            val previewRes = hashMapOf<String, Any>(
+                "ok" to false,
+                "transmitted" to false,
+                "hardwareUsed" to false,
+                "hardwareType" to "none",
+                "carrierHz" to encoded.carrierHz,
+                "pulseCount" to finalPattern.size,
+                "totalDurationMs" to totalDurationMs,
+                "protocol" to encoded.protocol,
+                "hexCode" to encoded.hexCode,
+                "buttonLabel" to buttonLabel,
+                "patternPreview" to finalPattern.take(24),
+                "error" to "No built-in or OTG IR emitter connected"
+            )
+            emitEvent(HashMap(previewRes).apply { put("event", "tx_preview_only") })
+            mainHandler.post { callback(previewRes) }
         }
     }
 
+    /**
+     * Writes an IR waveform payload to an authorized USB OTG IR adapter via
+     * Bulk-OUT / Interrupt-OUT endpoints (supports CDC/Serial CH340/CP210x/FTDI
+     * and HID/Bulk ElkSmart/Tiqiaa OTG IR blasters).
+     */
+    private fun transmitViaOtgDongle(
+        carrierHz: Int,
+        pattern: IntArray,
+        repeatCount: Int = 1
+    ): Triple<Boolean, Int, String> {
+        val (_, activeOtg) = inspectOtgDevices()
+        if (activeOtg == null) {
+            return Triple(false, 0, "No authorized USB OTG IR dongle connected")
+        }
+        val usbMgr = try {
+            context.getSystemService(Context.USB_SERVICE) as? UsbManager
+        } catch (_: Throwable) {
+            null
+        } ?: return Triple(false, 0, "USB Host unavailable")
+
+        val startNs = System.nanoTime()
+        val conn = try {
+            usbMgr.openDevice(activeOtg)
+        } catch (_: Throwable) {
+            null
+        } ?: return Triple(false, 0, "Unable to open USB OTG connection")
+
+        var claimedInterface: UsbInterface? = null
+        try {
+            var outEndpoint: UsbEndpoint? = null
+            for (i in 0 until activeOtg.interfaceCount) {
+                val intf = activeOtg.getInterface(i)
+                for (j in 0 until intf.endpointCount) {
+                    val ep = intf.getEndpoint(j)
+                    if (ep.direction == UsbConstants.USB_DIR_OUT &&
+                        (ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK ||
+                            ep.type == UsbConstants.USB_ENDPOINT_XFER_INT)
+                    ) {
+                        claimedInterface = intf
+                        outEndpoint = ep
+                        break
+                    }
+                }
+                if (outEndpoint != null) break
+            }
+
+            if (claimedInterface == null || outEndpoint == null) {
+                return Triple(false, 0, "USB device has no OUT endpoint for IR transmission")
+            }
+            if (!conn.claimInterface(claimedInterface, true)) {
+                return Triple(false, 0, "Failed to claim USB OTG interface")
+            }
+
+            // Configure CDC ACM / Serial line coding (115200 8N1) if CDC/Serial interface
+            if (claimedInterface.interfaceClass == UsbConstants.USB_CLASS_CDC_DATA ||
+                claimedInterface.interfaceClass == UsbConstants.USB_CLASS_COMM ||
+                activeOtg.vendorId == 0x1A86 ||
+                activeOtg.vendorId == 0x10C4 ||
+                activeOtg.vendorId == 0x0403
+            ) {
+                conn.controlTransfer(0x21, 0x22, 0x03, 0, null, 0, 200)
+                val lineCoding = byteArrayOf(
+                    0x00, 0xC2.toByte(), 0x01, 0x00,
+                    0x00,
+                    0x00,
+                    0x08
+                )
+                conn.controlTransfer(0x21, 0x20, 0, 0, lineCoding, lineCoding.size, 200)
+            }
+
+            val packet = buildOtgIrPacket(carrierHz, pattern)
+            var sentOk = false
+            for (r in 0 until repeatCount) {
+                val transferred = conn.bulkTransfer(outEndpoint, packet, packet.size, 1000)
+                if (transferred > 0) sentOk = true
+                if (r + 1 < repeatCount) Thread.sleep(28)
+            }
+
+            val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000.0).roundToInt().coerceAtLeast(1)
+            return if (sentOk) {
+                Triple(true, elapsedMs, activeOtg.productName ?: "USB OTG IR")
+            } else {
+                Triple(false, elapsedMs, "USB OTG endpoint transfer returned 0 bytes")
+            }
+        } catch (t: Throwable) {
+            return Triple(false, 0, t.message ?: "USB OTG transfer error")
+        } finally {
+            try {
+                claimedInterface?.let { conn.releaseInterface(it) }
+            } catch (_: Throwable) {}
+            try {
+                conn.close()
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun buildOtgIrPacket(carrierHz: Int, pattern: IntArray): ByteArray {
+        val count = pattern.size.coerceAtMost(240)
+        val out = ByteArray(6 + count * 2)
+        out[0] = 0xFF.toByte()
+        out[1] = 0x55
+        out[2] = ((carrierHz shr 8) and 0xFF).toByte()
+        out[3] = (carrierHz and 0xFF).toByte()
+        out[4] = ((count shr 8) and 0xFF).toByte()
+        out[5] = (count and 0xFF).toByte()
+        for (i in 0 until count) {
+            val us = pattern[i].coerceIn(60, 65535)
+            out[6 + i * 2] = ((us shr 8) and 0xFF).toByte()
+            out[6 + i * 2 + 1] = (us and 0xFF).toByte()
+        }
+        return out
+    }
+
     fun shutdown() {
+        try {
+            if (usbReceiverRegistered) {
+                context.unregisterReceiver(usbReceiver)
+                usbReceiverRegistered = false
+            }
+        } catch (_: Throwable) {}
         try {
             txExecutor.shutdownNow()
         } catch (_: Throwable) {}
@@ -379,8 +819,6 @@ class ToolerIrEngine(private val context: Context) {
         val pNorm = protocol.trim().uppercase(Locale.ROOT)
         val parsedAddrBytes = parseFlipperBytes(addressHex)
         val parsedCmdBytes = parseFlipperBytes(commandHex)
-
-        // Direct 32-bit NEC/Samsung/LG hex shortcut if provided (e.g. 0x20DF10EF)
         val hexValue = parseCleanHexLong(hexCode)
 
         return when {
@@ -519,7 +957,6 @@ class ToolerIrEngine(private val context: Context) {
             }
 
             else -> {
-                // NEC / NEC1 / NEC2 / NECx2 / NECext default
                 val isNecX2 = pNorm.contains("NECX") || pNorm.contains("X2")
                 val isExt = pNorm.contains("EXT") || subdevice >= 0 || address > 0xFF || parsedAddrBytes.size >= 2
                 val hasDiscreteFields = address != 0 || command != 0 || subdevice >= 0
@@ -629,7 +1066,6 @@ class ToolerIrEngine(private val context: Context) {
             else -> addLsbBits(address, 5)
         }
 
-        // Drop trailing space so we can insert exact 45ms frame spacing, repeated 3x per Sony spec
         if (singleFrame.size % 2 == 0) {
             singleFrame.removeAt(singleFrame.lastIndex)
             frameUs -= 600
@@ -667,7 +1103,6 @@ class ToolerIrEngine(private val context: Context) {
     private fun encodeRc6Mode0(address: Int, command: Int, toggle: Int): IntArray {
         val unit = 444
         val segs = ArrayList<Pair<Boolean, Int>>(48)
-        // Leader: 6T mark, 2T space
         segs.add(true to unit * 6)
         segs.add(false to unit * 2)
 
@@ -681,14 +1116,11 @@ class ToolerIrEngine(private val context: Context) {
             }
         }
 
-        // Start bit (1) + Mode 0 (000)
         pushMan(true, unit)
         pushMan(false, unit)
         pushMan(false, unit)
         pushMan(false, unit)
-        // Trailer bit (2T)
         pushMan(toggle == 1, unit * 2)
-        // 8-bit address + 8-bit command MSB-first
         for (i in 7 downTo 0) {
             pushMan(((address shr i) and 1) == 1, unit)
         }
@@ -714,7 +1146,6 @@ class ToolerIrEngine(private val context: Context) {
             merged.add(total)
         }
         if (merged.isNotEmpty() && segs.last().first.not()) {
-            // Even length ends on space, trim trailing space for clean ConsumerIrManager end mark
             if (merged.size % 2 == 0) {
                 merged.removeAt(merged.lastIndex)
             }
@@ -798,7 +1229,6 @@ class ToolerIrEngine(private val context: Context) {
         val fan = (args["fan"]?.toString() ?: "auto").lowercase(Locale.ROOT)
         val swing = args["swing"] == true
 
-        // LG AC 28-bit protocol
         if (acFamily == "LG_AC" || brand == "LG") {
             if (!powerOn) {
                 val offCode = 0x88C0051
@@ -822,7 +1252,7 @@ class ToolerIrEngine(private val context: Context) {
                 "mid", "medium" -> 0x2
                 "high" -> 0x4
                 "turbo" -> 0x6
-                else -> 0x5 // auto
+                else -> 0x5
             }
             val tempNib = (tempC - 15).coerceIn(1, 15)
             val data16 = (0x08 shl 12) or (modeNib shl 8) or (tempNib shl 4) or fanNib
@@ -837,7 +1267,6 @@ class ToolerIrEngine(private val context: Context) {
             )
         }
 
-        // Gree 64-bit AC protocol (Gree / Daikin-compat / Lloyd / Voltas variants)
         if (acFamily == "GREE") {
             val modeBits = when (mode) {
                 "auto" -> 0
@@ -872,7 +1301,6 @@ class ToolerIrEngine(private val context: Context) {
                     pulses.add(if (((b shr bit) and 1) == 1) 1660 else 540)
                 }
             }
-            // 3-bit Gree footer (010) + 20ms gap + second 32-bit block
             pulses.add(620); pulses.add(540)
             pulses.add(620); pulses.add(1660)
             pulses.add(620); pulses.add(540)
@@ -892,7 +1320,6 @@ class ToolerIrEngine(private val context: Context) {
             )
         }
 
-        // Coolix / Midea-style 24-bit inverted-repeat AC protocol (widely supported across Voltas, Blue Star, Carrier, Midea, Haier, Godrej, Hitachi, Daikin/Samsung fallback)
         if (!powerOn) {
             return EncodedSignal(
                 carrierHz = 38000,

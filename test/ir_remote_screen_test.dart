@@ -161,13 +161,11 @@ data: 9000 4500 560 560 560 1690 560
     expect(profile, isNotNull);
     expect(profile!.buttons.length, 1);
 
-    // Second fetch should hit SharedPreferences cache without network call
     final reqCountBeforeCache = requests.length;
     final cachedProfile = await service.fetchCloudIrdbProfile(matches.first);
     expect(cachedProfile, isNotNull);
     expect(requests.length, reqCountBeforeCache);
 
-    // Dispatch button through custom API bridge fallback (no native IR in unit test)
     const cfg = IrBackendConfig(
       customApiUrl: 'https://ir-bridge.example.com/api/ir',
       relayMode: IrRelayMode.apiBridgeFallback,
@@ -183,7 +181,7 @@ data: 9000 4500 560 560 560 1690 560
   });
 
   testWidgets(
-      'IrRemoteScreen syncs IR hardware, transmits TV & AC signals, and pairs/saves remotes',
+      'Built-in IR device skips warning, directly shows options, controls TV/AC & saves remote',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -196,25 +194,15 @@ data: 9000 4500 560 560 560 1690 560
         case 'syncIrHardware':
           return <String, dynamic>{
             'hasIrEmitter': true,
-            'hasSystemFeature': true,
+            'hasBuiltInIr': true,
+            'hasOtgDongle': false,
+            'activeSource': 'built_in',
             'synced': true,
             'permissionGranted': true,
-            'carrierRanges': [
-              {'minHz': 30000, 'maxHz': 60000},
-            ],
-            'carrierSummary': '30–60 kHz • 38 kHz Nominal',
+            'carrierSummary': '30–60 kHz',
             'deviceManufacturer': 'Xiaomi',
             'deviceModel': 'Redmi Note 13 Pro',
-            'hardwareChipset': 'qcom',
-            'statusMessage': 'IR Blaster synced on Xiaomi Redmi Note 13 Pro',
-            'syncedAtIso': '2026-12-10T08:00:00.000Z',
-          };
-        case 'runHardwareSelfTest':
-          return <String, dynamic>{
-            'ok': true,
-            'hasIrEmitter': true,
-            'latencyMs': 11,
-            'detail': 'Hardware IR LED fired 68 pulses at 38 kHz in 11ms',
+            'statusMessage': 'Built-in IR sensor synced on Xiaomi Redmi Note 13 Pro',
           };
         case 'transmitSignal':
           final args = Map<String, dynamic>.from(call.arguments as Map);
@@ -223,14 +211,14 @@ data: 9000 4500 560 560 560 1690 560
             'ok': true,
             'transmitted': true,
             'hardwareUsed': true,
-            'carrierHz': args['txMode'] == 'ac_state' ? 38000 : (args['carrierHz'] ?? 38000),
+            'hardwareType': 'built_in',
+            'carrierHz': 38000,
             'pulseCount': 68,
             'totalDurationMs': 67,
             'txLatencyMs': 9,
             'protocol': args['protocol'] ?? 'Samsung32',
             'hexCode': args['hexCode'] ?? '0x070702FD',
             'buttonLabel': args['buttonLabel'] ?? 'Power',
-            'patternPreview': [4500, 4500, 560, 1690, 560, 560],
           };
       }
       return null;
@@ -248,65 +236,147 @@ data: 9000 4500 560 560 560 1690 560
     );
     await tester.pumpAndSettle();
 
-    // 1. Hardware IR Sensor sync banner is shown immediately
-    expect(find.text('IR SENSOR SYNCED'), findsOneWidget);
-    expect(find.textContaining('30–60 kHz'), findsOneWidget);
+    // Skips warning directly into Device & Brand Options
+    expect(find.byKey(const ValueKey('ir_warning_view')), findsNothing);
+    expect(find.text('Choose Home Device'), findsOneWidget);
+    expect(find.textContaining('IR Synced'), findsOneWidget);
 
-    // 2. Tap Power button -> transmits Samsung32 IR pulse
+    // Tap Samsung TV card -> opens Samsung TV Remote
+    await tester.tap(find.text('Samsung').first);
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('ir_btn_power')));
     await tester.pumpAndSettle();
     expect(txCalls.length, 1);
     expect(txCalls.last['buttonLabel'], 'Power');
-    expect(find.textContaining('Blasted "Power" via IR Sensor'), findsOneWidget);
+    expect(find.text('Sent "Power" via IR Sensor'), findsOneWidget);
 
-    // 3. Re-sync & Self-test IR LED
-    await tester.tap(find.byKey(const ValueKey('ir_sync_btn')));
+    // Save remote
+    await tester.tap(find.byKey(const ValueKey('ir_save_active_btn')));
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Hardware IR LED fired 68 pulses at 38 kHz in 11ms'),
-      findsOneWidget,
-    );
-
-    // 4. Switch to Brands & Cloud tab, search Daikin AC, open AC remote & adjust temp
-    await tester.tap(find.byKey(const ValueKey('ir_tab_brands')));
+    await tester.tap(find.byKey(const ValueKey('ir_confirm_save_btn')));
     await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byKey(const ValueKey('ir_brand_search_field')),
-      'Daikin',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Daikin (AC)'), findsNWidgets(2));
+    final saved = await IrRemoteService().loadSavedRemotes();
+    expect(saved.length, 1);
+    expect(saved.first.profile.brand, 'Samsung');
 
-    await tester.tap(find.text('Daikin (AC)').first);
+    // Back to brand picker, select AC -> Daikin -> Temp +
+    await tester.tap(find.byKey(const ValueKey('ir_back_to_brands_btn')));
     await tester.pumpAndSettle();
 
-    // AC remote LCD starts at 24°C; tap Temp + -> 25°C & dispatches stateful AC packet
+    await tester.tap(find.byKey(const ValueKey('ir_cat_ac')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Daikin').first);
+    await tester.pumpAndSettle();
+
     expect(find.text('24'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('ir_ac_temp_up')));
     await tester.pumpAndSettle();
     expect(find.text('25'), findsOneWidget);
     expect(txCalls.last['txMode'], 'ac_state');
     expect(txCalls.last['tempC'], 25);
-
-    // 5. Switch to Pair Wizard tab, test power, and save remote
-    await tester.tap(find.byKey(const ValueKey('ir_tab_wizard')));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('ir_wizard_test_power_btn')));
-    await tester.pumpAndSettle();
-    expect(find.text('It Responded! Save & Open Remote'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('ir_wizard_save_btn')));
-    await tester.pumpAndSettle();
-
-    final saved = await IrRemoteService().loadSavedRemotes();
-    expect(saved.length, 1);
-    expect(saved.first.roomLabel, 'Living Room');
   });
 
   testWidgets(
-      'IrRemoteScreen handles devices without built-in IR sensor and routes via HTTPS API Bridge',
+      'No built-in IR shows simple warning, allows connecting USB OTG IR dongle, and blasts via OTG',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    bool otgPermGranted = false;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(irMethodChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'syncIrHardware':
+        case 'selectOtgDevice':
+          return <String, dynamic>{
+            'hasIrEmitter': otgPermGranted,
+            'hasBuiltInIr': false,
+            'hasOtgDongle': otgPermGranted,
+            'hasOtgAttached': true,
+            'activeSource': otgPermGranted ? 'otg_usb' : 'none',
+            'synced': otgPermGranted,
+            'otgDevices': [
+              {
+                'deviceName': '/dev/bus/usb/001/002',
+                'productName': 'USB-C IR Blaster',
+                'manufacturerName': 'ElkSmart',
+                'vendorId': 0x045C,
+                'productId': 0x0195,
+                'hasPermission': otgPermGranted,
+                'isLikelyIr': true,
+              }
+            ],
+            'carrierSummary': otgPermGranted ? 'USB OTG IR • 38 kHz' : 'Unavailable',
+            'statusMessage': otgPermGranted
+                ? 'OTG IR dongle synced (USB-C IR Blaster)'
+                : 'No built-in IR sensor detected on Google Pixel 9',
+          };
+        case 'requestOtgPermission':
+          otgPermGranted = true;
+          return <String, dynamic>{
+            'ok': true,
+            'granted': true,
+            'deviceName': '/dev/bus/usb/001/002',
+            'productName': 'USB-C IR Blaster',
+          };
+        case 'transmitSignal':
+          final args = Map<String, dynamic>.from(call.arguments as Map);
+          return <String, dynamic>{
+            'ok': true,
+            'transmitted': true,
+            'hardwareUsed': true,
+            'hardwareType': 'otg_usb',
+            'carrierHz': 38000,
+            'pulseCount': 68,
+            'totalDurationMs': 67,
+            'txLatencyMs': 12,
+            'protocol': args['protocol'] ?? 'Samsung32',
+            'hexCode': '0x070702FD',
+            'buttonLabel': args['buttonLabel'] ?? 'Power',
+          };
+      }
+      return null;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(12),
+            child: IrRemoteScreen(theme: lightTheme),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Simple warning shown + USB OTG Dongle + Continue button
+    expect(find.byKey(const ValueKey('ir_warning_view')), findsOneWidget);
+    expect(find.text('No IR Sensor Found'), findsOneWidget);
+    expect(find.text('USB-C IR Blaster'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ir_warning_continue_btn')), findsOneWidget);
+
+    // Connect OTG dongle -> transitions directly into main IR Remote options
+    await tester.tap(find.byKey(const ValueKey('ir_otg_connect_btn_0')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('ir_warning_view')), findsNothing);
+    expect(find.text('OTG IR Synced'), findsOneWidget);
+    expect(find.text('Choose Home Device'), findsOneWidget);
+
+    await tester.tap(find.text('Samsung').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ir_btn_power')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sent "Power" via OTG IR'), findsOneWidget);
+  });
+
+  testWidgets(
+      'No IR sensor warning Continue button opens full IR Remote section and routes via HTTPS API Bridge',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -326,14 +396,13 @@ data: 9000 4500 560 560 560 1690 560
       if (call.method == 'syncIrHardware') {
         return <String, dynamic>{
           'hasIrEmitter': false,
-          'hasSystemFeature': false,
+          'hasBuiltInIr': false,
+          'hasOtgDongle': false,
+          'activeSource': 'none',
           'synced': false,
-          'permissionGranted': true,
+          'otgDevices': const [],
           'carrierSummary': 'Unavailable',
-          'deviceManufacturer': 'Google',
-          'deviceModel': 'Pixel 9',
-          'statusMessage':
-              'No built-in IR sensor detected on Google Pixel 9. Use Wi-Fi IR Bridge API or Signal Preview mode.',
+          'statusMessage': 'No built-in IR sensor detected on Google Pixel 9',
         };
       }
       if (call.method == 'transmitSignal') {
@@ -341,13 +410,14 @@ data: 9000 4500 560 560 560 1690 560
           'ok': false,
           'transmitted': false,
           'hardwareUsed': false,
+          'hardwareType': 'none',
           'carrierHz': 38000,
           'pulseCount': 68,
           'totalDurationMs': 67,
           'protocol': 'Samsung32',
           'hexCode': '0x070702FD',
           'buttonLabel': 'Power',
-          'error': 'No built-in IR emitter on this phone',
+          'error': 'No built-in or OTG IR emitter connected',
         };
       }
       return null;
@@ -365,9 +435,16 @@ data: 9000 4500 560 560 560 1690 560
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('NO BUILT-IN IR SENSOR'), findsOneWidget);
+    expect(find.text('No IR Sensor Found'), findsOneWidget);
 
-    // Open API Backend sheet and configure HTTPS IR bridge
+    // User taps Continue below warning
+    await tester.tap(find.byKey(const ValueKey('ir_warning_continue_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose Home Device'), findsOneWidget);
+    expect(find.text('No IR Sensor (Preview / API)'), findsOneWidget);
+
+    // Open API settings & save HTTPS IR Bridge
     await tester.tap(find.byKey(const ValueKey('ir_backend_btn')));
     await tester.pumpAndSettle();
 
@@ -380,7 +457,9 @@ data: 9000 4500 560 560 560 1690 560
     await tester.tap(find.byKey(const ValueKey('ir_api_save_btn')));
     await tester.pumpAndSettle();
 
-    // Tap Power -> falls back cleanly to configured API Bridge
+    await tester.tap(find.text('Samsung').first);
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('ir_btn_power')));
     await tester.pumpAndSettle();
 

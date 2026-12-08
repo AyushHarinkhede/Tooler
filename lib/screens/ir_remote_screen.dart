@@ -12,13 +12,20 @@ import '../services/sound_service.dart';
 import '../theme/stationery_theme.dart';
 import '../widgets_3d/bouncy_tap.dart';
 
+enum _IrScreenPhase {
+  scanning,
+  noIrWarning,
+  ready,
+}
+
 /// ---------------------------------------------------------------------------
 /// TOOLER IR REMOTE & UNIVERSAL HOME DEVICE CONTROLLER
 /// ---------------------------------------------------------------------------
-/// - First probes & syncs device hardware IR Blaster (ConsumerIrManager)
-/// - Supports 7 home device categories & 55+ built-in Indian/global brands
-/// - Multi-tier backend: Native IR Engine + Cloud IRDB API + Flipper-IRDB API +
-///   Custom Wi-Fi IR Bridge / REST Webhook API + Universal Code Importer
+/// 1. First scans & syncs device IR hardware (Built-in IR Blaster or USB OTG IR).
+/// 2. If found -> opens the Device & Brand options directly.
+/// 3. If not found -> shows a simple clean warning + OTG IR Dongle scan/connect
+///    + a "Continue" button so users can still inspect or use API/OTG mode.
+/// 4. Simple, ergonomic Remote UI supporting every major home device & brand.
 /// ---------------------------------------------------------------------------
 class IrRemoteScreen extends StatefulWidget {
   final StationeryTheme theme;
@@ -41,17 +48,18 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
   late final AnimationController _ledPulseCtrl;
   late final AnimationController _scanCtrl;
 
-  // 0: Remote Controller, 1: All Brands & Cloud API, 2: Pair & Sync Wizard
-  int _activeTab = 0;
+  _IrScreenPhase _phase = _IrScreenPhase.scanning;
+  bool _showingRemotePad = false;
 
   IrHardwareStatus _hwStatus = const IrHardwareStatus();
   bool _isSyncingHw = true;
-  String? _hwSelfTestBanner;
+  bool _isConnectingOtg = false;
 
   IrBackendConfig _backendConfig = const IrBackendConfig();
   List<SavedIrRemote> _savedRemotes = [];
 
-  // Active remote in controller tab
+  // Active device browsing & remote controller state
+  IrDeviceCategory _selectedCategory = IrDeviceCategory.tv;
   late IrRemoteProfile _activeProfile;
   SavedIrRemote? _activeSavedRemote;
   IrAcState _acState = const IrAcState();
@@ -62,21 +70,13 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
   IrTransmitResult? _lastTxResult;
   bool _isBlasting = false;
 
-  // Brands & Cloud explorer state
-  IrDeviceCategory? _filterCategory;
+  // Brand search & Cloud IRDB / Flipper-IRDB state
   final TextEditingController _brandSearchCtrl = TextEditingController();
   String _brandSearch = '';
   bool _isSyncingCloud = false;
   String? _cloudStatusBanner;
   List<IrCloudEntry> _cloudMatches = [];
   bool _loadingCloudProfile = false;
-
-  // Pair & Sync Wizard state
-  IrDeviceCategory _wizardCategory = IrDeviceCategory.tv;
-  String _wizardBrand = 'Samsung';
-  int _wizardProfileIdx = 0;
-  String _wizardRoom = 'Living Room';
-  bool _wizardTested = false;
 
   StreamSubscription<Map<String, dynamic>>? _hwEventSub;
 
@@ -88,11 +88,11 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
 
     _ledPulseCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 520),
+      duration: const Duration(milliseconds: 480),
     );
     _scanCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 1200),
     )..repeat();
 
     _activeProfile = IrRemoteCatalog.allProfiles.first;
@@ -105,8 +105,11 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
 
     _hwEventSub = _service.hardwareEvents.listen((ev) {
       if (!mounted) return;
-      if (ev['event'] == 'tx_complete') {
+      final kind = ev['event']?.toString() ?? '';
+      if (kind == 'tx_complete') {
         _ledPulseCtrl.forward(from: 0.0);
+      } else if (kind == 'otg_changed') {
+        _syncHardware(openOnSuccess: true);
       }
     });
 
@@ -125,8 +128,8 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _syncHardware(runSelfTest: false);
+    if (state == AppLifecycleState.resumed && _phase != _IrScreenPhase.scanning) {
+      _syncHardware(openOnSuccess: _phase == _IrScreenPhase.noIrWarning);
     }
   }
 
@@ -141,44 +144,76 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
 
     if (!mounted) return;
     _scanCtrl.stop();
+
+    final bool hasHardware = hw.hasIrEmitter && hw.synced;
     setState(() {
       _backendConfig = config;
       _savedRemotes = saved;
       _hwStatus = hw;
       _isSyncingHw = false;
+      _phase = hasHardware ? _IrScreenPhase.ready : _IrScreenPhase.noIrWarning;
       if (saved.isNotEmpty) {
         _activeSavedRemote = saved.first;
         _activeProfile = saved.first.profile;
         _acState = saved.first.acState;
+        _selectedCategory = saved.first.profile.category;
       }
     });
   }
 
-  Future<void> _syncHardware({bool runSelfTest = true}) async {
+  Future<void> _syncHardware({bool openOnSuccess = false}) async {
     SoundService().playClick();
     _scanCtrl.repeat();
-    setState(() {
-      _isSyncingHw = true;
-      _hwSelfTestBanner = null;
-    });
+    setState(() => _isSyncingHw = true);
 
     final hw = await _service.syncHardware();
-    String? testMsg;
-    if (runSelfTest && hw.hasIrEmitter && hw.synced) {
-      final test = await _service.runHardwareSelfTest();
-      testMsg = test.detail;
-      if (test.ok) {
-        SoundService().playSuccess();
-        _ledPulseCtrl.forward(from: 0.0);
-      }
-    }
-
     if (!mounted) return;
     _scanCtrl.stop();
+
+    final bool hasHardware = hw.hasIrEmitter && hw.synced;
     setState(() {
       _hwStatus = hw;
       _isSyncingHw = false;
-      _hwSelfTestBanner = testMsg;
+      if (hasHardware && (openOnSuccess || _phase != _IrScreenPhase.ready)) {
+        _phase = _IrScreenPhase.ready;
+      }
+    });
+  }
+
+  Future<void> _connectOtgDongle(IrOtgDevice device) async {
+    SoundService().playClick();
+    setState(() => _isConnectingOtg = true);
+
+    final perm = await _service.requestOtgPermission(device.deviceName);
+    final hw = await _service.selectOtgDevice(
+      perm.granted ? perm.deviceName : null,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _isConnectingOtg = false;
+      _hwStatus = hw;
+      if (hw.hasIrEmitter && hw.synced) {
+        SoundService().playSuccess();
+        _phase = _IrScreenPhase.ready;
+      }
+    });
+
+    if (perm.granted) {
+      _showToast('OTG IR dongle connected (${perm.productName})');
+    } else {
+      _showToast(
+        perm.error ?? 'USB OTG permission denied',
+        isError: true,
+      );
+    }
+  }
+
+  void _continueWithoutIr() {
+    SoundService().playClick();
+    _scanCtrl.stop();
+    setState(() {
+      _phase = _IrScreenPhase.ready;
     });
   }
 
@@ -189,8 +224,8 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     }
     _cloudMatches = _service.searchCloudIndex(
       _brandSearch,
-      category: _filterCategory,
-      limit: 40,
+      category: _brandSearch.isEmpty ? _selectedCategory : null,
+      limit: 30,
     );
   }
 
@@ -198,7 +233,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     SoundService().playClick();
     setState(() {
       _isSyncingCloud = true;
-      _cloudStatusBanner = 'Connecting to Cloud IRDB & Flipper-IRDB APIs...';
+      _cloudStatusBanner = 'Searching online IRDB & Flipper-IRDB...';
     });
 
     final irdbRes = await _service.syncCloudIrdbIndex(forceRefresh: true);
@@ -206,7 +241,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     if (_backendConfig.flipperCloudEnabled && _brandSearch.isNotEmpty) {
       flipperHits = await _service.searchFlipperCloud(
         brandQuery: _brandSearch,
-        category: _filterCategory ?? IrDeviceCategory.tv,
+        category: _selectedCategory,
       );
     }
 
@@ -218,7 +253,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
         _cloudMatches = [...flipperHits, ..._cloudMatches];
       }
       _cloudStatusBanner = irdbRes.ok
-          ? '${irdbRes.message}${flipperHits.isNotEmpty ? " + ${flipperHits.length} Flipper .ir" : ""}'
+          ? '${irdbRes.totalEntries} online remotes ready'
           : irdbRes.message;
     });
   }
@@ -235,29 +270,54 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     setState(() => _loadingCloudProfile = false);
 
     if (profile == null) {
-      _showToast('Unable to download remote map for ${entry.brand}', isError: true);
+      _showToast('Unable to load ${entry.brand} remote', isError: true);
       return;
     }
     SoundService().playSuccess();
-    _selectProfile(profile, switchToRemoteTab: true);
-    _showToast('Loaded ${profile.brand} (${profile.buttons.length} IR keys)');
+    _openProfileInRemote(profile);
   }
 
-  void _selectProfile(
+  void _openProfileInRemote(
     IrRemoteProfile profile, {
     SavedIrRemote? savedRef,
-    bool switchToRemoteTab = true,
   }) {
     setState(() {
       _activeProfile = profile;
       _activeSavedRemote = savedRef;
       _acState = savedRef?.acState ?? const IrAcState();
+      _selectedCategory = profile.category;
       _showNumpad = false;
       _showExtraKeys = profile.source != 'built_in';
-      if (switchToRemoteTab) {
-        _activeTab = 0;
-      }
+      _lastTxResult = null;
+      _showingRemotePad = true;
     });
+  }
+
+  void _openBrand(String brand, IrDeviceCategory category) {
+    SoundService().playClick();
+    final profiles = IrRemoteCatalog.profilesForBrand(
+      brand: brand,
+      category: category,
+    );
+    if (profiles.isEmpty) return;
+    _openProfileInRemote(profiles.first);
+  }
+
+  void _cycleCodeSet() {
+    final siblings = IrRemoteCatalog.profilesForBrand(
+      brand: _activeProfile.brand,
+      category: _activeProfile.category,
+    );
+    if (siblings.length <= 1) return;
+    SoundService().playClick();
+    final curIdx = siblings.indexWhere((p) => p.id == _activeProfile.id);
+    final nextIdx = ((curIdx < 0 ? 0 : curIdx) + 1) % siblings.length;
+    setState(() {
+      _activeProfile = siblings[nextIdx];
+      _activeSavedRemote = null;
+      _showNumpad = false;
+    });
+    _showToast('Switched to Code Set ${nextIdx + 1} of ${siblings.length}');
   }
 
   Future<void> _blastButton(IrSignalButton button) async {
@@ -279,7 +339,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
       _isBlasting = false;
       _lastTxResult = res;
     });
-
     await _incrementSavedBlastStats();
   }
 
@@ -306,7 +365,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
       _isBlasting = false;
       _lastTxResult = res;
     });
-
     await _incrementSavedBlastStats(updatedAcState: nextState);
   }
 
@@ -326,7 +384,10 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     await _service.saveRemotes(_savedRemotes);
   }
 
-  Future<void> _saveCurrentProfile({String room = 'Living Room', String customTitle = ''}) async {
+  Future<void> _saveCurrentRemote({
+    String room = 'Living Room',
+    String customTitle = '',
+  }) async {
     SoundService().playSuccess();
     final now = DateTime.now();
     final saved = SavedIrRemote(
@@ -343,7 +404,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
       _activeSavedRemote = saved;
     });
     await _service.saveRemotes(_savedRemotes);
-    _showToast('Saved ${saved.displayTitle} to My Remotes');
+    _showToast('Saved ${saved.displayTitle}');
   }
 
   Future<void> _deleteSavedRemote(SavedIrRemote item) async {
@@ -351,29 +412,11 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     setState(() {
       _savedRemotes.removeWhere((r) => r.id == item.id);
       if (_activeSavedRemote?.id == item.id) {
-        _activeSavedRemote = _savedRemotes.isNotEmpty ? _savedRemotes.first : null;
-        if (_activeSavedRemote != null) {
-          _activeProfile = _activeSavedRemote!.profile;
-          _acState = _activeSavedRemote!.acState;
-        }
+        _activeSavedRemote = null;
       }
     });
     await _service.saveRemotes(_savedRemotes);
     _showToast('Removed ${item.displayTitle}');
-  }
-
-  void _cycleBrandProfile(int delta) {
-    final siblingProfiles = IrRemoteCatalog.profilesForBrand(
-      brand: _activeProfile.brand,
-      category: _activeProfile.category,
-    );
-    if (siblingProfiles.length <= 1) return;
-    SoundService().playClick();
-    final curIdx = siblingProfiles.indexWhere((p) => p.id == _activeProfile.id);
-    final nextIdx =
-        ((curIdx < 0 ? 0 : curIdx) + delta) % siblingProfiles.length;
-    final resolvedIdx = nextIdx < 0 ? siblingProfiles.length - 1 : nextIdx;
-    _selectProfile(siblingProfiles[resolvedIdx], switchToRemoteTab: false);
   }
 
   void _showToast(String msg, {bool isError = false}) {
@@ -405,182 +448,179 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     final theme = widget.theme;
     final isDark = theme.isDark;
 
-    return Column(
-      children: [
-        // 1. Hardware IR Sensor Sync Banner + Backend Pill
-        _buildHardwareSyncBanner(theme, isDark),
-        const SizedBox(height: 12),
-
-        // 2. Clean 3-Mode Tab Bar
-        _buildTabBar(theme, isDark),
-        const SizedBox(height: 12),
-
-        // 3. Active Tab Content
-        Expanded(
-          child: IndexedStack(
-            index: _activeTab,
-            children: [
-              _buildRemoteControllerTab(theme, isDark),
-              _buildBrandsAndCloudTab(theme, isDark),
-              _buildPairWizardTab(theme, isDark),
-            ],
-          ),
-        ),
-      ],
-    );
+    switch (_phase) {
+      case _IrScreenPhase.scanning:
+        return _buildScanningGate(theme);
+      case _IrScreenPhase.noIrWarning:
+        return _buildNoIrWarningView(theme, isDark);
+      case _IrScreenPhase.ready:
+        return Column(
+          children: [
+            _buildCompactStatusBar(theme, isDark),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _showingRemotePad
+                  ? _buildRemotePadView(theme, isDark)
+                  : _buildDeviceAndBrandHome(theme, isDark),
+            ),
+          ],
+        );
+    }
   }
 
-  Widget _buildHardwareSyncBanner(StationeryTheme theme, bool isDark) {
-    final bool hasIr = _hwStatus.hasIrEmitter && _hwStatus.synced;
-    final Color statusColor = _isSyncingHw
-        ? theme.primary
-        : (hasIr ? const Color(0xFF10B981) : const Color(0xFFF59E0B));
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: statusColor.withValues(alpha: isDark ? 0.45 : 0.35),
-          width: 1.3,
+  // -------------------------------------------------------------------------
+  // 1. PRE-SYNC GATE: FINDING & SYNCING IR SENSOR
+  // -------------------------------------------------------------------------
+  Widget _buildScanningGate(StationeryTheme theme) {
+    return Center(
+      key: const ValueKey('ir_scanning_view'),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        decoration: BoxDecoration(
+          color: theme.cardBg,
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: theme.border),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: statusColor.withValues(alpha: 0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              // Animated IR LED Pulse Emitter Emblem
-              AnimatedBuilder(
-                animation: Listenable.merge([_ledPulseCtrl, _scanCtrl]),
-                builder: (context, _) {
-                  final pulse = _ledPulseCtrl.isAnimating
-                      ? math.sin(_ledPulseCtrl.value * math.pi)
-                      : (_isSyncingHw ? 0.5 + 0.5 * math.sin(_scanCtrl.value * math.pi * 2) : 0.0);
-                  return Container(
-                    width: 42,
-                    height: 42,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedBuilder(
+              animation: _scanCtrl,
+              builder: (context, _) {
+                final scale = 1.0 + 0.10 * math.sin(_scanCtrl.value * math.pi * 2);
+                return Transform.scale(
+                  scale: scale,
+                  child: Container(
+                    width: 68,
+                    height: 68,
                     decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.14 + pulse * 0.18),
+                      color: theme.primary.withValues(alpha: 0.14),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: statusColor.withValues(alpha: 0.5 + pulse * 0.4),
-                        width: 1.5,
+                        color: theme.primary.withValues(alpha: 0.45),
+                        width: 1.6,
                       ),
                     ),
                     child: Icon(
-                      hasIr
-                          ? Icons.settings_remote_rounded
-                          : (_isSyncingHw
-                              ? Icons.wifi_tethering_rounded
-                              : Icons.sensors_off_rounded),
-                      color: statusColor,
-                      size: 21,
+                      Icons.settings_remote_rounded,
+                      color: theme.primary,
+                      size: 32,
                     ),
-                  );
-                },
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Finding IR Sensor...',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: theme.text,
               ),
-              const SizedBox(width: 12),
-              Expanded(
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Syncing built-in IR blaster & USB OTG',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: theme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 2. SIMPLE WARNING VIEW (WHEN NO IR SENSOR IS FOUND) + OTG + CONTINUE
+  // -------------------------------------------------------------------------
+  Widget _buildNoIrWarningView(StationeryTheme theme, bool isDark) {
+    const warnColor = Color(0xFFF59E0B);
+    final otgDevices = _hwStatus.otgDevices;
+
+    return Center(
+      key: const ValueKey('ir_warning_view'),
+      child: SingleChildScrollView(
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: theme.cardBg,
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(
+              color: warnColor.withValues(alpha: isDark ? 0.45 : 0.4),
+              width: 1.4,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: warnColor.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.warning_amber_rounded,
+                  color: warnColor,
+                  size: 34,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'No IR Sensor Found',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: theme.text,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Built-in IR blaster is not available on this device.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: theme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // USB OTG External IR Dongle Box
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: theme.lavenderBubble,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: theme.border),
+                ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _isSyncingHw
-                                ? 'SYNCING IR SENSOR...'
-                                : (hasIr
-                                    ? 'IR SENSOR SYNCED'
-                                    : 'NO BUILT-IN IR SENSOR'),
-                            style: GoogleFonts.jetBrainsMono(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: statusColor,
-                              letterSpacing: 0.4,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        if (_hwStatus.carrierSummary.isNotEmpty && hasIr)
-                          Flexible(
-                            child: Text(
-                              _hwStatus.carrierSummary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: theme.textSecondary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      _hwSelfTestBanner ?? _hwStatus.statusMessage,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.5,
-                        height: 1.3,
-                        fontWeight: FontWeight.w600,
-                        color: theme.text,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: BouncyTap(
-                  key: const ValueKey('ir_sync_btn'),
-                  onTap: _isSyncingHw ? null : () => _syncHardware(runSelfTest: true),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: theme.lavenderBubble,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: theme.border),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
                         Icon(
-                          Icons.sync_rounded,
-                          size: 15,
+                          Icons.usb_rounded,
+                          size: 20,
                           color: theme.primary,
                         ),
-                        const SizedBox(width: 6),
-                        Flexible(
+                        const SizedBox(width: 8),
+                        Expanded(
                           child: Text(
-                            hasIr ? 'Re-Sync & Test IR' : 'Sync IR Sensor',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            otgDevices.isEmpty
+                                ? 'Using an external USB OTG IR dongle?'
+                                : 'USB OTG Device Found',
                             style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w700,
                               color: theme.text,
                             ),
@@ -588,203 +628,364 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                         ),
                       ],
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: BouncyTap(
-                  key: const ValueKey('ir_backend_btn'),
-                  onTap: _openBackendSettingsSheet,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: theme.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: theme.primary.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.api_rounded,
-                          size: 15,
-                          color: theme.primary,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'API Backend (${_backendConfig.activeEngineCount})',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: theme.primary,
-                            ),
+                    if (otgDevices.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      ...otgDevices.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final dev = entry.value;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      dev.productName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${dev.manufacturerName} · ${dev.vidPidHex}',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 10,
+                                        color: theme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              BouncyTap(
+                                key: ValueKey('ir_otg_connect_btn_$idx'),
+                                onTap: _isConnectingOtg
+                                    ? null
+                                    : () => _connectOtgDongle(dev),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: theme.primary,
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  child: Text(
+                                    dev.hasPermission ? 'Use OTG' : 'Connect OTG',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabBar(StationeryTheme theme, bool isDark) {
-    const tabs = [
-      (idx: 0, label: 'Remote', icon: Icons.settings_remote_rounded, key: 'ir_tab_remote'),
-      (idx: 1, label: 'Brands & Cloud', icon: Icons.cloud_sync_rounded, key: 'ir_tab_brands'),
-      (idx: 2, label: 'Pair Wizard', icon: Icons.auto_fix_high_rounded, key: 'ir_tab_wizard'),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border),
-      ),
-      child: Row(
-        children: tabs.map((t) {
-          final active = _activeTab == t.idx;
-          return Expanded(
-            child: BouncyTap(
-              key: ValueKey(t.key),
-              onTap: () {
-                SoundService().playClick();
-                setState(() => _activeTab = t.idx);
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
-                decoration: BoxDecoration(
-                  color: active ? theme.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      t.icon,
-                      size: 14,
-                      color: active ? Colors.white : theme.textSecondary,
-                    ),
-                    const SizedBox(width: 5),
-                    Flexible(
-                      child: Text(
-                        t.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: active ? Colors.white : theme.textSecondary,
+                        );
+                      }),
+                    ],
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: BouncyTap(
+                        key: const ValueKey('ir_warning_otg_btn'),
+                        onTap: _isSyncingHw
+                            ? null
+                            : () => _syncHardware(openOnSuccess: true),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(
+                            color: theme.cardBg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: theme.border),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.sync_rounded,
+                                size: 16,
+                                color: theme.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  _isSyncingHw
+                                      ? 'Scanning...'
+                                      : 'Scan Built-in / OTG Dongle',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.text,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-          );
-        }).toList(),
+              const SizedBox(height: 16),
+
+              // Continue Button below warning
+              SizedBox(
+                width: double.infinity,
+                child: BouncyTap(
+                  key: const ValueKey('ir_warning_continue_btn'),
+                  onTap: _continueWithoutIr,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      color: theme.primary,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Center(
+                      child: Text(
+                        'Continue',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  // =========================================================================
-  // TAB 1: ACTIVE REMOTE CONTROLLER PAD
-  // =========================================================================
+  // -------------------------------------------------------------------------
+  // 3. COMPACT SYNC STATUS BAR (ONCE INSIDE MAIN SECTION)
+  // -------------------------------------------------------------------------
+  Widget _buildCompactStatusBar(StationeryTheme theme, bool isDark) {
+    final bool isBuiltIn = _hwStatus.hasBuiltInIr && _hwStatus.synced;
+    final bool isOtg = !_hwStatus.hasBuiltInIr && _hwStatus.hasOtgDongle;
+    final bool isSynced = isBuiltIn || isOtg;
+    final Color badgeColor =
+        isSynced ? const Color(0xFF10B981) : const Color(0xFFF59E0B);
 
-  Widget _buildRemoteControllerTab(StationeryTheme theme, bool isDark) {
-    final siblingProfiles = IrRemoteCatalog.profilesForBrand(
-      brand: _activeProfile.brand,
-      category: _activeProfile.category,
+    final String statusText = isBuiltIn
+        ? 'IR Synced (${_hwStatus.carrierSummary})'
+        : (isOtg
+            ? 'OTG IR Synced'
+            : (_hwStatus.hasOtgAttached
+                ? 'OTG Detected • Tap Sync'
+                : 'No IR Sensor (Preview / API)'));
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: theme.cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.border),
+      ),
+      child: Row(
+        children: [
+          AnimatedBuilder(
+            animation: _ledPulseCtrl,
+            builder: (context, _) {
+              final pulse = _ledPulseCtrl.isAnimating
+                  ? math.sin(_ledPulseCtrl.value * math.pi)
+                  : 0.0;
+              return Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: badgeColor,
+                  shape: BoxShape.circle,
+                  boxShadow: pulse > 0
+                      ? [
+                          BoxShadow(
+                            color: badgeColor.withValues(alpha: 0.7),
+                            blurRadius: 8 * pulse,
+                            spreadRadius: 2 * pulse,
+                          ),
+                        ]
+                      : null,
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: GestureDetector(
+              key: const ValueKey('ir_status_pill'),
+              onTap: () => _openOtgAndHardwareSheet(),
+              child: Text(
+                statusText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: theme.text,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          BouncyTap(
+            key: const ValueKey('ir_sync_btn'),
+            onTap: _openOtgAndHardwareSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: theme.lavenderBubble,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: theme.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.usb_rounded, size: 13.5, color: theme.primary),
+                  const SizedBox(width: 4),
+                  Text(
+                    'OTG / Sync',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.text,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          BouncyTap(
+            key: const ValueKey('ir_backend_btn'),
+            onTap: _openBackendSettingsSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: theme.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: theme.primary.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.api_rounded, size: 13.5, color: theme.primary),
+                  const SizedBox(width: 4),
+                  Text(
+                    'API',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // 4A. SIMPLE HOME VIEW: SAVED REMOTES -> DEVICE TYPES -> BRANDS -> CLOUD
+  // -------------------------------------------------------------------------
+  Widget _buildDeviceAndBrandHome(StationeryTheme theme, bool isDark) {
+    final bool isSearching = _brandSearch.isNotEmpty;
+    final List<String> brandsForCat =
+        IrRemoteCatalog.brandsForCategory(_selectedCategory);
+    final List<IrRemoteProfile> searchProfiles = isSearching
+        ? IrRemoteCatalog.searchLocal(_brandSearch)
+        : const [];
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        // Saved Remotes Horizontal Shelf
+        // 1. Saved Remotes Shelf (if user saved any)
         if (_savedRemotes.isNotEmpty) ...[
+          Text(
+            'My Saved Remotes',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: theme.text,
+            ),
+          ),
+          const SizedBox(height: 8),
           SizedBox(
-            height: 38,
+            height: 66,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: _savedRemotes.length + 1,
+              itemCount: _savedRemotes.length,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
-                if (index == _savedRemotes.length) {
-                  return BouncyTap(
-                    onTap: () {
-                      SoundService().playClick();
-                      setState(() => _activeTab = 2);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: theme.lavenderBubble,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: theme.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.add_rounded, size: 15, color: theme.primary),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Pair New',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: theme.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
                 final saved = _savedRemotes[index];
-                final isSelected = _activeSavedRemote?.id == saved.id;
                 return BouncyTap(
                   onTap: () {
                     SoundService().playClick();
-                    _selectProfile(saved.profile, savedRef: saved);
+                    _openProfileInRemote(saved.profile, savedRef: saved);
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
-                      color: isSelected
-                          ? theme.primary.withValues(alpha: 0.14)
-                          : theme.cardBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isSelected ? theme.primary : theme.border,
-                      ),
+                      color: theme.cardBg,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: theme.border),
                     ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          _iconForCategory(saved.profile.category),
-                          size: 14,
-                          color: isSelected ? theme.primary : theme.textSecondary,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${saved.displayTitle} (${saved.roomLabel})',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: isSelected ? theme.primary : theme.text,
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: theme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
                           ),
+                          child: Icon(
+                            _iconForCategory(saved.profile.category),
+                            color: theme.primary,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              saved.displayTitle,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: theme.text,
+                              ),
+                            ),
+                            Text(
+                              saved.roomLabel,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10.5,
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -793,148 +994,591 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
               },
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
         ],
 
-        // Active Remote Profile Header Card
+        // 2. Clean Brand Search Box
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
           decoration: BoxDecoration(
             color: theme.cardBg,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: theme.border),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: theme.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(
-                      _iconForCategory(_activeProfile.category),
-                      color: theme.primary,
-                      size: 20,
+              Icon(Icons.search_rounded, size: 19, color: theme.textSecondary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('ir_brand_search_field'),
+                  controller: _brandSearchCtrl,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.text,
+                  ),
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    hintText: 'Search any brand (Samsung, Daikin, Tata Play...)',
+                    hintStyle: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: theme.textSecondary,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+              ),
+              if (isSearching)
+                IconButton(
+                  onPressed: () => _brandSearchCtrl.clear(),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  color: theme.textSecondary,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 3. Search Results View OR Simple Device Category + Brand Grid
+        if (isSearching) ...[
+          Text(
+            'Matching Remotes (${searchProfiles.length})',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: theme.text,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (searchProfiles.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.cardBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: theme.border),
+              ),
+              child: Text(
+                'No offline match for "$_brandSearch". Tap Sync Online below to search Cloud IRDB.',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  color: theme.textSecondary,
+                ),
+              ),
+            )
+          else
+            ...searchProfiles.map((p) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: BouncyTap(
+                  onTap: () {
+                    SoundService().playClick();
+                    _openProfileInRemote(p);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.cardBg,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: theme.border),
+                    ),
+                    child: Row(
                       children: [
-                        Text(
-                          _activeSavedRemote?.displayTitle ??
-                              '${_activeProfile.brand} ${_activeProfile.category.shortLabel}',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: theme.text,
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: theme.lavenderBubble,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            _iconForCategory(p.category),
+                            color: theme.primary,
+                            size: 19,
                           ),
                         ),
-                        Text(
-                          '${_activeProfile.modelName} • ${_activeProfile.primaryProtocol}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: theme.textSecondary,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${p.brand} (${p.category.shortLabel})',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.text,
+                                ),
+                              ),
+                              Text(
+                                p.modelName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11,
+                                  color: theme.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: theme.textSecondary,
                         ),
                       ],
                     ),
                   ),
-                  if (_activeSavedRemote == null)
-                    BouncyTap(
-                      key: const ValueKey('ir_save_active_btn'),
-                      onTap: _openSaveRemoteDialog,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                ),
+              );
+            }),
+        ] else ...[
+          // Device Category Grid
+          Text(
+            'Choose Home Device',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: theme.text,
+            ),
+          ),
+          const SizedBox(height: 8),
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 0.96,
+            children: IrDeviceCategory.values.map((cat) {
+              final sel = _selectedCategory == cat;
+              return BouncyTap(
+                key: ValueKey('ir_cat_${cat.name}'),
+                onTap: () {
+                  SoundService().playClick();
+                  setState(() {
+                    _selectedCategory = cat;
+                    _refreshCloudMatchesLocal();
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: sel ? theme.primary : theme.cardBg,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: sel ? theme.primary : theme.border,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _iconForCategory(cat),
+                        size: 22,
+                        color: sel ? Colors.white : theme.primary,
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        cat.shortLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: sel ? Colors.white : theme.text,
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 16),
+
+          // Brands Grid for Selected Device Category
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${_selectedCategory.label} Brands',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: theme.text,
+                  ),
+                ),
+              ),
+              BouncyTap(
+                key: const ValueKey('ir_import_open_btn'),
+                onTap: _openImportCodeDialog,
+                child: Text(
+                  '+ Import Code',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: theme.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: brandsForCat.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2.75,
+            ),
+            itemBuilder: (context, index) {
+              final brand = brandsForCat[index];
+              final count = IrRemoteCatalog.profilesForBrand(
+                brand: brand,
+                category: _selectedCategory,
+              ).length;
+              return BouncyTap(
+                key: ValueKey('ir_brand_card_$index'),
+                onTap: () => _openBrand(brand, _selectedCategory),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: theme.cardBg,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: theme.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 30,
+                        height: 30,
                         decoration: BoxDecoration(
-                          color: theme.primary,
-                          borderRadius: BorderRadius.circular(10),
+                          color: theme.lavenderBubble,
+                          borderRadius: BorderRadius.circular(9),
                         ),
-                        child: Text(
-                          'Save',
+                        child: Center(
+                          child: Text(
+                            brand.characters.first.toUpperCase(),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: theme.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              brand,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: theme.text,
+                              ),
+                            ),
+                            if (count > 1)
+                              Text(
+                                '$count code sets',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10,
+                                  color: theme.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+
+        // Online Cloud IRDB / Flipper-IRDB Card
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            color: theme.lavenderBubble,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: theme.border),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.cloud_sync_rounded, color: theme.primary, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'More Brands Online (Cloud IRDB)',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: theme.text,
+                      ),
+                    ),
+                    Text(
+                      _cloudStatusBanner ??
+                          (_service.cloudIndex.isEmpty
+                              ? 'Download additional brand models if not listed above'
+                              : '${_service.cloudIndex.length} online remotes cached'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 10.5,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              BouncyTap(
+                key: const ValueKey('ir_cloud_sync_btn'),
+                onTap: _isSyncingCloud ? null : _syncCloudDatabases,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.primary,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: _isSyncingCloud
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          'Sync Online',
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
                           ),
                         ),
-                      ),
-                    )
-                  else
-                    IconButton(
-                      onPressed: () => _deleteSavedRemote(_activeSavedRemote!),
-                      icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                      color: theme.textSecondary,
-                      tooltip: 'Remove Saved Remote',
-                    ),
-                ],
+                ),
               ),
-              if (siblingProfiles.length > 1) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+            ],
+          ),
+        ),
+
+        if (_loadingCloudProfile) ...[
+          const SizedBox(height: 8),
+          const LinearProgressIndicator(minHeight: 3),
+        ],
+
+        if (_cloudMatches.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ..._cloudMatches.map((entry) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: BouncyTap(
+                onTap: () => _openCloudEntry(entry),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: theme.cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: theme.primary.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _iconForCategory(entry.category),
+                        color: theme.primary,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${entry.brand} · ${entry.deviceTypeLabel} (${entry.title})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.download_rounded,
+                        color: theme.primary,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ],
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // 4B. SIMPLE, CLEAN ERGONOMIC REMOTE PAD VIEW
+  // -------------------------------------------------------------------------
+  Widget _buildRemotePadView(StationeryTheme theme, bool isDark) {
+    final siblings = IrRemoteCatalog.profilesForBrand(
+      brand: _activeProfile.brand,
+      category: _activeProfile.category,
+    );
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        // Clean Remote Navigation & Code Set Header
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: theme.cardBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: theme.border),
+          ),
+          child: Row(
+            children: [
+              BouncyTap(
+                key: const ValueKey('ir_back_to_brands_btn'),
+                onTap: () {
+                  SoundService().playClick();
+                  setState(() => _showingRemotePad = false);
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: theme.lavenderBubble,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    Icons.arrow_back_rounded,
+                    size: 18,
+                    color: theme.text,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Code Set:',
+                      _activeSavedRemote?.displayTitle ??
+                          '${_activeProfile.brand} ${_activeProfile.category.shortLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: theme.text,
+                      ),
+                    ),
+                    Text(
+                      siblings.length > 1
+                          ? 'Code Set ${_activeProfile.profileIndex} of ${siblings.length}'
+                          : _activeProfile.modelName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                    BouncyTap(
-                      onTap: () => _cycleBrandProfile(-1),
-                      child: _miniPill(theme, 'Prev', Icons.chevron_left_rounded),
-                    ),
-                    Text(
-                      '${_activeProfile.profileIndex} / ${siblingProfiles.length}',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: theme.primary,
-                      ),
-                    ),
-                    BouncyTap(
-                      onTap: () => _cycleBrandProfile(1),
-                      child: _miniPill(theme, 'Next Set', Icons.chevron_right_rounded),
-                    ),
-                    Text(
-                      _sourceBadgeText(_activeProfile.source),
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
                         color: theme.textSecondary,
                       ),
                     ),
                   ],
                 ),
+              ),
+              if (siblings.length > 1) ...[
+                BouncyTap(
+                  key: const ValueKey('ir_next_codeset_btn'),
+                  onTap: _cycleCodeSet,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.lavenderBubble,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: theme.border),
+                    ),
+                    child: Text(
+                      'Try Next',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: theme.text,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
               ],
+              if (_activeSavedRemote == null)
+                BouncyTap(
+                  key: const ValueKey('ir_save_active_btn'),
+                  onTap: _openSaveRemoteDialog,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.primary,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Save',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                IconButton(
+                  onPressed: () => _deleteSavedRemote(_activeSavedRemote!),
+                  icon: const Icon(Icons.bookmark_remove_rounded, size: 20),
+                  color: theme.textSecondary,
+                  tooltip: 'Remove from Saved',
+                ),
             ],
           ),
         ),
         const SizedBox(height: 12),
 
-        // Dynamic Remote Pad for Category
+        // Category-specific simple & clean Remote Body
         _buildCategoryRemoteDeck(theme, isDark),
-
         const SizedBox(height: 12),
 
-        // Live Signal Waveform & Telemetry Footer
-        _buildSignalTelemetryCard(theme, isDark),
+        // Simple Signal Feedback Pill
+        _buildSimpleFeedbackBar(theme),
       ],
     );
   }
@@ -944,18 +1588,18 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
       return _buildAcRemoteDeck(theme, isDark);
     }
     if (_activeProfile.category == IrDeviceCategory.fan) {
-      return _buildFanRemoteDeck(theme, isDark);
+      return _buildFanRemoteDeck(theme);
     }
     if (_activeProfile.category == IrDeviceCategory.cameraLight) {
       final hasColors = _activeProfile.buttonForRole('color_red') != null;
       return hasColors
-          ? _buildLedRemoteDeck(theme, isDark)
-          : _buildCameraRemoteDeck(theme, isDark);
+          ? _buildLedRemoteDeck(theme)
+          : _buildCameraRemoteDeck(theme);
     }
-    return _buildUniversalMediaRemoteDeck(theme, isDark);
+    return _buildUniversalMediaRemoteDeck(theme);
   }
 
-  Widget _buildUniversalMediaRemoteDeck(StationeryTheme theme, bool isDark) {
+  Widget _buildUniversalMediaRemoteDeck(StationeryTheme theme) {
     final pwr = _activeProfile.buttonForRole('power') ??
         (_activeProfile.buttons.isNotEmpty ? _activeProfile.buttons.first : null);
     final input = _activeProfile.buttonForRole('input');
@@ -1009,7 +1653,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
       ),
       child: Column(
         children: [
-          // Top Primary Row: Power, Input/Source, Mute
           Row(
             children: [
               Expanded(
@@ -1047,7 +1690,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
           ),
           const SizedBox(height: 16),
 
-          // Middle Ergonomic Deck: Vol Rocker | Circular D-Pad | Ch Rocker
+          // Vol Rocker | D-Pad | Ch Rocker
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1083,7 +1726,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
           ),
           const SizedBox(height: 16),
 
-          // Navigation Utility Row: Back, Home, Menu, Exit
+          // Navigation row: Back, Home, Menu, Exit
           Row(
             children: [
               Expanded(
@@ -1128,7 +1771,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             ],
           ),
 
-          // Media Playback Controls
           if (prev != null || play != null || pause != null || next != null) ...[
             const SizedBox(height: 12),
             Row(
@@ -1180,7 +1822,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             ),
           ],
 
-          // Toggleable 0-9 Numpad & Extra Cloud Keys
           const SizedBox(height: 12),
           Row(
             children: [
@@ -1211,12 +1852,16 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                             color: _showNumpad ? theme.primary : theme.text,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            _showNumpad ? 'Hide 123 Keypad' : 'Show 123 Keypad',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: _showNumpad ? theme.primary : theme.text,
+                          Flexible(
+                            child: Text(
+                              _showNumpad ? 'Hide Keypad' : '123 Keypad',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: _showNumpad ? theme.primary : theme.text,
+                              ),
                             ),
                           ),
                         ],
@@ -1253,12 +1898,16 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                             color: _showExtraKeys ? theme.primary : theme.text,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            'All Keys (${extraButtons.length})',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: _showExtraKeys ? theme.primary : theme.text,
+                          Flexible(
+                            child: Text(
+                              'More Keys (${extraButtons.length})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: _showExtraKeys ? theme.primary : theme.text,
+                              ),
                             ),
                           ),
                         ],
@@ -1318,18 +1967,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
 
           if (_showExtraKeys && extraButtons.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Extended Device Keys',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: theme.textSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1378,7 +2015,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
       ),
       child: Column(
         children: [
-          // Digital LCD Display Panel
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
@@ -1410,7 +2046,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        isOn ? 'AC ACTIVE' : 'STANDBY',
+                        isOn ? 'AC ON' : 'OFF',
                         style: GoogleFonts.jetBrainsMono(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
@@ -1458,27 +2094,10 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    if (_acState.swing) _statusTag(theme, 'SWING ON'),
-                    if (_acState.eco) _statusTag(theme, 'ECO'),
-                    if (_acState.sleep) _statusTag(theme, 'SLEEP'),
-                    _statusTag(
-                      theme,
-                      _activeProfile.acFamily.isNotEmpty
-                          ? _activeProfile.acFamily
-                          : 'COOLIX',
-                    ),
-                  ],
-                ),
               ],
             ),
           ),
           const SizedBox(height: 14),
-
-          // Power & Temp -/+ Steppers
           Row(
             children: [
               Expanded(
@@ -1540,8 +2159,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             ],
           ),
           const SizedBox(height: 14),
-
-          // Modes Row
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -1591,8 +2208,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             }).toList(),
           ),
           const SizedBox(height: 12),
-
-          // Fan Speed Row
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -1642,8 +2257,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             }).toList(),
           ),
           const SizedBox(height: 12),
-
-          // Swing / Eco / Sleep Toggles
           Row(
             children: [
               Expanded(
@@ -1691,7 +2304,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     );
   }
 
-  Widget _buildFanRemoteDeck(StationeryTheme theme, bool isDark) {
+  Widget _buildFanRemoteDeck(StationeryTheme theme) {
     final pwr = _activeProfile.buttonForRole('power');
     final speeds = [
       _activeProfile.buttonForRole('speed_1'),
@@ -1746,7 +2359,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Speed Steps',
+                'Speed',
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
@@ -1809,7 +2422,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     );
   }
 
-  Widget _buildLedRemoteDeck(StationeryTheme theme, bool isDark) {
+  Widget _buildLedRemoteDeck(StationeryTheme theme) {
     final topBtns = [
       _activeProfile.buttonForRole('power'),
       _activeProfile.buttonForRole('power_off'),
@@ -1852,11 +2465,16 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                       padding: const EdgeInsets.symmetric(horizontal: 3),
                       child: _remoteActionButton(
                         theme: theme,
+                        buttonKey: b.role == 'power'
+                            ? const ValueKey('ir_btn_power')
+                            : null,
                         button: b,
                         fallbackLabel: b.label,
                         accent: b.role == 'power'
                             ? const Color(0xFF10B981)
-                            : (b.role == 'power_off' ? const Color(0xFFEF4444) : null),
+                            : (b.role == 'power_off'
+                                ? const Color(0xFFEF4444)
+                                : null),
                         fill: b.role == 'power' || b.role == 'power_off',
                       ),
                     ),
@@ -1926,7 +2544,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     );
   }
 
-  Widget _buildCameraRemoteDeck(StationeryTheme theme, bool isDark) {
+  Widget _buildCameraRemoteDeck(StationeryTheme theme) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1940,6 +2558,9 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             padding: const EdgeInsets.only(bottom: 10),
             child: _remoteActionButton(
               theme: theme,
+              buttonKey: b.role == 'shutter'
+                  ? const ValueKey('ir_btn_power')
+                  : null,
               button: b,
               fallbackLabel: b.label,
               icon: b.role == 'shutter'
@@ -1956,752 +2577,294 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     );
   }
 
-  Widget _buildSignalTelemetryCard(StationeryTheme theme, bool isDark) {
+  Widget _buildSimpleFeedbackBar(StationeryTheme theme) {
     final tx = _lastTxResult;
+    final String message;
+    final Color iconColor;
+    final IconData icon;
+
+    if (tx == null) {
+      message = 'Point phone top toward your ${_activeProfile.brand} device and tap any key';
+      iconColor = theme.primary;
+      icon = Icons.touch_app_rounded;
+    } else if (tx.hardwareUsed && tx.transmitted) {
+      final src = tx.hardwareType == 'otg_usb' ? 'OTG IR' : 'IR Sensor';
+      message = 'Sent "${tx.buttonLabel}" via $src';
+      iconColor = const Color(0xFF10B981);
+      icon = Icons.check_circle_rounded;
+    } else if (tx.apiDispatched) {
+      message = 'Sent "${tx.buttonLabel}" via API Bridge (HTTP ${tx.apiStatusCode ?? 200})';
+      iconColor = const Color(0xFF10B981);
+      icon = Icons.cloud_done_rounded;
+    } else {
+      message = 'Key "${tx.buttonLabel}" previewed (No IR hardware synced)';
+      iconColor = const Color(0xFFF59E0B);
+      icon = Icons.info_outline_rounded;
+    }
+
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
         color: theme.cardBg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: theme.border),
       ),
-      child: tx == null
-          ? Row(
-              children: [
-                Icon(Icons.graphic_eq_rounded, size: 18, color: theme.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Tap any remote button to encode & transmit real IR pulse waveforms.',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: theme.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      tx.transmitted
-                          ? Icons.check_circle_rounded
-                          : Icons.remove_red_eye_rounded,
-                      size: 16,
-                      color: tx.transmitted
-                          ? const Color(0xFF10B981)
-                          : const Color(0xFFF59E0B),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        tx.hardwareUsed && tx.transmitted
-                            ? 'Blasted "${tx.buttonLabel}" via IR Sensor (${tx.txLatencyMs} ms)'
-                            : (tx.apiDispatched
-                                ? 'Sent "${tx.buttonLabel}" via API Bridge (HTTP ${tx.apiStatusCode ?? 200})'
-                                : 'Encoded "${tx.buttonLabel}" (${tx.error ?? "Preview only"})'),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: theme.text,
-                        ),
-                      ),
-                    ),
-                    if (_isBlasting)
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Protocol: ${tx.protocol}  ·  ${(tx.carrierHz / 1000).toStringAsFixed(0)} kHz  ·  Code: ${tx.hexCode}  ·  ${tx.pulseCount} pulses (${tx.totalDurationMs} ms)',
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: theme.textSecondary,
-                  ),
-                ),
-                if (tx.patternPreview.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 18,
-                    child: CustomPaint(
-                      size: const Size(double.infinity, 18),
-                      painter: _IrWaveformMiniPainter(
-                        pulses: tx.patternPreview,
-                        color: theme.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: iconColor),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              message,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: theme.text,
+              ),
             ),
+          ),
+          if (_isBlasting)
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+        ],
+      ),
     );
   }
 
   // =========================================================================
-  // TAB 2: ALL BRANDS & CLOUD IRDB / FLIPPER-IRDB EXPLORER
+  // SHEETS & DIALOGS (OTG / HARDWARE SYNC, API BACKEND, SAVE, IMPORT)
   // =========================================================================
 
-  Widget _buildBrandsAndCloudTab(StationeryTheme theme, bool isDark) {
-    final localMatches = IrRemoteCatalog.allProfiles.where((p) {
-      if (_filterCategory != null && p.category != _filterCategory) return false;
-      if (_brandSearch.isEmpty) return true;
-      final q = _brandSearch.toLowerCase();
-      return p.brand.toLowerCase().contains(q) ||
-          p.modelName.toLowerCase().contains(q) ||
-          p.category.label.toLowerCase().contains(q);
-    }).toList();
+  void _openOtgAndHardwareSheet() {
+    SoundService().playClick();
+    String? selfTestMsg;
+    bool testing = false;
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        // Search Input + Cloud Sync Trigger
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(
-            color: theme.cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: theme.border),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.search_rounded, size: 19, color: theme.textSecondary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('ir_brand_search_field'),
-                  controller: _brandSearchCtrl,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: theme.text,
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: widget.theme.cardBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) {
+        final theme = widget.theme;
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            final otgs = _hwStatus.otgDevices;
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.border,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
                   ),
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: 'Search brand (Samsung, Daikin, Tata Play, Atomberg...)',
-                    hintStyle: GoogleFonts.plusJakartaSans(
+                  const SizedBox(height: 14),
+                  Text(
+                    'IR Hardware & USB OTG Dongle',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: theme.text,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _hwStatus.statusMessage,
+                    style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       color: theme.textSecondary,
                     ),
                   ),
-                ),
-              ),
-              if (_brandSearch.isNotEmpty)
-                IconButton(
-                  onPressed: () => _brandSearchCtrl.clear(),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  color: theme.textSecondary,
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // Category Filter Chips
-        SizedBox(
-          height: 36,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              _categoryChip(theme, null, 'All'),
-              ...IrDeviceCategory.values
-                  .map((c) => _categoryChip(theme, c, c.shortLabel)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // Cloud API Fetch Action Card
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: theme.lavenderBubble,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: theme.border),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.cloud_download_rounded, color: theme.primary, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  const SizedBox(height: 14),
+                  if (otgs.isNotEmpty) ...[
                     Text(
-                      'Cloud IRDB & Flipper-IRDB API',
+                      'Connected USB OTG Devices',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: theme.text,
                       ),
                     ),
-                    Text(
-                      _cloudStatusBanner ??
-                          (_service.cloudIndex.isEmpty
-                              ? 'Fetch 2,500+ community device code files online'
-                              : '${_service.cloudIndex.length} Cloud IRDB devices indexed & searchable'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              BouncyTap(
-                key: const ValueKey('ir_cloud_sync_btn'),
-                onTap: _isSyncingCloud ? null : _syncCloudDatabases,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: theme.primary,
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: _isSyncingCloud
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(
-                          'Sync API',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
+                    const SizedBox(height: 8),
+                    ...otgs.map((dev) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: theme.lavenderBubble,
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(color: theme.border),
                         ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        if (_loadingCloudProfile) ...[
-          const SizedBox(height: 10),
-          const LinearProgressIndicator(minHeight: 3),
-        ],
-
-        // Cloud Results Section
-        if (_cloudMatches.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Text(
-            'Cloud API Matches (${_cloudMatches.length})',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-              color: theme.primary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ..._cloudMatches.map((entry) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: BouncyTap(
-                onTap: () => _openCloudEntry(entry),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: theme.cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: theme.primary.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _iconForCategory(entry.category),
-                        color: theme.primary,
-                        size: 19,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Row(
                           children: [
-                            Text(
-                              '${entry.brand} · ${entry.deviceTypeLabel}',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: theme.text,
+                            Icon(Icons.usb_rounded, color: theme.primary, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    dev.productName,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${dev.manufacturerName} · ${dev.vidPidHex}',
+                                    style: GoogleFonts.jetBrainsMono(
+                                      fontSize: 10,
+                                      color: theme.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            Text(
-                              '${entry.title} · Source: ${entry.source.toUpperCase()}',
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 10,
-                                color: theme.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.download_for_offline_rounded,
-                        color: theme.primary,
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          }),
-        ],
-
-        // Built-in Offline Profiles Section
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                'Built-in Instant Remotes (${localMatches.length})',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
-                  color: theme.text,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            BouncyTap(
-              key: const ValueKey('ir_import_open_btn'),
-              onTap: _openImportCodeDialog,
-              child: Text(
-                '+ Import Code',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  color: theme.primary,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ...localMatches.map((p) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: BouncyTap(
-              onTap: () {
-                SoundService().playClick();
-                _selectProfile(p, switchToRemoteTab: true);
-              },
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: theme.border),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: theme.lavenderBubble,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      child: Icon(
-                        _iconForCategory(p.category),
-                        color: theme.primary,
-                        size: 19,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${p.brand} (${p.category.shortLabel})',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: theme.text,
-                            ),
-                          ),
-                          Text(
-                            '${p.modelName} · ${p.primaryProtocol}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
-                              color: theme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: theme.textSecondary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
-      ],
-    );
-  }
-
-  // =========================================================================
-  // TAB 3: AUTO-SYNC & BRAND PAIRING WIZARD
-  // =========================================================================
-
-  Widget _buildPairWizardTab(StationeryTheme theme, bool isDark) {
-    final brands = IrRemoteCatalog.brandsForCategory(_wizardCategory);
-    if (!brands.contains(_wizardBrand) && brands.isNotEmpty) {
-      _wizardBrand = brands.first;
-      _wizardProfileIdx = 0;
-    }
-    final profiles = IrRemoteCatalog.profilesForBrand(
-      brand: _wizardBrand,
-      category: _wizardCategory,
-    );
-    final safeIdx = profiles.isEmpty
-        ? 0
-        : _wizardProfileIdx.clamp(0, profiles.length - 1);
-    final candidate = profiles.isNotEmpty ? profiles[safeIdx] : null;
-
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: theme.cardBg,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: theme.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '1. Select Home Device Type',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: theme.text,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: IrDeviceCategory.values.map((cat) {
-                  final sel = _wizardCategory == cat;
-                  return BouncyTap(
-                    onTap: () {
-                      SoundService().playClick();
-                      final bList = IrRemoteCatalog.brandsForCategory(cat);
-                      setState(() {
-                        _wizardCategory = cat;
-                        _wizardBrand = bList.isNotEmpty ? bList.first : '';
-                        _wizardProfileIdx = 0;
-                        _wizardTested = false;
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: sel ? theme.primary : theme.lavenderBubble,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: sel ? theme.primary : theme.border,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _iconForCategory(cat),
-                            size: 14,
-                            color: sel ? Colors.white : theme.primary,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            cat.shortLabel,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: sel ? Colors.white : theme.text,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '2. Choose Brand',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: theme.text,
-                ),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                key: ValueKey('wizard_brand_${_wizardCategory.name}'),
-                initialValue: brands.contains(_wizardBrand) ? _wizardBrand : null,
-                dropdownColor: theme.cardBg,
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: theme.lavenderBubble,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: theme.border),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                ),
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: theme.text,
-                ),
-                items: brands
-                    .map((b) => DropdownMenuItem(value: b, child: Text(b)))
-                    .toList(),
-                onChanged: (val) {
-                  if (val == null) return;
-                  SoundService().playClick();
-                  setState(() {
-                    _wizardBrand = val;
-                    _wizardProfileIdx = 0;
-                    _wizardTested = false;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-              if (candidate != null) ...[
-                Text(
-                  '3. Point Phone IR Blaster & Test Power (${safeIdx + 1} of ${profiles.length})',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: theme.text,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  candidate.modelName,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: theme.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: BouncyTap(
-                        key: const ValueKey('ir_wizard_test_power_btn'),
-                        onTap: () async {
-                          _selectProfile(candidate, switchToRemoteTab: false);
-                          if (candidate.category == IrDeviceCategory.ac) {
-                            await _blastAcUpdate(
-                              const IrAcState(power: true, tempC: 24),
-                              'Pair Power Test',
-                            );
-                          } else {
-                            final pwr = candidate.buttonForRole('power') ??
-                                candidate.buttons.first;
-                            await _blastButton(pwr);
-                          }
-                          if (mounted) setState(() => _wizardTested = true);
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEF4444),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.power_settings_new_rounded,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
+                            BouncyTap(
+                              onTap: () async {
+                                await _connectOtgDongle(dev);
+                                if (ctx.mounted) setModalState(() {});
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.primary,
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
                                 child: Text(
-                                  'Test Power Signal',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                  dev.hasPermission ? 'Active' : 'Connect',
                                   style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
                                     color: Colors.white,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ] else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: theme.lavenderBubble,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Text(
+                        'No USB OTG IR dongle plugged in. Plug in a USB-C / OTG IR adapter and tap Re-Scan.',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          color: theme.textSecondary,
                         ),
                       ),
                     ),
-                    if (profiles.length > 1) ...[
+                  if (selfTestMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      selfTestMsg!,
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 11,
+                        color: theme.primary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: BouncyTap(
+                          onTap: () async {
+                            await _syncHardware(openOnSuccess: true);
+                            if (ctx.mounted) setModalState(() {});
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            decoration: BoxDecoration(
+                              color: theme.lavenderBubble,
+                              borderRadius: BorderRadius.circular(13),
+                              border: Border.all(color: theme.border),
+                            ),
+                            child: Center(
+                              child: Text(
+                                'Re-Scan Hardware',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       const SizedBox(width: 10),
-                      BouncyTap(
-                        key: const ValueKey('ir_wizard_next_profile_btn'),
-                        onTap: () {
-                          SoundService().playClick();
-                          setState(() {
-                            _wizardProfileIdx =
-                                (safeIdx + 1) % profiles.length;
-                          });
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: theme.lavenderBubble,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: theme.border),
-                          ),
-                          child: Text(
-                            'Try Next',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: theme.text,
+                      Expanded(
+                        child: BouncyTap(
+                          onTap: testing
+                              ? null
+                              : () async {
+                                  setModalState(() {
+                                    testing = true;
+                                    selfTestMsg = 'Testing IR pulse...';
+                                  });
+                                  final res = await _service.runHardwareSelfTest();
+                                  if (!ctx.mounted) return;
+                                  setModalState(() {
+                                    testing = false;
+                                    selfTestMsg = res.detail;
+                                  });
+                                },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            decoration: BoxDecoration(
+                              color: theme.primary,
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Center(
+                              child: Text(
+                                'Test IR Burst',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ],
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Room Label',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: theme.textSecondary,
                   ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    'Living Room',
-                    'Bedroom',
-                    'Study',
-                    'Office',
-                    'Kitchen',
-                  ].map((r) {
-                    final sel = _wizardRoom == r;
-                    return BouncyTap(
-                      onTap: () => setState(() => _wizardRoom = r),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: sel
-                              ? theme.primary.withValues(alpha: 0.16)
-                              : theme.lavenderBubble,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: sel ? theme.primary : theme.border,
-                          ),
-                        ),
-                        child: Text(
-                          r,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: sel ? theme.primary : theme.text,
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 14),
-                BouncyTap(
-                  key: const ValueKey('ir_wizard_save_btn'),
-                  onTap: () async {
-                    _selectProfile(candidate, switchToRemoteTab: true);
-                    await _saveCurrentProfile(room: _wizardRoom);
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    decoration: BoxDecoration(
-                      color: _wizardTested
-                          ? const Color(0xFF10B981)
-                          : theme.primary,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Center(
-                      child: Text(
-                        _wizardTested
-                            ? 'It Responded! Save & Open Remote'
-                            : 'Save & Use This Remote',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
-
-  // =========================================================================
-  // SHEETS & DIALOGS (API BACKEND SETTINGS, SAVE REMOTE, IMPORT CODE)
-  // =========================================================================
 
   void _openBackendSettingsSheet() {
     SoundService().playClick();
@@ -2746,43 +2909,28 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'IR API & Backend Architecture',
+                      'IR API & Backend Settings',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                         color: theme.text,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Configure native IR blaster relay, Cloud IRDB APIs & Wi-Fi IR Bridge endpoints.',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11.5,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
+                    const SizedBox(height: 10),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        'Cloud IRDB CDN API (probonopd/irdb)',
+                        'Cloud IRDB API (probonopd/irdb)',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: theme.text,
                         ),
                       ),
-                      subtitle: Text(
-                        'Thousands of TV, AC, STB, Projector & Audio CSV code sets',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          color: theme.textSecondary,
-                        ),
-                      ),
                       value: draft.cloudIrdbEnabled,
-                      onChanged: (v) =>
-                          setModalState(() => draft = draft.copyWith(cloudIrdbEnabled: v)),
+                      onChanged: (v) => setModalState(
+                        () => draft = draft.copyWith(cloudIrdbEnabled: v),
+                      ),
                     ),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
@@ -2794,21 +2942,15 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                           color: theme.text,
                         ),
                       ),
-                      subtitle: Text(
-                        'Community .ir parsed & raw pulse waveforms by brand',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          color: theme.textSecondary,
-                        ),
-                      ),
                       value: draft.flipperCloudEnabled,
-                      onChanged: (v) =>
-                          setModalState(() => draft = draft.copyWith(flipperCloudEnabled: v)),
+                      onChanged: (v) => setModalState(
+                        () => draft = draft.copyWith(flipperCloudEnabled: v),
+                      ),
                     ),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        'Tactile Haptic Feedback on Blast',
+                        'Vibrate on Key Press',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -2816,54 +2958,13 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                         ),
                       ),
                       value: draft.hapticOnSend,
-                      onChanged: (v) =>
-                          setModalState(() => draft = draft.copyWith(hapticOnSend: v)),
+                      onChanged: (v) => setModalState(
+                        () => draft = draft.copyWith(hapticOnSend: v),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Signal Relay Mode',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: theme.text,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: IrRelayMode.values.map((m) {
-                        final sel = draft.relayMode == m;
-                        return BouncyTap(
-                          onTap: () =>
-                              setModalState(() => draft = draft.copyWith(relayMode: m)),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: sel ? theme.primary : theme.lavenderBubble,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: sel ? theme.primary : theme.border,
-                              ),
-                            ),
-                            child: Text(
-                              m.label,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: sel ? Colors.white : theme.text,
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Custom IR Bridge / Webhook API URL (HTTPS)',
+                      'Wi-Fi IR Bridge / Custom API URL (HTTPS)',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
@@ -2879,7 +2980,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                         color: theme.text,
                       ),
                       decoration: InputDecoration(
-                        hintText: 'https://your-ir-bridge.example/api/ir/send',
+                        hintText: 'https://your-ir-bridge.example/api/ir',
                         hintStyle: GoogleFonts.jetBrainsMono(
                           fontSize: 11,
                           color: theme.textSecondary,
@@ -2895,7 +2996,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                     Row(
                       children: [
                         Expanded(
-                          flex: 2,
                           child: TextField(
                             controller: keyCtrl,
                             obscureText: true,
@@ -2979,6 +3079,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                                     );
                                     final res = await _service
                                         .testCustomApiEndpoint(testCfg);
+                                    if (!ctx.mounted) return;
                                     setModalState(() {
                                       isTestingPing = false;
                                       pingStatus = res.ok
@@ -3023,7 +3124,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                               if (ctx.mounted) {
                                 navigator.pop();
                               }
-                              _showToast('IR API & Backend settings saved');
+                              _showToast('API settings saved');
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -3033,7 +3134,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                               ),
                               child: Center(
                                 child: Text(
-                                  'Save Backend Setup',
+                                  'Save Settings',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w800,
@@ -3073,7 +3174,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                 borderRadius: BorderRadius.circular(22),
               ),
               title: Text(
-                'Save to My Remotes',
+                'Save Remote',
                 style: GoogleFonts.plusJakartaSans(
                   fontWeight: FontWeight.w800,
                   color: theme.text,
@@ -3111,9 +3212,11 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
+                  key: const ValueKey('ir_confirm_save_btn'),
                   onPressed: () async {
-                    Navigator.of(ctx).pop();
-                    await _saveCurrentProfile(
+                    final navigator = Navigator.of(ctx);
+                    navigator.pop();
+                    await _saveCurrentRemote(
                       room: room,
                       customTitle: titleCtrl.text.trim(),
                     );
@@ -3131,7 +3234,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
   void _openImportCodeDialog() {
     final brandCtrl = TextEditingController(text: 'Custom Brand');
     final codeCtrl = TextEditingController();
-    IrDeviceCategory cat = IrDeviceCategory.tv;
+    IrDeviceCategory cat = _selectedCategory;
 
     showDialog(
       context: context,
@@ -3158,7 +3261,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                     TextField(
                       controller: brandCtrl,
                       style: GoogleFonts.plusJakartaSans(color: theme.text),
-                      decoration: const InputDecoration(labelText: 'Brand / Device Name'),
+                      decoration: const InputDecoration(labelText: 'Brand Name'),
                     ),
                     const SizedBox(height: 8),
                     DropdownButtonFormField<IrDeviceCategory>(
@@ -3175,14 +3278,14 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                     const SizedBox(height: 8),
                     TextField(
                       controller: codeCtrl,
-                      maxLines: 5,
+                      maxLines: 4,
                       style: GoogleFonts.jetBrainsMono(
                         fontSize: 11.5,
                         color: theme.text,
                       ),
                       decoration: const InputDecoration(
-                        labelText: 'Paste Flipper .ir / Pronto Hex / IRDB CSV / JSON / Hex',
-                        hintText: 'Power: 0x20DF10EF\nMute: 0x20DF906F',
+                        labelText: 'Flipper .ir / Pronto Hex / CSV / JSON / Hex',
+                        hintText: 'Power: 0x20DF10EF',
                       ),
                     ),
                   ],
@@ -3199,17 +3302,17 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                       brand: brandCtrl.text.trim().isEmpty
                           ? 'Custom'
                           : brandCtrl.text.trim(),
-                      modelName: 'Imported Custom Profile',
+                      modelName: 'Imported Remote',
                       category: cat,
                       rawPayload: codeCtrl.text,
                     );
                     if (parsed == null) {
-                      _showToast('Could not parse any IR buttons from input', isError: true);
+                      _showToast('Could not parse IR codes', isError: true);
                       return;
                     }
                     Navigator.of(ctx).pop();
-                    _selectProfile(parsed, switchToRemoteTab: true);
-                    _showToast('Imported ${parsed.buttons.length} IR keys!');
+                    _openProfileInRemote(parsed);
+                    _showToast('Imported ${parsed.buttons.length} keys');
                   },
                   child: const Text('Import'),
                 ),
@@ -3222,7 +3325,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
   }
 
   // =========================================================================
-  // UI BUILDING BLOCKS
+  // UI HELPERS
   // =========================================================================
 
   Widget _remoteActionButton({
@@ -3491,89 +3594,6 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     );
   }
 
-  Widget _statusTag(StationeryTheme theme, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: theme.border),
-      ),
-      child: Text(
-        text,
-        style: GoogleFonts.jetBrainsMono(
-          fontSize: 9.5,
-          fontWeight: FontWeight.w700,
-          color: theme.text,
-        ),
-      ),
-    );
-  }
-
-  Widget _miniPill(StationeryTheme theme, String text, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: theme.lavenderBubble,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: theme.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: theme.text),
-          const SizedBox(width: 2),
-          Text(
-            text,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: theme.text,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _categoryChip(
-    StationeryTheme theme,
-    IrDeviceCategory? category,
-    String label,
-  ) {
-    final sel = _filterCategory == category;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: BouncyTap(
-        onTap: () {
-          SoundService().playClick();
-          setState(() {
-            _filterCategory = category;
-            _refreshCloudMatchesLocal();
-          });
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: sel ? theme.primary : theme.cardBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: sel ? theme.primary : theme.border),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: sel ? Colors.white : theme.text,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   IconData _iconForCategory(IrDeviceCategory category) {
     switch (category) {
       case IrDeviceCategory.tv:
@@ -3592,63 +3612,4 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
         return Icons.lightbulb_rounded;
     }
   }
-
-  String _sourceBadgeText(String source) {
-    switch (source) {
-      case 'irdb_cloud':
-        return 'CLOUD IRDB';
-      case 'flipper_cloud':
-        return 'FLIPPER IRDB';
-      case 'custom_import':
-        return 'IMPORTED';
-      default:
-        return 'OFFLINE DB';
-    }
-  }
-}
-
-class _IrWaveformMiniPainter extends CustomPainter {
-  final List<int> pulses;
-  final Color color;
-
-  const _IrWaveformMiniPainter({
-    required this.pulses,
-    required this.color,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (pulses.isEmpty) return;
-    final totalUs = pulses.fold<int>(0, (a, b) => a + b).clamp(1, 10000000);
-    final markPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    final spacePaint = Paint()
-      ..color = color.withValues(alpha: 0.18)
-      ..style = PaintingStyle.fill;
-
-    double x = 0.0;
-    for (int i = 0; i < pulses.length; i++) {
-      final w = ((pulses[i] / totalUs) * size.width).clamp(1.2, size.width);
-      final isMark = i % 2 == 0;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            x,
-            isMark ? 2.0 : size.height * 0.65,
-            w,
-            isMark ? size.height - 4.0 : size.height * 0.25,
-          ),
-          const Radius.circular(1.5),
-        ),
-        isMark ? markPaint : spacePaint,
-      );
-      x += w;
-      if (x >= size.width) break;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _IrWaveformMiniPainter oldDelegate) =>
-      oldDelegate.pulses != pulses || oldDelegate.color != color;
 }

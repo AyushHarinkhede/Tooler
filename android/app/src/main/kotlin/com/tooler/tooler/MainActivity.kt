@@ -2359,6 +2359,17 @@ open class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, IR_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "syncIrHardware" -> result.success(ir.syncIrHardware())
+                "scanOtgDevices" -> result.success(ir.scanOtgDevices())
+                "selectOtgDevice" -> {
+                    val devName = call.argument<String>("deviceName")
+                    result.success(ir.selectOtgDevice(devName))
+                }
+                "requestOtgPermission" -> {
+                    val devName = call.argument<String>("deviceName") ?: ""
+                    ir.requestOtgPermission(devName) { res ->
+                        result.success(res)
+                    }
+                }
                 "runHardwareSelfTest" -> {
                     ir.runHardwareSelfTest { res ->
                         result.success(res)

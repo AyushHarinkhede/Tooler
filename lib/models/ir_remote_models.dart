@@ -139,8 +139,49 @@ class IrCarrierRange {
   String get label => '${(minHz / 1000).round()}–${(maxHz / 1000).round()} kHz';
 }
 
+class IrOtgDevice {
+  final String deviceName;
+  final String productName;
+  final String manufacturerName;
+  final int vendorId;
+  final int productId;
+  final bool hasPermission;
+  final bool isLikelyIr;
+
+  const IrOtgDevice({
+    required this.deviceName,
+    required this.productName,
+    this.manufacturerName = 'USB OTG',
+    this.vendorId = 0,
+    this.productId = 0,
+    this.hasPermission = false,
+    this.isLikelyIr = false,
+  });
+
+  String get vidPidHex =>
+      '${vendorId.toRadixString(16).padLeft(4, '0').toUpperCase()}:${productId.toRadixString(16).padLeft(4, '0').toUpperCase()}';
+
+  factory IrOtgDevice.fromMap(Map<Object?, Object?> map) {
+    return IrOtgDevice(
+      deviceName: map['deviceName']?.toString() ?? '',
+      productName: map['productName']?.toString() ?? 'USB OTG Device',
+      manufacturerName: map['manufacturerName']?.toString() ?? 'USB OTG',
+      vendorId: _toInt(map['vendorId']),
+      productId: _toInt(map['productId']),
+      hasPermission: map['hasPermission'] == true,
+      isLikelyIr: map['isLikelyIr'] == true,
+    );
+  }
+}
+
 class IrHardwareStatus {
   final bool hasIrEmitter;
+  final bool hasBuiltInIr;
+  final bool hasOtgDongle;
+  final bool hasOtgAttached;
+  final String activeSource; // 'built_in' | 'otg_usb' | 'none'
+  final List<IrOtgDevice> otgDevices;
+  final String selectedOtgDeviceName;
   final bool hasSystemFeature;
   final bool synced;
   final bool permissionGranted;
@@ -154,6 +195,12 @@ class IrHardwareStatus {
 
   const IrHardwareStatus({
     this.hasIrEmitter = false,
+    this.hasBuiltInIr = false,
+    this.hasOtgDongle = false,
+    this.hasOtgAttached = false,
+    this.activeSource = 'none',
+    this.otgDevices = const [],
+    this.selectedOtgDeviceName = '',
     this.hasSystemFeature = false,
     this.synced = false,
     this.permissionGranted = false,
@@ -181,8 +228,30 @@ class IrHardwareStatus {
         }
       }
     }
+    final rawOtg = map['otgDevices'];
+    final otgList = <IrOtgDevice>[];
+    if (rawOtg is List) {
+      for (final item in rawOtg) {
+        if (item is Map) {
+          otgList.add(IrOtgDevice.fromMap(item));
+        }
+      }
+    }
+    final hasIr = map['hasIrEmitter'] == true;
+    final hasOtg = map['hasOtgDongle'] == true;
+    final hasBuiltIn = map.containsKey('hasBuiltInIr')
+        ? map['hasBuiltInIr'] == true
+        : (hasIr && !hasOtg);
+
     return IrHardwareStatus(
-      hasIrEmitter: map['hasIrEmitter'] == true,
+      hasIrEmitter: hasIr,
+      hasBuiltInIr: hasBuiltIn,
+      hasOtgDongle: hasOtg,
+      hasOtgAttached: map['hasOtgAttached'] == true || otgList.isNotEmpty,
+      activeSource: map['activeSource']?.toString() ??
+          (hasBuiltIn ? 'built_in' : (hasOtg ? 'otg_usb' : 'none')),
+      otgDevices: otgList,
+      selectedOtgDeviceName: map['selectedOtgDeviceName']?.toString() ?? '',
       hasSystemFeature: map['hasSystemFeature'] == true,
       synced: map['synced'] == true,
       permissionGranted: map['permissionGranted'] == true,
@@ -507,6 +576,7 @@ class IrTransmitResult {
   final bool ok;
   final bool transmitted;
   final bool hardwareUsed;
+  final String hardwareType; // 'built_in' | 'otg_usb' | 'none'
   final bool apiDispatched;
   final int? apiStatusCode;
   final String? apiResponsePreview;
@@ -524,6 +594,7 @@ class IrTransmitResult {
     required this.ok,
     this.transmitted = false,
     this.hardwareUsed = false,
+    this.hardwareType = 'none',
     this.apiDispatched = false,
     this.apiStatusCode,
     this.apiResponsePreview,
@@ -564,6 +635,8 @@ class IrTransmitResult {
       ok: (map['ok'] == true) || apiDispatched,
       transmitted: hwTx || apiDispatched,
       hardwareUsed: map['hardwareUsed'] == true,
+      hardwareType: map['hardwareType']?.toString() ??
+          (map['hardwareUsed'] == true ? 'built_in' : 'none'),
       apiDispatched: apiDispatched,
       apiStatusCode: apiStatusCode,
       apiResponsePreview: apiResponsePreview,

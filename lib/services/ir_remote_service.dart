@@ -100,6 +100,66 @@ class IrRemoteService {
     }
   }
 
+  Future<List<IrOtgDevice>> scanOtgDevices() async {
+    try {
+      final raw = await _channel.invokeMethod<List<Object?>>('scanOtgDevices');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(IrOtgDevice.fromMap)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<IrHardwareStatus> selectOtgDevice(String? deviceName) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'selectOtgDevice',
+        {'deviceName': deviceName ?? ''},
+      );
+      _lastHardwareStatus = IrHardwareStatus.fromMap(raw);
+      return _lastHardwareStatus;
+    } catch (_) {
+      return _lastHardwareStatus;
+    }
+  }
+
+  Future<({bool granted, String deviceName, String productName, String? error})>
+      requestOtgPermission(String deviceName) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'requestOtgPermission',
+        {'deviceName': deviceName},
+      );
+      final granted = raw?['granted'] == true;
+      if (granted) {
+        await syncHardware();
+      }
+      return (
+        granted: granted,
+        deviceName: raw?['deviceName']?.toString() ?? deviceName,
+        productName: raw?['productName']?.toString() ?? 'USB OTG IR Dongle',
+        error: raw?['error']?.toString(),
+      );
+    } on MissingPluginException {
+      return (
+        granted: false,
+        deviceName: deviceName,
+        productName: 'USB OTG IR Dongle',
+        error: 'USB OTG permission requires an Android device',
+      );
+    } on PlatformException catch (e) {
+      return (
+        granted: false,
+        deviceName: deviceName,
+        productName: 'USB OTG IR Dongle',
+        error: e.message,
+      );
+    }
+  }
+
   Future<({bool ok, int latencyMs, String detail})> runHardwareSelfTest() async {
     try {
       final raw =
