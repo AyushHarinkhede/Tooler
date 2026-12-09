@@ -103,17 +103,17 @@ void main() {
       switch (call.method) {
         case 'getCurrentVersionInfo':
           return {
-            'versionName': '1.0.51',
-            'versionCode': 40004,
+            'versionName': '1.0.52',
+            'versionCode': 40005,
             'canInstallPackages': true,
           };
         case 'checkForUpdate':
           return {
             'ok': true,
-            'currentVersionName': '1.0.51',
-            'currentVersionCode': 40004,
-            'remoteVersionName': '1.0.52',
-            'remoteVersionCode': 40005,
+            'currentVersionName': '1.0.52',
+            'currentVersionCode': 40005,
+            'remoteVersionName': '1.0.53',
+            'remoteVersionCode': 40006,
             'totalBytes': 52335614, // 52.34 MB decimal
             'commitSha': 'abc1234',
             'sourceLabel': 'main/Tooler.apk',
@@ -171,7 +171,7 @@ void main() {
       tester.getTopLeft(updateTitleFinder).dy,
       lessThan(tester.getTopLeft(legalTitleFinder).dy),
     );
-    expect(find.text('v1.0.51 → v1.0.52'), findsOneWidget);
+    expect(find.text('v1.0.52 → v1.0.53'), findsOneWidget);
     expect(find.text('APK Size: 52.34 MB • #abc1234'), findsOneWidget);
 
     // Tapping Update directly opens the compact unified Update Hover Page
@@ -292,8 +292,8 @@ void main() {
         .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
       if (call.method == 'getCurrentVersionInfo') {
         return {
-          'versionName': '1.0.51',
-          'versionCode': 40004,
+          'versionName': '1.0.52',
+          'versionCode': 40005,
           'canInstallPackages': true,
         };
       }
@@ -301,10 +301,10 @@ void main() {
         checkCount++;
         return {
           'ok': true,
-          'currentVersionName': '1.0.51',
-          'currentVersionCode': 40004,
-          'remoteVersionName': remoteIsNewer ? '1.0.52' : '1.0.51',
-          'remoteVersionCode': remoteIsNewer ? 40005 : 40004,
+          'currentVersionName': '1.0.52',
+          'currentVersionCode': 40005,
+          'remoteVersionName': remoteIsNewer ? '1.0.53' : '1.0.52',
+          'remoteVersionCode': remoteIsNewer ? 40006 : 40005,
           'totalBytes': 52371778,
           'commitSha': 'b86381c',
           'sourceLabel': 'main/Tooler.apk',
@@ -358,7 +358,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('New Update Available'), findsOneWidget);
-    expect(find.text('v1.0.51 → v1.0.52'), findsOneWidget);
+    expect(find.text('v1.0.52 → v1.0.53'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('update_hover_close_btn')));
     await tester.pump();
@@ -380,17 +380,17 @@ void main() {
         .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
       if (call.method == 'getCurrentVersionInfo') {
         return {
-          'versionName': '1.0.51',
-          'versionCode': 40004,
+          'versionName': '1.0.52',
+          'versionCode': 40005,
           'canInstallPackages': true,
         };
       }
       if (call.method == 'checkForUpdate') {
         return {
           'ok': true,
-          'currentVersionName': '1.0.51',
-          'currentVersionCode': 40004,
-          'remoteVersionName': '1.0.52',
+          'currentVersionName': '1.0.52',
+          'currentVersionCode': 40005,
+          'remoteVersionName': '1.0.53',
           'remoteVersionCode': 36003,
           'totalBytes': 52342750,
           'commitSha': 'e3ee19e',
@@ -410,9 +410,9 @@ void main() {
       'progress': 1.0,
       'receivedBytes': 52342750,
       'totalBytes': 52342750,
-      'currentVersionName': '1.0.51',
-      'currentVersionCode': 40004,
-      'remoteVersionName': '1.0.52',
+      'currentVersionName': '1.0.52',
+      'currentVersionCode': 40005,
+      'remoteVersionName': '1.0.53',
       'remoteVersionCode': 36003,
       'message': 'Checked remote',
     });

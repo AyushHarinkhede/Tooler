@@ -24,6 +24,14 @@ enum _QrGeneratorCategory {
   event,
 }
 
+enum _ScanProcessStage {
+  idle,
+  lockedDecoding,
+  resolvingApi,
+  pushingToBrowser,
+  completed,
+}
+
 extension _QrGeneratorCategoryX on _QrGeneratorCategory {
   String get chipLabel {
     switch (this) {
@@ -39,6 +47,23 @@ extension _QrGeneratorCategoryX on _QrGeneratorCategory {
         return 'UPI payment';
       case _QrGeneratorCategory.event:
         return 'Event';
+    }
+  }
+
+  IconData get chipIcon {
+    switch (this) {
+      case _QrGeneratorCategory.link:
+        return Icons.link_rounded;
+      case _QrGeneratorCategory.text:
+        return Icons.notes_rounded;
+      case _QrGeneratorCategory.wifi:
+        return Icons.wifi_rounded;
+      case _QrGeneratorCategory.contact:
+        return Icons.contact_phone_rounded;
+      case _QrGeneratorCategory.upi:
+        return Icons.currency_rupee_rounded;
+      case _QrGeneratorCategory.event:
+        return Icons.event_rounded;
     }
   }
 
@@ -86,6 +111,7 @@ class _QrScanScreenState extends State<QrScanScreen>
   late final AnimationController _beamCtrl;
   late final AnimationController _radarCtrl;
   late final AnimationController _lockRippleCtrl;
+  late final AnimationController _processCtrl;
 
   // Top-level bottom dock mode: 0 = QR Scan, 1 = QR Generate
   int _activeSection = 0;
@@ -112,6 +138,7 @@ class _QrScanScreenState extends State<QrScanScreen>
   bool _singleShotBusy = false;
   Offset? _focusRingNorm;
   Timer? _focusRingTimer;
+  Timer? _processIdleTimer;
   final ScrollController _scanScrollCtrl = ScrollController();
 
   QrApiConfig _apiConfig = const QrApiConfig();
@@ -120,6 +147,9 @@ class _QrScanScreenState extends State<QrScanScreen>
   QrApiEnrichment? _enrichment;
   bool _isEnriching = false;
   bool _isAutoPushing = false;
+  _ScanProcessStage _scanProcessStage = _ScanProcessStage.idle;
+  int _processSeq = 0;
+  bool _processCancelled = false;
 
   // Generator state (matching screenshot + free style customization)
   _QrGeneratorCategory _genCategory = _QrGeneratorCategory.link;
@@ -172,6 +202,10 @@ class _QrScanScreenState extends State<QrScanScreen>
     _lockRippleCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 650),
+    );
+    _processCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
     );
 
     _listenControllersForLivePreview();
@@ -427,9 +461,14 @@ class _QrScanScreenState extends State<QrScanScreen>
 
   Future<void> _resumeScanning() async {
     SoundService().playClick();
+    _processIdleTimer?.cancel();
+    _processCancelled = true;
+    _processSeq++;
+    _processCtrl.stop();
     setState(() {
       _scannerPaused = false;
       _isAutoPushing = false;
+      _scanProcessStage = _ScanProcessStage.idle;
     });
     if (_apiConfig.autoScanEnabled) {
       try {
@@ -440,6 +479,31 @@ class _QrScanScreenState extends State<QrScanScreen>
     if (!_cameraReady && _activeSection == 0) {
       await _startNativeScanner();
     }
+  }
+
+  void _scrollToResultCard() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scanScrollCtrl.hasClients) {
+        _scanScrollCtrl.animateTo(
+          _scanScrollCtrl.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  void _cancelScanProcess() {
+    SoundService().playClick();
+    _processIdleTimer?.cancel();
+    _processCancelled = true;
+    _processSeq++;
+    _processCtrl.stop();
+    setState(() {
+      _isAutoPushing = false;
+      _scanProcessStage = _ScanProcessStage.idle;
+    });
+    _scrollToResultCard();
   }
 
   Future<void> _scanFromGallery() async {
@@ -491,6 +555,11 @@ class _QrScanScreenState extends State<QrScanScreen>
     SoundService().playSuccess();
     _lockRippleCtrl.forward(from: 0);
 
+    _processIdleTimer?.cancel();
+    final seq = ++_processSeq;
+    _processCancelled = false;
+    _processCtrl.repeat();
+
     final pauseAfterLock =
         !_apiConfig.autoScanEnabled || !_apiConfig.continuousScanMode;
     if (pauseAfterLock) {
@@ -510,27 +579,25 @@ class _QrScanScreenState extends State<QrScanScreen>
         _lastScanned = parsed;
         _enrichment = null;
         _isEnriching = true;
+        _isAutoPushing = false;
+        _scanProcessStage = _ScanProcessStage.lockedDecoding;
         _history = updatedHistory;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _scanScrollCtrl.hasClients) {
-          _scanScrollCtrl.animateTo(
-            _scanScrollCtrl.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-          );
-        }
       });
     }
     unawaited(_apiService.saveHistory(updatedHistory));
 
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    if (!mounted || seq != _processSeq || _processCancelled) return;
+    setState(() => _scanProcessStage = _ScanProcessStage.resolvingApi);
+
     // Attach to internet APIs for URL metadata/redirects/product/webhook sync
     final enrichment = await _apiService.enrichScannedPayload(parsed, _apiConfig);
-    if (!mounted) return;
+    if (!mounted || seq != _processSeq) return;
     setState(() {
       _enrichment = enrichment;
       _isEnriching = false;
     });
+    if (_processCancelled) return;
 
     // Directly push to Browser/site when Auto-Push is active for links/URIs
     final shouldPushDirect = !suppressAutoPush &&
@@ -542,12 +609,63 @@ class _QrScanScreenState extends State<QrScanScreen>
             parsed.type == QrContentType.email);
 
     if (shouldPushDirect) {
-      setState(() => _isAutoPushing = true);
-      await Future<void>.delayed(const Duration(milliseconds: 360));
-      if (!mounted) return;
+      setState(() {
+        _isAutoPushing = true;
+        _scanProcessStage = _ScanProcessStage.pushingToBrowser;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 620));
+      if (!mounted || seq != _processSeq || _processCancelled) return;
+      setState(() => _scanProcessStage = _ScanProcessStage.completed);
+      _processCtrl.stop();
       await _pushScannedResult(parsed, enrichment);
-      if (mounted) setState(() => _isAutoPushing = false);
+      if (mounted && seq == _processSeq) {
+        setState(() {
+          _isAutoPushing = false;
+          _scanProcessStage = _ScanProcessStage.idle;
+        });
+      }
+    } else {
+      setState(() => _scanProcessStage = _ScanProcessStage.completed);
+      _processCtrl.stop();
+      _scrollToResultCard();
+      _processIdleTimer = Timer(const Duration(milliseconds: 900), () {
+        if (mounted &&
+            seq == _processSeq &&
+            _scanProcessStage == _ScanProcessStage.completed) {
+          setState(() => _scanProcessStage = _ScanProcessStage.idle);
+        }
+      });
     }
+  }
+
+  Future<void> _openBrowserWithTransition(String targetUrl) async {
+    await Navigator.push<void>(
+      context,
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 340),
+        reverseTransitionDuration: const Duration(milliseconds: 240),
+        pageBuilder: (_, __, ___) => BrowserScreen(
+          theme: widget.theme,
+          initialUrl: targetUrl,
+        ),
+        transitionsBuilder: (_, animation, __, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.08),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _pushScannedResult(
@@ -567,15 +685,7 @@ class _QrScanScreenState extends State<QrScanScreen>
         await _qrChannel.invokeMethod('setScannerPaused', {'paused': true});
       } catch (_) {}
       if (!mounted) return;
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => BrowserScreen(
-            theme: widget.theme,
-            initialUrl: targetUrl,
-          ),
-        ),
-      );
+      await _openBrowserWithTransition(targetUrl);
       if (mounted) {
         setState(() => _scannerPaused = true);
       }
@@ -595,96 +705,306 @@ class _QrScanScreenState extends State<QrScanScreen>
 
     // Fallback to Tooler Browser if external launcher couldn't handle custom URI
     if (isHttpUrl && mounted) {
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => BrowserScreen(
-            theme: widget.theme,
-            initialUrl: targetUrl,
-          ),
-        ),
-      );
+      await _openBrowserWithTransition(targetUrl);
     } else if (mounted) {
       _showToast('Copied payload — no external handler found', isError: false);
       await Clipboard.setData(ClipboardData(text: parsed.rawValue));
     }
   }
 
-  Future<void> _openManualTestDialog() async {
+  Future<void> _openManualTestDialog({
+    String? initialValue,
+    String dialogTitle = 'Scan Link or Edit Code',
+  }) async {
     SoundService().playClick();
-    final ctrl = TextEditingController();
+    final templates = <({String label, String value})>[
+      (label: 'URL', value: 'https://'),
+      (label: 'UPI', value: 'upi://pay?pa=name@okaxis&pn=Payee&cu=INR'),
+      (label: 'Wi-Fi', value: 'WIFI:T:WPA;S:Network;P:Password;;'),
+      (label: 'Geo', value: 'geo:28.6139,77.2090'),
+      (label: 'Contact', value: 'BEGIN:VCARD\nVERSION:3.0\nFN:Full Name\nTEL:+91\nEND:VCARD'),
+    ];
     final submitted = await showDialog<String>(
       context: context,
       builder: (ctx) {
         final theme = widget.theme;
-        return AlertDialog(
-          backgroundColor: theme.cardBg,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text(
-            'Scan Link or Code Manually',
-            style: theme.fontDisplay(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: theme.text,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Paste any website URL, UPI string, Wi-Fi code, barcode digits, or text to run live API resolution & browser push.',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12.5,
-                  color: theme.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: ctrl,
-                autofocus: true,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13.5,
-                  color: theme.text,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'https://example.com',
-                  hintStyle: GoogleFonts.plusJakartaSans(
-                    color: theme.textSecondary.withValues(alpha: 0.6),
+        return _OwnedTextCtrlBuilder(
+          initialText: initialValue ?? '',
+          builder: (_, ctrl) => AlertDialog(
+            scrollable: true,
+            backgroundColor: theme.cardBg,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            title: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: theme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  filled: true,
-                  fillColor: theme.bg,
-                  border: OutlineInputBorder(
+                  child: Icon(Icons.edit_note_rounded, color: theme.primary, size: 20),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    dialogTitle,
+                    style: theme.fontDisplay(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Enter or edit any link, UPI string, Wi-Fi config, vCard, or text to resolve via API & preview.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ActionChip(
+                        avatar: Icon(Icons.content_paste_rounded, size: 14, color: theme.primary),
+                        label: Text(
+                          'Paste',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
+                          ),
+                        ),
+                        backgroundColor: theme.bg,
+                        side: BorderSide(color: theme.border),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async {
+                          final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                          final txt = clip?.text?.trim() ?? '';
+                          if (txt.isNotEmpty) {
+                            ctrl.text = txt;
+                            ctrl.selection = TextSelection.collapsed(offset: txt.length);
+                          }
+                        },
+                      ),
+                      ActionChip(
+                        avatar: Icon(Icons.backspace_outlined, size: 14, color: theme.textSecondary),
+                        label: Text(
+                          'Clear',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                        backgroundColor: theme.bg,
+                        side: BorderSide(color: theme.border),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: ctrl.clear,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: ctrl,
+                    autofocus: true,
+                    minLines: 1,
+                    maxLines: 4,
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 12.5,
+                      color: theme.text,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'https://example.com',
+                      hintStyle: GoogleFonts.plusJakartaSans(
+                        color: theme.textSecondary.withValues(alpha: 0.6),
+                      ),
+                      filled: true,
+                      fillColor: theme.bg,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: theme.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: theme.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: theme.primary, width: 1.5),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: ctrl,
+                    builder: (_, val, __) {
+                      final trimmed = val.text.trim();
+                      final detected = trimmed.isEmpty
+                          ? null
+                          : QrPayloadParser.parse(trimmed, format: 'MANUAL_INPUT');
+                      return Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (detected != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: theme.primary.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'Detected: ${detected.type.shortTag}',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.primary,
+                                ),
+                              ),
+                            ),
+                          ...templates.map((t) {
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                ctrl.text = t.value;
+                                ctrl.selection = TextSelection.collapsed(
+                                  offset: t.value.length,
+                                );
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: theme.bg,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: theme.border),
+                                ),
+                                child: Text(
+                                  '+ ${t.label}',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text('Cancel', style: TextStyle(color: theme.textSecondary)),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 16),
+                label: const Text('Scan & Resolve'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: theme.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: theme.border),
                   ),
                 ),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Cancel', style: TextStyle(color: theme.textSecondary)),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Text('Scan & Resolve'),
-            ),
-          ],
         );
       },
     );
-    ctrl.dispose();
     if (submitted != null && submitted.isNotEmpty) {
       await _handleDecodedPayload(submitted, format: 'MANUAL_INPUT');
+    }
+  }
+
+  Future<void> _loadScannedIntoGenerator(QrParsedResult parsed) async {
+    SoundService().playClick();
+    final raw = parsed.rawValue.trim();
+    _QrGeneratorCategory targetCat = _QrGeneratorCategory.text;
+
+    switch (parsed.type) {
+      case QrContentType.link:
+        targetCat = _QrGeneratorCategory.link;
+        _linkCtrl.text = raw;
+        break;
+      case QrContentType.upi:
+        targetCat = _QrGeneratorCategory.upi;
+        final uri = Uri.tryParse(raw);
+        _upiIdCtrl.text = uri?.queryParameters['pa'] ?? raw;
+        _upiNameCtrl.text = uri?.queryParameters['pn'] ?? '';
+        _upiAmountCtrl.text = uri?.queryParameters['am'] ?? '';
+        _upiNoteCtrl.text = uri?.queryParameters['tn'] ?? '';
+        break;
+      case QrContentType.wifi:
+        targetCat = _QrGeneratorCategory.wifi;
+        final ssidMatch = RegExp(r'S:([^;]*)').firstMatch(raw);
+        final passMatch = RegExp(r'P:([^;]*)').firstMatch(raw);
+        final typeMatch = RegExp(r'T:([^;]*)').firstMatch(raw);
+        final hiddenMatch = RegExp(r'H:([^;]*)').firstMatch(raw);
+        _wifiSsidCtrl.text = ssidMatch?.group(1) ?? '';
+        _wifiPassCtrl.text = passMatch?.group(1) ?? '';
+        final sec = (typeMatch?.group(1) ?? 'WPA').toUpperCase();
+        _wifiSecurity = (sec == 'WEP' || sec == 'NOPASS') ? sec : 'WPA';
+        _wifiHidden = (hiddenMatch?.group(1)?.toLowerCase() == 'true');
+        break;
+      case QrContentType.contact:
+        targetCat = _QrGeneratorCategory.contact;
+        String extractVCard(String key) {
+          final m = RegExp('^$key[^:]*:(.*)\$', multiLine: true).firstMatch(raw);
+          return m?.group(1)?.trim() ?? '';
+        }
+        _contactNameCtrl.text = extractVCard('FN');
+        _contactPhoneCtrl.text = extractVCard('TEL');
+        _contactEmailCtrl.text = extractVCard('EMAIL');
+        _contactOrgCtrl.text = extractVCard('ORG');
+        break;
+      case QrContentType.event:
+        targetCat = _QrGeneratorCategory.event;
+        String extractEvent(String key) {
+          final m = RegExp('^$key[^:]*:(.*)\$', multiLine: true).firstMatch(raw);
+          return m?.group(1)?.trim() ?? '';
+        }
+        _eventTitleCtrl.text = extractEvent('SUMMARY');
+        _eventLocationCtrl.text = extractEvent('LOCATION');
+        _eventNotesCtrl.text = extractEvent('DESCRIPTION');
+        break;
+      default:
+        targetCat = _QrGeneratorCategory.text;
+        _textCtrl.text = raw;
+        break;
+    }
+
+    setState(() {
+      _genCategory = targetCat;
+      _processIdleTimer?.cancel();
+      _scanProcessStage = _ScanProcessStage.idle;
+      _isAutoPushing = false;
+    });
+    await _switchBottomSection(1);
+    if (mounted) {
+      _showToast(
+        'Loaded ${parsed.type.shortTag} into QR Generate for editing',
+        color: widget.theme.primary,
+      );
     }
   }
 
@@ -824,19 +1144,185 @@ class _QrScanScreenState extends State<QrScanScreen>
     }
   }
 
+  Future<Color?> _pickHexColorDialog(Color current, String title) async {
+    final theme = widget.theme;
+    final hexStr = (current.toARGB32() & 0xFFFFFF)
+        .toRadixString(16)
+        .padLeft(6, '0')
+        .toUpperCase();
+    final result = await showDialog<Color>(
+      context: context,
+      builder: (ctx) => _OwnedTextCtrlBuilder(
+        initialText: '#$hexStr',
+        builder: (_, ctrl) => AlertDialog(
+          scrollable: true,
+          backgroundColor: theme.cardBg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text(
+            title,
+            style: theme.fontDisplay(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: theme.text,
+            ),
+          ),
+          content: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: ctrl,
+            builder: (_, val, __) {
+              final clean = val.text.trim().replaceAll('#', '');
+              final parsed = clean.length == 6
+                  ? int.tryParse('FF$clean', radix: 16)
+                  : (clean.length == 8 ? int.tryParse(clean, radix: 16) : null);
+              final previewColor = parsed != null ? Color(parsed) : current;
+              return Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: previewColor,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: theme.border, width: 1.5),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: ctrl,
+                      autofocus: true,
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 13.5,
+                        color: theme.text,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: '#4F46E5',
+                        filled: true,
+                        fillColor: theme.bg,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('Cancel', style: TextStyle(color: theme.textSecondary)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final clean = ctrl.text.trim().replaceAll('#', '');
+                final parsed = clean.length == 6
+                    ? int.tryParse('FF$clean', radix: 16)
+                    : (clean.length == 8 ? int.tryParse(clean, radix: 16) : null);
+                Navigator.pop(ctx, parsed != null ? Color(parsed) : null);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return result;
+  }
+
+  Widget _buildSwatchGrid({
+    required StationeryTheme theme,
+    required List<Color> swatches,
+    required Color? selected,
+    required ValueChanged<Color> onPick,
+    VoidCallback? onCustomHex,
+  }) {
+    return Wrap(
+      spacing: 9,
+      runSpacing: 9,
+      children: [
+        ...swatches.map((col) {
+          final sel = selected != null && selected.toARGB32() == col.toARGB32();
+          return GestureDetector(
+            onTap: () => onPick(col),
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: col,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: sel ? theme.primary : theme.border,
+                  width: sel ? 3 : 1.2,
+                ),
+              ),
+              child: sel
+                  ? Icon(
+                      Icons.check_rounded,
+                      size: 15,
+                      color: col.computeLuminance() > 0.5
+                          ? Colors.black
+                          : Colors.white,
+                    )
+                  : null,
+            ),
+          );
+        }),
+        if (onCustomHex != null)
+          GestureDetector(
+            onTap: onCustomHex,
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: theme.bg,
+                border: Border.all(color: theme.border, width: 1.3),
+              ),
+              child: Icon(Icons.colorize_rounded, size: 15, color: theme.primary),
+            ),
+          ),
+      ],
+    );
+  }
+
   void _openStyleStudioSheet() {
     SoundService().playClick();
     final theme = widget.theme;
+    final frameLabelCtrl = TextEditingController(text: _style.frameLabel);
+
     final fgSwatches = <Color>[
       const Color(0xFF111827),
       const Color(0xFF1E3A8A),
       const Color(0xFF4F46E5),
-      const Color(0xFF047857),
+      const Color(0xFF7C3AED),
       const Color(0xFFBE123C),
-      const Color(0xFFB45309),
-      const Color(0xFF0E7490),
-      const Color(0xFF7E22CE),
+      const Color(0xFFE11D48),
+      const Color(0xFFEA580C),
+      const Color(0xFFD97706),
+      const Color(0xFF059669),
+      const Color(0xFF0F766E),
+      const Color(0xFF0284C7),
+      const Color(0xFF00F5D4),
+      const Color(0xFFF472B6),
+      const Color(0xFF334155),
       Colors.white,
+    ];
+    final gradientSwatches = <Color>[
+      const Color(0xFF9333EA),
+      const Color(0xFF2563EB),
+      const Color(0xFF06B6D4),
+      const Color(0xFF10B981),
+      const Color(0xFFF59E0B),
+      const Color(0xFFEC4899),
+      const Color(0xFFEF4444),
+      const Color(0xFF38BDF8),
+      const Color(0xFFA855F7),
+      const Color(0xFF14B8A6),
     ];
     final bgSwatches = <Color>[
       Colors.white,
@@ -845,6 +1331,10 @@ class _QrScanScreenState extends State<QrScanScreen>
       const Color(0xFFECFDF5),
       const Color(0xFFFFF1F2),
       const Color(0xFFF5F3FF),
+      const Color(0xFFFEF9C3),
+      const Color(0xFFF0FDFA),
+      const Color(0xFF1E293B),
+      const Color(0xFF0F172A),
       const Color(0xFF111827),
       const Color(0xFF000000),
     ];
@@ -864,11 +1354,12 @@ class _QrScanScreenState extends State<QrScanScreen>
             final previewData = _currentGeneratedPayload.isNotEmpty
                 ? _currentGeneratedPayload
                 : 'https://github.com/AyushHarinkhede/Tooler';
+            final hasGradient = _style.foregroundGradientColor != null;
 
             return DraggableScrollableSheet(
-              initialChildSize: 0.82,
-              maxChildSize: 0.94,
-              minChildSize: 0.50,
+              initialChildSize: 0.86,
+              maxChildSize: 0.95,
+              minChildSize: 0.52,
               builder: (_, scrollCtrl) {
                 return Container(
                   decoration: BoxDecoration(
@@ -890,47 +1381,53 @@ class _QrScanScreenState extends State<QrScanScreen>
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 14, 14, 10),
+                        padding: const EdgeInsets.fromLTRB(18, 12, 12, 8),
                         child: Row(
                           children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(11),
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    Color(0xFFEC4899),
+                                    Color(0xFF8B5CF6),
+                                    Color(0xFF06B6D4),
+                                  ],
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.palette_rounded,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
                             Expanded(
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      'QR Style Studio',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.fontDisplay(
-                                        fontSize: 19,
-                                        fontWeight: FontWeight.w800,
-                                        color: theme.text,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF10B981)
-                                          .withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(
-                                        color: const Color(0xFF10B981),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      'FREE',
-                                      style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: const Color(0xFF10B981),
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                'QR Styles Studio',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.fontDisplay(
+                                  fontSize: 18.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.text,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                frameLabelCtrl.text = 'SCAN ME';
+                                updateStyle(const QrStyleConfig());
+                              },
+                              child: Text(
+                                'Reset',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.textSecondary,
+                                ),
                               ),
                             ),
                             IconButton(
@@ -942,21 +1439,203 @@ class _QrScanScreenState extends State<QrScanScreen>
                         ),
                       ),
                       const Divider(height: 1),
+                      // Pinned live QR preview so edits update visibly without scrolling
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: theme.bg.withValues(alpha: 0.65),
+                          border: Border(bottom: BorderSide(color: theme.border)),
+                        ),
+                        child: Center(
+                          child: StyledQrPreviewWidget(
+                            data: previewData,
+                            style: _style,
+                            size: 138,
+                          ),
+                        ),
+                      ),
                       Expanded(
                         child: SingleChildScrollView(
                           controller: scrollCtrl,
-                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 26),
+                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Center(
-                                child: StyledQrPreviewWidget(
-                                  data: previewData,
-                                  style: _style,
-                                  size: 168,
+                              Text(
+                                'Themes',
+                                style: theme.fontDisplay(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.text,
                                 ),
                               ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                height: 74,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: QrThemePreset.presets.length,
+                                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                  itemBuilder: (_, idx) {
+                                    final preset = QrThemePreset.presets[idx];
+                                    final sel = _style.activeThemeId == preset.id;
+                                    return GestureDetector(
+                                      onTap: () => updateStyle(_style.applyTheme(preset)),
+                                      child: AnimatedContainer(
+                                        duration: const Duration(milliseconds: 160),
+                                        width: 108,
+                                        padding: const EdgeInsets.all(9),
+                                        decoration: BoxDecoration(
+                                          color: sel
+                                              ? theme.primary.withValues(alpha: 0.14)
+                                              : theme.bg,
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(
+                                            color: sel ? theme.primary : theme.border,
+                                            width: sel ? 1.8 : 1.1,
+                                          ),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Container(
+                                                  width: 20,
+                                                  height: 20,
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    gradient: preset.fgGradient != null
+                                                        ? LinearGradient(
+                                                            colors: [
+                                                              preset.fg,
+                                                              preset.fgGradient!,
+                                                            ],
+                                                          )
+                                                        : null,
+                                                    color: preset.fgGradient == null
+                                                        ? preset.fg
+                                                        : null,
+                                                    border: Border.all(
+                                                      color: theme.border,
+                                                      width: 1,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Container(
+                                                  width: 14,
+                                                  height: 14,
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    color: preset.bg,
+                                                    border: Border.all(
+                                                      color: theme.border,
+                                                      width: 1,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const Spacer(),
+                                                if (sel)
+                                                  Icon(
+                                                    Icons.check_circle_rounded,
+                                                    size: 14,
+                                                    color: theme.primary,
+                                                  ),
+                                              ],
+                                            ),
+                                            Text(
+                                              preset.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: sel ? theme.primary : theme.text,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                'Module Pattern',
+                                style: theme.fontDisplay(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.text,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: QrModuleShape.values.map((shape) {
+                                  final sel = _style.moduleShape == shape;
+                                  return ChoiceChip(
+                                    selected: sel,
+                                    label: Text(shape.label),
+                                    selectedColor: theme.primary.withValues(alpha: 0.2),
+                                    side: BorderSide(
+                                      color: sel ? theme.primary : theme.border,
+                                    ),
+                                    labelStyle: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: sel ? theme.primary : theme.text,
+                                    ),
+                                    onSelected: (_) => updateStyle(
+                                      _style.copyWith(
+                                        moduleShape: shape,
+                                        clearThemeId: true,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                'Corner Eye Style',
+                                style: theme.fontDisplay(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: theme.text,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: QrEyeStyle.values.map((eye) {
+                                  final sel = _style.eyeStyle == eye;
+                                  return ChoiceChip(
+                                    selected: sel,
+                                    label: Text(eye.label),
+                                    selectedColor: theme.primary.withValues(alpha: 0.2),
+                                    side: BorderSide(
+                                      color: sel ? theme.primary : theme.border,
+                                    ),
+                                    labelStyle: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: sel ? theme.primary : theme.text,
+                                    ),
+                                    onSelected: (_) => updateStyle(
+                                      _style.copyWith(
+                                        eyeStyle: eye,
+                                        clearThemeId: true,
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                              const SizedBox(height: 16),
                               Row(
                                 children: [
                                   Expanded(
@@ -966,18 +1645,41 @@ class _QrScanScreenState extends State<QrScanScreen>
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.fontDisplay(
                                         fontSize: 14,
-                                        fontWeight: FontWeight.w700,
+                                        fontWeight: FontWeight.w800,
                                         color: theme.text,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  ChoiceChip(
+                                    selected: hasGradient,
+                                    label: const Text('Gradient'),
+                                    visualDensity: VisualDensity.compact,
+                                    selectedColor: theme.primary.withValues(alpha: 0.2),
+                                    side: BorderSide(
+                                      color: hasGradient ? theme.primary : theme.border,
+                                    ),
+                                    labelStyle: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: hasGradient ? theme.primary : theme.textSecondary,
+                                    ),
+                                    onSelected: (enabled) => updateStyle(
+                                      _style.copyWith(
+                                        foregroundGradientColor:
+                                            enabled ? const Color(0xFF9333EA) : null,
+                                        clearForegroundGradient: !enabled,
+                                        clearThemeId: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
                                   TextButton.icon(
                                     onPressed: () {
                                       updateStyle(
                                         _style.copyWith(
                                           foregroundColor: _style.backgroundColor,
                                           backgroundColor: _style.foregroundColor,
+                                          clearThemeId: true,
                                         ),
                                       );
                                     },
@@ -997,92 +1699,168 @@ class _QrScanScreenState extends State<QrScanScreen>
                                   ),
                                 ],
                               ),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: fgSwatches.map((col) {
-                                  final sel = _style.foregroundColor == col;
-                                  return GestureDetector(
-                                    onTap: () => updateStyle(
-                                      _style.copyWith(foregroundColor: col),
+                              const SizedBox(height: 6),
+                              _buildSwatchGrid(
+                                theme: theme,
+                                swatches: fgSwatches,
+                                selected: _style.foregroundColor,
+                                onPick: (col) => updateStyle(
+                                  _style.copyWith(
+                                    foregroundColor: col,
+                                    clearThemeId: true,
+                                  ),
+                                ),
+                                onCustomHex: () async {
+                                  final picked = await _pickHexColorDialog(
+                                    _style.foregroundColor,
+                                    'Custom Code Colour',
+                                  );
+                                  if (picked != null && modalCtx.mounted) {
+                                    updateStyle(
+                                      _style.copyWith(
+                                        foregroundColor: picked,
+                                        clearThemeId: true,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                              if (hasGradient) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Gradient End Colour',
+                                  style: theme.fontDisplay(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                _buildSwatchGrid(
+                                  theme: theme,
+                                  swatches: gradientSwatches,
+                                  selected: _style.foregroundGradientColor,
+                                  onPick: (col) => updateStyle(
+                                    _style.copyWith(
+                                      foregroundGradientColor: col,
+                                      clearThemeId: true,
                                     ),
-                                    child: Container(
-                                      width: 34,
-                                      height: 34,
-                                      decoration: BoxDecoration(
-                                        color: col,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: sel
-                                              ? theme.primary
-                                              : theme.border,
-                                          width: sel ? 3 : 1.2,
+                                  ),
+                                  onCustomHex: () async {
+                                    final picked = await _pickHexColorDialog(
+                                      _style.foregroundGradientColor ?? theme.primary,
+                                      'Custom Gradient End Colour',
+                                    );
+                                    if (picked != null && modalCtx.mounted) {
+                                      updateStyle(
+                                        _style.copyWith(
+                                          foregroundGradientColor: picked,
+                                          clearThemeId: true,
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                              ],
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Corner Eye Accent',
+                                      style: theme.fontDisplay(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                  ),
+                                  if (_style.eyeColor != null)
+                                    TextButton(
+                                      onPressed: () => updateStyle(
+                                        _style.copyWith(
+                                          clearEyeColor: true,
+                                          clearThemeId: true,
                                         ),
                                       ),
-                                      child: sel
-                                          ? Icon(
-                                              Icons.check_rounded,
-                                              size: 16,
-                                              color: col.computeLuminance() > 0.5
-                                                  ? Colors.black
-                                                  : Colors.white,
-                                            )
-                                          : null,
+                                      child: Text(
+                                        'Match Code',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.primary,
+                                        ),
+                                      ),
                                     ),
-                                  );
-                                }).toList(),
+                                ],
                               ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 6),
+                              _buildSwatchGrid(
+                                theme: theme,
+                                swatches: fgSwatches.take(10).toList(),
+                                selected: _style.eyeColor,
+                                onPick: (col) => updateStyle(
+                                  _style.copyWith(
+                                    eyeColor: col,
+                                    clearThemeId: true,
+                                  ),
+                                ),
+                                onCustomHex: () async {
+                                  final picked = await _pickHexColorDialog(
+                                    _style.eyeColor ?? _style.foregroundColor,
+                                    'Custom Eye Accent',
+                                  );
+                                  if (picked != null && modalCtx.mounted) {
+                                    updateStyle(
+                                      _style.copyWith(
+                                        eyeColor: picked,
+                                        clearThemeId: true,
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                              const SizedBox(height: 16),
                               Text(
                                 'Background Colour',
                                 style: theme.fontDisplay(
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w800,
                                   color: theme.text,
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: bgSwatches.map((col) {
-                                  final sel = _style.backgroundColor == col;
-                                  return GestureDetector(
-                                    onTap: () => updateStyle(
-                                      _style.copyWith(backgroundColor: col),
-                                    ),
-                                    child: Container(
-                                      width: 34,
-                                      height: 34,
-                                      decoration: BoxDecoration(
-                                        color: col,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: sel
-                                              ? theme.primary
-                                              : theme.border,
-                                          width: sel ? 3 : 1.2,
-                                        ),
-                                      ),
-                                      child: sel
-                                          ? Icon(
-                                              Icons.check_rounded,
-                                              size: 16,
-                                              color: col.computeLuminance() > 0.5
-                                                  ? Colors.black
-                                                  : Colors.white,
-                                            )
-                                          : null,
-                                    ),
+                              const SizedBox(height: 8),
+                              _buildSwatchGrid(
+                                theme: theme,
+                                swatches: bgSwatches,
+                                selected: _style.backgroundColor,
+                                onPick: (col) => updateStyle(
+                                  _style.copyWith(
+                                    backgroundColor: col,
+                                    clearThemeId: true,
+                                  ),
+                                ),
+                                onCustomHex: () async {
+                                  final picked = await _pickHexColorDialog(
+                                    _style.backgroundColor,
+                                    'Custom Background Colour',
                                   );
-                                }).toList(),
+                                  if (picked != null && modalCtx.mounted) {
+                                    updateStyle(
+                                      _style.copyWith(
+                                        backgroundColor: picked,
+                                        clearThemeId: true,
+                                      ),
+                                    );
+                                  }
+                                },
                               ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 16),
                               Text(
-                                'Module Pattern',
+                                'Frame & Banner',
                                 style: theme.fontDisplay(
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w800,
                                   color: theme.text,
                                 ),
                               ),
@@ -1090,27 +1868,59 @@ class _QrScanScreenState extends State<QrScanScreen>
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
-                                children: QrModuleShape.values.map((shape) {
-                                  final sel = _style.moduleShape == shape;
+                                children: QrFrameStyle.values.map((frame) {
+                                  final sel = _style.frameStyle == frame;
                                   return ChoiceChip(
                                     selected: sel,
-                                    label: Text(shape.label),
+                                    label: Text(frame.label),
                                     selectedColor: theme.primary.withValues(alpha: 0.2),
                                     side: BorderSide(
                                       color: sel ? theme.primary : theme.border,
                                     ),
                                     labelStyle: GoogleFonts.plusJakartaSans(
-                                      fontSize: 12.5,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: sel ? theme.primary : theme.text,
                                     ),
                                     onSelected: (_) => updateStyle(
-                                      _style.copyWith(moduleShape: shape),
+                                      _style.copyWith(
+                                        frameStyle: frame,
+                                        clearThemeId: true,
+                                      ),
                                     ),
                                   );
                                 }).toList(),
                               ),
-                              const SizedBox(height: 18),
+                              if (_style.frameStyle == QrFrameStyle.scanMe ||
+                                  _style.frameStyle == QrFrameStyle.badgeCard) ...[
+                                const SizedBox(height: 10),
+                                TextField(
+                                  controller: frameLabelCtrl,
+                                  maxLength: 20,
+                                  onChanged: (v) => updateStyle(
+                                    _style.copyWith(
+                                      frameLabel: v.trim().isEmpty
+                                          ? 'SCAN ME'
+                                          : v.trim().toUpperCase(),
+                                    ),
+                                  ),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.text,
+                                  ),
+                                  decoration: InputDecoration(
+                                    labelText: 'Banner Text',
+                                    counterText: '',
+                                    filled: true,
+                                    fillColor: theme.bg,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 16),
                               Row(
                                 children: [
                                   Expanded(
@@ -1120,7 +1930,7 @@ class _QrScanScreenState extends State<QrScanScreen>
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.fontDisplay(
                                         fontSize: 14,
-                                        fontWeight: FontWeight.w700,
+                                        fontWeight: FontWeight.w800,
                                         color: theme.text,
                                       ),
                                     ),
@@ -1174,7 +1984,7 @@ class _QrScanScreenState extends State<QrScanScreen>
                                       color: sel ? theme.primary : theme.border,
                                     ),
                                     labelStyle: GoogleFonts.plusJakartaSans(
-                                      fontSize: 12.5,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: sel ? theme.primary : theme.text,
                                     ),
@@ -1184,12 +1994,12 @@ class _QrScanScreenState extends State<QrScanScreen>
                                   );
                                 }).toList(),
                               ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 16),
                               Text(
                                 'Export Resolution (High-Res PNG)',
                                 style: theme.fontDisplay(
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w800,
                                   color: theme.text,
                                 ),
                               ),
@@ -1236,7 +2046,7 @@ class _QrScanScreenState extends State<QrScanScreen>
           },
         );
       },
-    );
+    ).whenComplete(frameLabelCtrl.dispose);
   }
 
   void _openApiConfigSheet() {
@@ -1879,10 +2689,12 @@ class _QrScanScreenState extends State<QrScanScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _focusRingTimer?.cancel();
+    _processIdleTimer?.cancel();
     _scanScrollCtrl.dispose();
     _beamCtrl.dispose();
     _radarCtrl.dispose();
     _lockRippleCtrl.dispose();
+    _processCtrl.dispose();
     _qrEventSub?.cancel();
     _qrChannel.invokeMethod('stopScanner').catchError((_) {});
     for (final c in [
@@ -1957,14 +2769,66 @@ class _QrScanScreenState extends State<QrScanScreen>
                 ),
               ),
             ),
-            Text(
-              'Style & Export Free',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: theme.textSecondary,
+            if (_currentGeneratedPayload.isNotEmpty)
+              BouncyTap(
+                onTap: () {
+                  SoundService().playClick();
+                  setState(() {
+                    switch (_genCategory) {
+                      case _QrGeneratorCategory.link:
+                        _linkCtrl.clear();
+                        break;
+                      case _QrGeneratorCategory.text:
+                        _textCtrl.clear();
+                        break;
+                      case _QrGeneratorCategory.wifi:
+                        _wifiSsidCtrl.clear();
+                        _wifiPassCtrl.clear();
+                        break;
+                      case _QrGeneratorCategory.contact:
+                        _contactNameCtrl.clear();
+                        _contactPhoneCtrl.clear();
+                        _contactEmailCtrl.clear();
+                        _contactOrgCtrl.clear();
+                        break;
+                      case _QrGeneratorCategory.upi:
+                        _upiIdCtrl.clear();
+                        _upiNameCtrl.clear();
+                        _upiAmountCtrl.clear();
+                        _upiNoteCtrl.clear();
+                        break;
+                      case _QrGeneratorCategory.event:
+                        _eventTitleCtrl.clear();
+                        _eventLocationCtrl.clear();
+                        _eventNotesCtrl.clear();
+                        break;
+                    }
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: theme.cardBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: theme.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.clear_all_rounded, size: 14, color: theme.textSecondary),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Clear',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
           ],
         ),
       );
@@ -2227,80 +3091,61 @@ class _QrScanScreenState extends State<QrScanScreen>
                     ),
                   ),
 
-                // Top-right Auto-Push pill (LIVE SCAN · API READY removed cleanly)
+                // Top-right Auto-Push pill
                 Positioned(
                   top: 12,
                   right: 12,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_isAutoPushing)
-                        Container(
-                          margin: const EdgeInsets.only(right: 6),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.72),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: theme.primary),
-                          ),
-                          child: Text(
-                            'Opening...',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      GestureDetector(
-                        onTap: () {
-                          SoundService().playClick();
-                          final next = _apiConfig.copyWith(
-                            autoPushToBrowser: !_apiConfig.autoPushToBrowser,
-                          );
-                          setState(() => _apiConfig = next);
-                          unawaited(_apiService.saveConfig(next));
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (_apiConfig.autoPushToBrowser
-                                    ? const Color(0xFF10B981)
-                                    : Colors.black)
-                                .withValues(
-                                    alpha: _apiConfig.autoPushToBrowser
-                                        ? 0.84
-                                        : 0.62),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: _apiConfig.autoPushToBrowser
-                                  ? const Color(0xFF10B981)
-                                  : Colors.white24,
-                            ),
-                          ),
-                          child: Text(
-                            _apiConfig.autoPushToBrowser
-                                ? 'Auto-Push: ON'
-                                : 'Auto-Push: OFF',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
+                  child: GestureDetector(
+                    onTap: () {
+                      SoundService().playClick();
+                      final next = _apiConfig.copyWith(
+                        autoPushToBrowser: !_apiConfig.autoPushToBrowser,
+                      );
+                      setState(() => _apiConfig = next);
+                      unawaited(_apiService.saveConfig(next));
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (_apiConfig.autoPushToBrowser
+                                ? const Color(0xFF10B981)
+                                : Colors.black)
+                            .withValues(
+                                alpha: _apiConfig.autoPushToBrowser
+                                    ? 0.84
+                                    : 0.62),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: _apiConfig.autoPushToBrowser
+                              ? const Color(0xFF10B981)
+                              : Colors.white24,
                         ),
                       ),
-                    ],
+                      child: Text(
+                        _apiConfig.autoPushToBrowser
+                            ? 'Auto-Push: ON'
+                            : 'Auto-Push: OFF',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
 
-                if (locked)
+                if (_scanProcessStage != _ScanProcessStage.idle)
+                  Positioned(
+                    bottom: 10,
+                    left: 10,
+                    right: 10,
+                    child: _buildScanProcessOverlay(theme),
+                  )
+                else if (locked)
                   Positioned(
                     bottom: 12,
                     left: 0,
@@ -2351,6 +3196,274 @@ class _QrScanScreenState extends State<QrScanScreen>
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildScanProcessOverlay(StationeryTheme theme) {
+    final stage = _scanProcessStage;
+    final parsed = _lastScanned;
+    final enr = _enrichment;
+    final isComplete = stage == _ScanProcessStage.completed;
+    final isBrowserPush = stage == _ScanProcessStage.pushingToBrowser;
+    final isApi = stage == _ScanProcessStage.resolvingApi;
+
+    final Color accent = isComplete
+        ? const Color(0xFF10B981)
+        : (isBrowserPush ? const Color(0xFF38BDF8) : theme.primary);
+
+    final String statusTitle;
+    final IconData statusIcon;
+    switch (stage) {
+      case _ScanProcessStage.lockedDecoding:
+        statusTitle = 'QR Locked & Decoded';
+        statusIcon = Icons.qr_code_2_rounded;
+        break;
+      case _ScanProcessStage.resolvingApi:
+        statusTitle = 'Checking Live APIs...';
+        statusIcon = Icons.travel_explore_rounded;
+        break;
+      case _ScanProcessStage.pushingToBrowser:
+        statusTitle = 'Opening in Browser...';
+        statusIcon = Icons.open_in_browser_rounded;
+        break;
+      case _ScanProcessStage.completed:
+        statusTitle = _isAutoPushing ? 'Launching Browser!' : 'Scan Complete!';
+        statusIcon = Icons.check_circle_rounded;
+        break;
+      case _ScanProcessStage.idle:
+        statusTitle = '';
+        statusIcon = Icons.qr_code_scanner_rounded;
+        break;
+    }
+
+    final int activeStep = switch (stage) {
+      _ScanProcessStage.lockedDecoding => 0,
+      _ScanProcessStage.resolvingApi => 1,
+      _ScanProcessStage.pushingToBrowser => 2,
+      _ScanProcessStage.completed => 3,
+      _ScanProcessStage.idle => 0,
+    };
+
+    final targetPreview = (enr?.pageTitle?.isNotEmpty ?? false)
+        ? enr!.pageTitle!
+        : ((enr?.resolvedUrl.isNotEmpty ?? false)
+            ? enr!.resolvedUrl
+            : (parsed?.title ?? ''));
+
+    return AnimatedBuilder(
+      animation: _processCtrl,
+      builder: (_, __) {
+        final pulse = 0.5 + 0.5 * math.sin(_processCtrl.value * math.pi * 2);
+        final sweepPos = _processCtrl.value;
+
+        return Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0B0E14).withValues(alpha: 0.90),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: accent.withValues(alpha: 0.45 + 0.4 * pulse),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: 0.24),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.18 + 0.12 * pulse),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: accent.withValues(alpha: 0.7)),
+                    ),
+                    child: Icon(statusIcon, size: 15, color: accent),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          statusTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        if (targetPreview.isNotEmpty)
+                          Text(
+                            targetPreview,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.jetBrainsMono(
+                              fontSize: 10,
+                              color: Colors.white70,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (!isComplete)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _cancelScanProcess,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Text(
+                          'Cancel',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              // 3-step live pipeline indicator: Decoded -> API -> Browser
+              Row(
+                children: [
+                  _processStepBadge('Decoded', activeStep >= 0, activeStep > 0, accent),
+                  _processConnector(activeStep >= 1, accent),
+                  _processStepBadge(
+                    isApi ? 'API Sync' : 'API',
+                    activeStep >= 1,
+                    activeStep > 1,
+                    accent,
+                  ),
+                  _processConnector(activeStep >= 2, accent),
+                  _processStepBadge('Browser', activeStep >= 2, activeStep >= 3, accent),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: SizedBox(
+                  height: 3.5,
+                  child: isComplete
+                      ? Container(color: const Color(0xFF10B981))
+                      : LayoutBuilder(
+                          builder: (_, barBox) {
+                            final w = barBox.maxWidth;
+                            final segW = math.max(36.0, w * 0.34);
+                            final dx = (w + segW) * sweepPos - segW;
+                            return Stack(
+                              children: [
+                                Container(color: Colors.white.withValues(alpha: 0.12)),
+                                Positioned(
+                                  left: dx,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: segW,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          accent.withValues(alpha: 0.0),
+                                          accent,
+                                          Colors.white,
+                                          accent.withValues(alpha: 0.0),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _processStepBadge(
+    String label,
+    bool reached,
+    bool done,
+    Color accent,
+  ) {
+    final Color fg = done
+        ? const Color(0xFF10B981)
+        : (reached ? Colors.white : Colors.white54);
+    final Color bg = done
+        ? const Color(0xFF10B981).withValues(alpha: 0.2)
+        : (reached
+            ? accent.withValues(alpha: 0.22)
+            : Colors.white.withValues(alpha: 0.06));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: done
+              ? const Color(0xFF10B981)
+              : (reached ? accent : Colors.white12),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            done
+                ? Icons.check_rounded
+                : (reached ? Icons.bolt_rounded : Icons.circle_outlined),
+            size: 11,
+            color: fg,
+          ),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _processConnector(bool active, Color accent) {
+    return Expanded(
+      child: Container(
+        height: 2,
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(2),
+          color: active ? accent : Colors.white24,
+        ),
       ),
     );
   }
@@ -2811,18 +3924,22 @@ class _QrScanScreenState extends State<QrScanScreen>
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: theme.primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${item.type.shortTag} · ${item.format}',
-                  style: GoogleFonts.jetBrainsMono(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: theme.primary,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: theme.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${item.type.shortTag} · ${item.format}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: theme.primary,
+                    ),
                   ),
                 ),
               ),
@@ -2871,12 +3988,16 @@ class _QrScanScreenState extends State<QrScanScreen>
                         ),
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        'Querying APIs...',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: theme.textSecondary,
+                      Flexible(
+                        child: Text(
+                          'Querying APIs...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: theme.textSecondary,
+                          ),
                         ),
                       ),
                     ],
@@ -3027,13 +4148,58 @@ class _QrScanScreenState extends State<QrScanScreen>
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _loadScannedIntoGenerator(item),
+                  icon: Icon(Icons.qr_code_2_rounded, size: 16, color: theme.primary),
+                  label: const Text(
+                    'Edit QR & Style',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: theme.text,
+                    side: BorderSide(color: theme.border),
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => _openManualTestDialog(
+                  initialValue: item.rawValue,
+                  dialogTitle: 'Edit Scanned Code',
+                ),
+                icon: const Icon(Icons.edit_rounded, size: 15),
+                label: const Text(
+                  'Edit Text',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: theme.textSecondary,
+                  side: BorderSide(color: theme.border),
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 
   // ===========================================================================
-  // QR GENERATOR STUDIO SECTION (MATCHING UPLOADED SCREENSHOT + FREE PRO STYLE)
+  // QR GENERATOR STUDIO SECTION
   // ===========================================================================
   Widget _buildGeneratorSection(StationeryTheme theme) {
     final payload = _currentGeneratedPayload;
@@ -3045,7 +4211,7 @@ class _QrScanScreenState extends State<QrScanScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Type Selector Chips (Link, Text, Wi-Fi, Contact, UPI payment, Event)
+          // 1. Type Selector Chips with mature icons
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -3059,7 +4225,7 @@ class _QrScanScreenState extends State<QrScanScreen>
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
+                    horizontal: 13,
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
@@ -3075,10 +4241,12 @@ class _QrScanScreenState extends State<QrScanScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (selected) ...[
-                        Icon(Icons.check_rounded, size: 15, color: theme.primary),
-                        const SizedBox(width: 5),
-                      ],
+                      Icon(
+                        cat.chipIcon,
+                        size: 15,
+                        color: selected ? theme.primary : theme.textSecondary,
+                      ),
+                      const SizedBox(width: 6),
                       Text(
                         cat.chipLabel,
                         style: GoogleFonts.plusJakartaSans(
@@ -3094,16 +4262,16 @@ class _QrScanScreenState extends State<QrScanScreen>
             }).toList(),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
           // 2. Category Input Form
           _buildGeneratorInputs(theme),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // 3. Center QR Preview Card (Empty prompt or Live Styled QR)
+          // 3. Center QR Preview Card (Empty prompt or Live Styled QR + Quick Themes)
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
+            padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
             decoration: BoxDecoration(
               color: theme.cardBg,
               borderRadius: BorderRadius.circular(20),
@@ -3132,25 +4300,194 @@ class _QrScanScreenState extends State<QrScanScreen>
                   StyledQrPreviewWidget(
                     data: payload,
                     style: _style,
-                    size: 204,
+                    size: 200,
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '${_style.exportResolution} px PNG · ${_style.hasCenterLogo ? "ECC High + Logo" : "ECC Medium"}',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: theme.primary,
-                    ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.bg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: theme.border),
+                        ),
+                        child: Text(
+                          '${_style.exportResolution} px · ${_style.moduleShape.label}',
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.primary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
+                const SizedBox(height: 12),
+                // Quick one-tap theme swatches strip
+                SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: QrThemePreset.presets.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 7),
+                    itemBuilder: (_, idx) {
+                      final preset = QrThemePreset.presets[idx];
+                      final sel = _style.activeThemeId == preset.id;
+                      return GestureDetector(
+                        onTap: () {
+                          SoundService().playClick();
+                          setState(() => _style = _style.applyTheme(preset));
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: sel
+                                ? theme.primary.withValues(alpha: 0.16)
+                                : theme.bg,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: sel ? theme.primary : theme.border,
+                              width: sel ? 1.5 : 1.0,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: preset.fgGradient != null
+                                      ? LinearGradient(
+                                          colors: [preset.fg, preset.fgGradient!],
+                                        )
+                                      : null,
+                                  color: preset.fgGradient == null
+                                      ? preset.fg
+                                      : null,
+                                  border: Border.all(color: theme.border, width: 0.8),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                preset.name,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: sel ? theme.primary : theme.text,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ],
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // 4. Exact 2x2 Action Button Grid: Share | Save | Save to gallery | Copy text
+          // 4. Upgraded Styles Button (no caption, no FREE text, vibrant icon + live swatches)
+          BouncyTap(
+            onTap: _openStyleStudioSheet,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: theme.cardBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: theme.primary.withValues(alpha: 0.45),
+                  width: 1.4,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFFEC4899),
+                          Color(0xFF8B5CF6),
+                          Color(0xFF06B6D4),
+                        ],
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.palette_rounded,
+                      size: 22,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Styles',
+                      style: theme.fontDisplay(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        color: theme.text,
+                      ),
+                    ),
+                  ),
+                  // Compact active style color dots preview
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: _style.foregroundGradientColor != null
+                          ? LinearGradient(
+                              colors: [
+                                _style.foregroundColor,
+                                _style.foregroundGradientColor!,
+                              ],
+                            )
+                          : null,
+                      color: _style.foregroundGradientColor == null
+                          ? _style.foregroundColor
+                          : null,
+                      border: Border.all(color: theme.border, width: 1.1),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _style.backgroundColor,
+                      border: Border.all(color: theme.border, width: 1.1),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(Icons.chevron_right_rounded, color: theme.textSecondary),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // 5. 2x2 Action Button Grid: Share | Save | Save to gallery | Copy text
           Row(
             children: [
               Expanded(
@@ -3198,81 +4535,6 @@ class _QrScanScreenState extends State<QrScanScreen>
               ),
             ],
           ),
-
-          const SizedBox(height: 14),
-
-          // 5. Style Card (PRO feature unlocked FREE in Tooler!)
-          BouncyTap(
-            onTap: _openStyleStudioSheet,
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.cardBg,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: theme.primary.withValues(alpha: 0.42),
-                  width: 1.4,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              'Style',
-                              style: theme.fontDisplay(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: theme.text,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981)
-                                    .withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: const Color(0xFF10B981),
-                                ),
-                              ),
-                              child: Text(
-                                'FREE',
-                                style: GoogleFonts.jetBrainsMono(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: const Color(0xFF10B981),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Give the code your own colours and a logo in the middle, and save it at high resolution.',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12.5,
-                            height: 1.35,
-                            color: theme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(Icons.chevron_right_rounded, color: theme.textSecondary),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -3306,13 +4568,43 @@ class _QrScanScreenState extends State<QrScanScreen>
       );
     }
 
+    Widget buildPasteClearSuffix(TextEditingController ctrl) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Paste',
+            icon: Icon(Icons.content_paste_rounded, size: 18, color: theme.primary),
+            onPressed: () async {
+              final clip = await Clipboard.getData(Clipboard.kTextPlain);
+              final txt = clip?.text?.trim() ?? '';
+              if (txt.isNotEmpty) {
+                ctrl.text = txt;
+                ctrl.selection = TextSelection.collapsed(offset: txt.length);
+              }
+            },
+          ),
+          if (ctrl.text.isNotEmpty)
+            IconButton(
+              tooltip: 'Clear',
+              icon: Icon(Icons.close_rounded, size: 18, color: theme.textSecondary),
+              onPressed: ctrl.clear,
+            ),
+        ],
+      );
+    }
+
     switch (_genCategory) {
       case _QrGeneratorCategory.link:
         return TextField(
           controller: _linkCtrl,
           keyboardType: TextInputType.url,
           style: GoogleFonts.plusJakartaSans(fontSize: 14, color: theme.text),
-          decoration: dec('Web address', hint: 'https://example.com'),
+          decoration: dec(
+            'Web address',
+            hint: 'https://example.com',
+            suffix: buildPasteClearSuffix(_linkCtrl),
+          ),
         );
       case _QrGeneratorCategory.text:
         return TextField(
@@ -3320,7 +4612,11 @@ class _QrScanScreenState extends State<QrScanScreen>
           minLines: 2,
           maxLines: 4,
           style: GoogleFonts.plusJakartaSans(fontSize: 14, color: theme.text),
-          decoration: dec('Text message', hint: 'Enter plain text, code, or notes'),
+          decoration: dec(
+            'Text message',
+            hint: 'Enter plain text, code, or notes',
+            suffix: buildPasteClearSuffix(_textCtrl),
+          ),
         );
       case _QrGeneratorCategory.wifi:
         return Column(
@@ -3581,7 +4877,7 @@ class _QrScanScreenState extends State<QrScanScreen>
       onTap: enabled ? onTap : null,
       child: Container(
         height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: theme.cardBg,
           borderRadius: BorderRadius.circular(23),
@@ -3593,7 +4889,21 @@ class _QrScanScreenState extends State<QrScanScreen>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 18, color: fg),
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: enabled
+                    ? theme.primary.withValues(alpha: 0.13)
+                    : theme.bg.withValues(alpha: 0.4),
+              ),
+              child: Icon(
+                icon,
+                size: 16,
+                color: enabled ? theme.primary : fg,
+              ),
+            ),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -3827,4 +5137,32 @@ class _CyberQrViewfinderPainter extends CustomPainter {
       oldDelegate.lockRipple != lockRipple ||
       oldDelegate.isLocked != isLocked ||
       oldDelegate.accentColor != accentColor;
+}
+
+class _OwnedTextCtrlBuilder extends StatefulWidget {
+  final String initialText;
+  final Widget Function(BuildContext context, TextEditingController controller)
+      builder;
+
+  const _OwnedTextCtrlBuilder({
+    required this.initialText,
+    required this.builder,
+  });
+
+  @override
+  State<_OwnedTextCtrlBuilder> createState() => _OwnedTextCtrlBuilderState();
+}
+
+class _OwnedTextCtrlBuilderState extends State<_OwnedTextCtrlBuilder> {
+  late final TextEditingController _ctrl =
+      TextEditingController(text: widget.initialText);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _ctrl);
 }

@@ -11,6 +11,10 @@ enum QrModuleShape {
   rounded,
   dots,
   diamond,
+  fluid,
+  bars,
+  star,
+  hexagon,
 }
 
 extension QrModuleShapeX on QrModuleShape {
@@ -24,8 +28,169 @@ extension QrModuleShapeX on QrModuleShape {
         return 'Dots';
       case QrModuleShape.diamond:
         return 'Diamond';
+      case QrModuleShape.fluid:
+        return 'Fluid';
+      case QrModuleShape.bars:
+        return 'Bars';
+      case QrModuleShape.star:
+        return 'Sparkle';
+      case QrModuleShape.hexagon:
+        return 'Hex';
     }
   }
+}
+
+enum QrEyeStyle {
+  square,
+  rounded,
+  circle,
+  leaf,
+}
+
+extension QrEyeStyleX on QrEyeStyle {
+  String get label {
+    switch (this) {
+      case QrEyeStyle.square:
+        return 'Square';
+      case QrEyeStyle.rounded:
+        return 'Rounded';
+      case QrEyeStyle.circle:
+        return 'Circle';
+      case QrEyeStyle.leaf:
+        return 'Leaf';
+    }
+  }
+}
+
+enum QrFrameStyle {
+  none,
+  cleanBorder,
+  scanMe,
+  badgeCard,
+}
+
+extension QrFrameStyleX on QrFrameStyle {
+  String get label {
+    switch (this) {
+      case QrFrameStyle.none:
+        return 'None';
+      case QrFrameStyle.cleanBorder:
+        return 'Framed';
+      case QrFrameStyle.scanMe:
+        return 'Scan Me';
+      case QrFrameStyle.badgeCard:
+        return 'Poster';
+    }
+  }
+}
+
+class QrThemePreset {
+  final String id;
+  final String name;
+  final Color fg;
+  final Color? fgGradient;
+  final Color bg;
+  final Color? eyeColor;
+  final QrModuleShape shape;
+  final QrEyeStyle eyeStyle;
+  final QrFrameStyle frameStyle;
+
+  const QrThemePreset({
+    required this.id,
+    required this.name,
+    required this.fg,
+    this.fgGradient,
+    required this.bg,
+    this.eyeColor,
+    required this.shape,
+    required this.eyeStyle,
+    this.frameStyle = QrFrameStyle.none,
+  });
+
+  static const List<QrThemePreset> presets = [
+    QrThemePreset(
+      id: 'classic',
+      name: 'Classic Ink',
+      fg: Color(0xFF111827),
+      bg: Colors.white,
+      shape: QrModuleShape.rounded,
+      eyeStyle: QrEyeStyle.rounded,
+    ),
+    QrThemePreset(
+      id: 'sunset_coral',
+      name: 'Sunset Coral',
+      fg: Color(0xFFE11D48),
+      fgGradient: Color(0xFFF59E0B),
+      bg: Color(0xFFFFFBF5),
+      eyeColor: Color(0xFFBE123C),
+      shape: QrModuleShape.fluid,
+      eyeStyle: QrEyeStyle.leaf,
+      frameStyle: QrFrameStyle.cleanBorder,
+    ),
+    QrThemePreset(
+      id: 'midnight_neon',
+      name: 'Midnight Neon',
+      fg: Color(0xFF38BDF8),
+      fgGradient: Color(0xFF818CF8),
+      bg: Color(0xFF0B1120),
+      eyeColor: Color(0xFF22D3EE),
+      shape: QrModuleShape.dots,
+      eyeStyle: QrEyeStyle.circle,
+      frameStyle: QrFrameStyle.cleanBorder,
+    ),
+    QrThemePreset(
+      id: 'emerald_mint',
+      name: 'Emerald Mint',
+      fg: Color(0xFF047857),
+      fgGradient: Color(0xFF0D9488),
+      bg: Color(0xFFECFDF5),
+      eyeColor: Color(0xFF065F46),
+      shape: QrModuleShape.fluid,
+      eyeStyle: QrEyeStyle.leaf,
+    ),
+    QrThemePreset(
+      id: 'royal_indigo',
+      name: 'Royal Indigo',
+      fg: Color(0xFF4F46E5),
+      fgGradient: Color(0xFF9333EA),
+      bg: Color(0xFFF5F3FF),
+      eyeColor: Color(0xFF4338CA),
+      shape: QrModuleShape.rounded,
+      eyeStyle: QrEyeStyle.rounded,
+    ),
+    QrThemePreset(
+      id: 'gold_luxe',
+      name: 'Gold Luxe',
+      fg: Color(0xFFFBBF24),
+      fgGradient: Color(0xFFD97706),
+      bg: Color(0xFF111827),
+      eyeColor: Color(0xFFF59E0B),
+      shape: QrModuleShape.diamond,
+      eyeStyle: QrEyeStyle.leaf,
+      frameStyle: QrFrameStyle.cleanBorder,
+    ),
+    QrThemePreset(
+      id: 'cyber_rose',
+      name: 'Cyber Rose',
+      fg: Color(0xFFFB7185),
+      fgGradient: Color(0xFFC084FC),
+      bg: Color(0xFF0F172A),
+      eyeColor: Color(0xFFF43F5E),
+      shape: QrModuleShape.bars,
+      eyeStyle: QrEyeStyle.rounded,
+      frameStyle: QrFrameStyle.scanMe,
+    ),
+    QrThemePreset(
+      id: 'oceanic',
+      name: 'Ocean Breeze',
+      fg: Color(0xFF0284C7),
+      fgGradient: Color(0xFF06B6D4),
+      bg: Color(0xFFF0F9FF),
+      eyeColor: Color(0xFF0369A1),
+      shape: QrModuleShape.hexagon,
+      eyeStyle: QrEyeStyle.circle,
+    ),
+  ];
 }
 
 enum QrCenterLogoPreset {
@@ -73,16 +238,28 @@ extension QrCenterLogoPresetX on QrCenterLogoPreset {
 
 class QrStyleConfig {
   final Color foregroundColor;
+  final Color? foregroundGradientColor;
   final Color backgroundColor;
+  final Color? eyeColor;
   final QrModuleShape moduleShape;
+  final QrEyeStyle eyeStyle;
+  final QrFrameStyle frameStyle;
+  final String frameLabel;
+  final String? activeThemeId;
   final QrCenterLogoPreset centerLogo;
   final String? customLogoPath;
   final int exportResolution;
 
   const QrStyleConfig({
     this.foregroundColor = const Color(0xFF111827),
+    this.foregroundGradientColor,
     this.backgroundColor = Colors.white,
+    this.eyeColor,
     this.moduleShape = QrModuleShape.rounded,
+    this.eyeStyle = QrEyeStyle.rounded,
+    this.frameStyle = QrFrameStyle.none,
+    this.frameLabel = 'SCAN ME',
+    this.activeThemeId = 'classic',
     this.centerLogo = QrCenterLogoPreset.none,
     this.customLogoPath,
     this.exportResolution = 1024,
@@ -95,8 +272,17 @@ class QrStyleConfig {
 
   QrStyleConfig copyWith({
     Color? foregroundColor,
+    Color? foregroundGradientColor,
+    bool clearForegroundGradient = false,
     Color? backgroundColor,
+    Color? eyeColor,
+    bool clearEyeColor = false,
     QrModuleShape? moduleShape,
+    QrEyeStyle? eyeStyle,
+    QrFrameStyle? frameStyle,
+    String? frameLabel,
+    String? activeThemeId,
+    bool clearThemeId = false,
     QrCenterLogoPreset? centerLogo,
     String? customLogoPath,
     bool clearCustomLogoPath = false,
@@ -104,13 +290,39 @@ class QrStyleConfig {
   }) {
     return QrStyleConfig(
       foregroundColor: foregroundColor ?? this.foregroundColor,
+      foregroundGradientColor: clearForegroundGradient
+          ? null
+          : (foregroundGradientColor ?? this.foregroundGradientColor),
       backgroundColor: backgroundColor ?? this.backgroundColor,
+      eyeColor: clearEyeColor ? null : (eyeColor ?? this.eyeColor),
       moduleShape: moduleShape ?? this.moduleShape,
+      eyeStyle: eyeStyle ?? this.eyeStyle,
+      frameStyle: frameStyle ?? this.frameStyle,
+      frameLabel: frameLabel ?? this.frameLabel,
+      activeThemeId:
+          clearThemeId ? null : (activeThemeId ?? this.activeThemeId),
       centerLogo: centerLogo ?? this.centerLogo,
       customLogoPath: clearCustomLogoPath
           ? null
           : (customLogoPath ?? this.customLogoPath),
       exportResolution: exportResolution ?? this.exportResolution,
+    );
+  }
+
+  QrStyleConfig applyTheme(QrThemePreset theme) {
+    return QrStyleConfig(
+      foregroundColor: theme.fg,
+      foregroundGradientColor: theme.fgGradient,
+      backgroundColor: theme.bg,
+      eyeColor: theme.eyeColor,
+      moduleShape: theme.shape,
+      eyeStyle: theme.eyeStyle,
+      frameStyle: theme.frameStyle,
+      frameLabel: frameLabel,
+      activeThemeId: theme.id,
+      centerLogo: centerLogo,
+      customLogoPath: customLogoPath,
+      exportResolution: exportResolution,
     );
   }
 }
@@ -295,21 +507,69 @@ class StyledQrPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final side = math.min(size.width, size.height);
+    final fullSide = math.min(size.width, size.height);
     final bgPaint = Paint()..color = style.backgroundColor;
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
+    final bool hasBanner = style.frameStyle == QrFrameStyle.scanMe ||
+        style.frameStyle == QrFrameStyle.badgeCard;
+    final bool hasOuterFrame = style.frameStyle == QrFrameStyle.cleanBorder ||
+        style.frameStyle == QrFrameStyle.badgeCard;
+
+    final double bannerHeight = hasBanner ? fullSide * 0.145 : 0.0;
+    final double frameInset = hasOuterFrame ? fullSide * 0.035 : 0.0;
+    final double qrBoxSide = math.min(
+      fullSide - frameInset * 2,
+      fullSide - frameInset - bannerHeight,
+    );
+
     final count = qrImage.moduleCount;
-    const quietModules = 2.4;
+    const quietModules = 2.2;
     final totalUnits = count + quietModules * 2;
-    final cell = side / totalUnits;
-    final originX = (size.width - side) / 2 + quietModules * cell;
-    final originY = (size.height - side) / 2 + quietModules * cell;
+    final cell = qrBoxSide / totalUnits;
+    final originX = (size.width - qrBoxSide) / 2 + quietModules * cell;
+    final originY =
+        (size.height - fullSide) / 2 + frameInset + quietModules * cell;
+    final matrixSide = count * cell;
+    final matrixRect = Rect.fromLTWH(originX, originY, matrixSide, matrixSide);
+
+    if (hasOuterFrame) {
+      final frameRect = Rect.fromLTWH(
+        (size.width - fullSide) / 2 + frameInset * 0.6,
+        (size.height - fullSide) / 2 + frameInset * 0.6,
+        fullSide - frameInset * 1.2,
+        fullSide - frameInset * 1.2,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(frameRect, Radius.circular(fullSide * 0.075)),
+        Paint()
+          ..color = (style.eyeColor ?? style.foregroundColor).withValues(
+            alpha: style.frameStyle == QrFrameStyle.badgeCard ? 0.85 : 0.35,
+          )
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(2.0, fullSide * 0.012),
+      );
+    }
 
     final fgPaint = Paint()
       ..color = style.foregroundColor
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
+    if (style.foregroundGradientColor != null) {
+      fgPaint.shader = ui.Gradient.linear(
+        matrixRect.topLeft,
+        matrixRect.bottomRight,
+        [style.foregroundColor, style.foregroundGradientColor!],
+      );
+    }
+
+    final eyePaint = Paint()
+      ..color = style.eyeColor ?? style.foregroundColor
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    if (style.eyeColor == null && style.foregroundGradientColor != null) {
+      eyePaint.shader = fgPaint.shader;
+    }
 
     final bool hasLogo = style.hasCenterLogo;
     final double logoBoxModules = count * 0.23;
@@ -330,15 +590,22 @@ class StyledQrPainter extends CustomPainter {
       return dr < clearHalf && dc < clearHalf;
     }
 
+    bool isDataDark(int r, int c) {
+      if (r < 0 || c < 0 || r >= count || c >= count) return false;
+      if (isInFinder(r, c) || isInCenterClear(r, c)) return false;
+      return qrImage.isDark(r, c);
+    }
+
     // Draw Styled Data Modules
     for (int r = 0; r < count; r++) {
       for (int c = 0; c < count; c++) {
-        if (!qrImage.isDark(r, c)) continue;
-        if (isInFinder(r, c)) continue;
-        if (isInCenterClear(r, c)) continue;
+        if (!isDataDark(r, c)) continue;
 
         final x = originX + c * cell;
         final y = originY + r * cell;
+        final cx = x + cell * 0.5;
+        final cy = y + cell * 0.5;
+
         switch (style.moduleShape) {
           case QrModuleShape.square:
             canvas.drawRect(
@@ -349,7 +616,12 @@ class StyledQrPainter extends CustomPainter {
           case QrModuleShape.rounded:
             canvas.drawRRect(
               RRect.fromRectAndRadius(
-                Rect.fromLTWH(x + cell * 0.06, y + cell * 0.06, cell * 0.88, cell * 0.88),
+                Rect.fromLTWH(
+                  x + cell * 0.06,
+                  y + cell * 0.06,
+                  cell * 0.88,
+                  cell * 0.88,
+                ),
                 Radius.circular(cell * 0.30),
               ),
               fgPaint,
@@ -357,14 +629,12 @@ class StyledQrPainter extends CustomPainter {
             break;
           case QrModuleShape.dots:
             canvas.drawCircle(
-              Offset(x + cell * 0.5, y + cell * 0.5),
+              Offset(cx, cy),
               cell * 0.42,
               fgPaint,
             );
             break;
           case QrModuleShape.diamond:
-            final cx = x + cell * 0.5;
-            final cy = y + cell * 0.5;
             final half = cell * 0.48;
             final path = Path()
               ..moveTo(cx, cy - half)
@@ -374,20 +644,98 @@ class StyledQrPainter extends CustomPainter {
               ..close();
             canvas.drawPath(path, fgPaint);
             break;
+          case QrModuleShape.fluid:
+            final leftConn = isDataDark(r, c - 1);
+            final rightConn = isDataDark(r, c + 1);
+            final rad = Radius.circular(cell * 0.44);
+            final rect = Rect.fromLTWH(
+              leftConn ? x - 0.3 : x + cell * 0.06,
+              y + cell * 0.08,
+              (leftConn ? cell * 0.54 : cell * 0.44) +
+                  (rightConn ? cell * 0.54 : cell * 0.44),
+              cell * 0.84,
+            );
+            canvas.drawRRect(
+              RRect.fromRectAndCorners(
+                rect,
+                topLeft: leftConn ? Radius.zero : rad,
+                bottomLeft: leftConn ? Radius.zero : rad,
+                topRight: rightConn ? Radius.zero : rad,
+                bottomRight: rightConn ? Radius.zero : rad,
+              ),
+              fgPaint,
+            );
+            break;
+          case QrModuleShape.bars:
+            final topConn = isDataDark(r - 1, c);
+            final botConn = isDataDark(r + 1, c);
+            final rad = Radius.circular(cell * 0.42);
+            final rect = Rect.fromLTWH(
+              x + cell * 0.10,
+              topConn ? y - 0.3 : y + cell * 0.06,
+              cell * 0.80,
+              (topConn ? cell * 0.54 : cell * 0.44) +
+                  (botConn ? cell * 0.54 : cell * 0.44),
+            );
+            canvas.drawRRect(
+              RRect.fromRectAndCorners(
+                rect,
+                topLeft: topConn ? Radius.zero : rad,
+                topRight: topConn ? Radius.zero : rad,
+                bottomLeft: botConn ? Radius.zero : rad,
+                bottomRight: botConn ? Radius.zero : rad,
+              ),
+              fgPaint,
+            );
+            break;
+          case QrModuleShape.star:
+            final outerR = cell * 0.50;
+            final innerR = cell * 0.24;
+            final star = Path();
+            for (int i = 0; i < 8; i++) {
+              final rad = i.isEven ? outerR : innerR;
+              final ang = -math.pi / 2 + i * math.pi / 4;
+              final px = cx + rad * math.cos(ang);
+              final py = cy + rad * math.sin(ang);
+              if (i == 0) {
+                star.moveTo(px, py);
+              } else {
+                star.lineTo(px, py);
+              }
+            }
+            star.close();
+            canvas.drawPath(star, fgPaint);
+            break;
+          case QrModuleShape.hexagon:
+            final rad = cell * 0.47;
+            final hex = Path();
+            for (int i = 0; i < 6; i++) {
+              final ang = math.pi / 6 + i * math.pi / 3;
+              final px = cx + rad * math.cos(ang);
+              final py = cy + rad * math.sin(ang);
+              if (i == 0) {
+                hex.moveTo(px, py);
+              } else {
+                hex.lineTo(px, py);
+              }
+            }
+            hex.close();
+            canvas.drawPath(hex, fgPaint);
+            break;
         }
       }
     }
 
     // Draw 3 Finder Corner Patterns
-    _drawFinder(canvas, originX, originY, cell, fgPaint, bgPaint);
-    _drawFinder(canvas, originX + (count - 7) * cell, originY, cell, fgPaint, bgPaint);
-    _drawFinder(canvas, originX, originY + (count - 7) * cell, cell, fgPaint, bgPaint);
+    _drawFinder(canvas, originX, originY, cell, eyePaint, bgPaint);
+    _drawFinder(canvas, originX + (count - 7) * cell, originY, cell, eyePaint, bgPaint);
+    _drawFinder(canvas, originX, originY + (count - 7) * cell, cell, eyePaint, bgPaint);
 
     // Draw Center Logo / Emblem inside a clean halo badge
     if (hasLogo) {
       final boxSide = logoBoxModules * cell;
-      final cx = size.width / 2;
-      final cy = size.height / 2;
+      final cx = originX + matrixSide / 2;
+      final cy = originY + matrixSide / 2;
       final badgeRect = Rect.fromCenter(
         center: Offset(cx, cy),
         width: boxSide,
@@ -402,7 +750,7 @@ class StyledQrPainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromRectAndRadius(badgeRect, badgeRadius),
         Paint()
-          ..color = style.foregroundColor.withValues(alpha: 0.14)
+          ..color = style.foregroundColor.withValues(alpha: 0.16)
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(1.2, cell * 0.22),
       );
@@ -411,7 +759,9 @@ class StyledQrPainter extends CustomPainter {
           customLogoImage != null) {
         final inner = badgeRect.deflate(boxSide * 0.1);
         canvas.save();
-        canvas.clipRRect(RRect.fromRectAndRadius(inner, Radius.circular(boxSide * 0.18)));
+        canvas.clipRRect(
+          RRect.fromRectAndRadius(inner, Radius.circular(boxSide * 0.18)),
+        );
         paintImage(
           canvas: canvas,
           rect: inner,
@@ -421,8 +771,53 @@ class StyledQrPainter extends CustomPainter {
         );
         canvas.restore();
       } else {
-        _drawVectorCenterEmblem(canvas, badgeRect, style.centerLogo, style.foregroundColor, style.backgroundColor);
+        _drawVectorCenterEmblem(
+          canvas,
+          badgeRect,
+          style.centerLogo,
+          style.eyeColor ?? style.foregroundColor,
+          style.backgroundColor,
+        );
       }
+    }
+
+    // Draw bottom SCAN ME pill banner if frame style includes banner
+    if (hasBanner) {
+      final pillW = fullSide * 0.44;
+      final pillH = bannerHeight * 0.68;
+      final pillTop =
+          (size.height - fullSide) / 2 + fullSide - frameInset - bannerHeight * 0.82;
+      final pillRect = Rect.fromCenter(
+        center: Offset(size.width / 2, pillTop + pillH / 2),
+        width: pillW,
+        height: pillH,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(pillRect, Radius.circular(pillH * 0.5)),
+        eyePaint,
+      );
+      final tp = TextPainter(
+        text: TextSpan(
+          text: style.frameLabel.trim().isEmpty
+              ? 'SCAN ME'
+              : style.frameLabel.trim().toUpperCase(),
+          style: TextStyle(
+            color: style.backgroundColor,
+            fontSize: pillH * 0.48,
+            fontWeight: FontWeight.w800,
+            letterSpacing: pillH * 0.08,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: pillW * 0.88);
+      tp.paint(
+        canvas,
+        Offset(
+          pillRect.center.dx - tp.width / 2,
+          pillRect.center.dy - tp.height / 2,
+        ),
+      );
     }
   }
 
@@ -438,14 +833,13 @@ class StyledQrPainter extends CustomPainter {
     final innerCut = Rect.fromLTWH(x + cell, y + cell, cell * 5, cell * 5);
     final coreRect = Rect.fromLTWH(x + cell * 2, y + cell * 2, cell * 3, cell * 3);
 
-    switch (style.moduleShape) {
-      case QrModuleShape.square:
+    switch (style.eyeStyle) {
+      case QrEyeStyle.square:
         canvas.drawRect(outerRect, fg);
         canvas.drawRect(innerCut, bg);
         canvas.drawRect(coreRect, fg);
         break;
-      case QrModuleShape.rounded:
-      case QrModuleShape.diamond:
+      case QrEyeStyle.rounded:
         canvas.drawRRect(
           RRect.fromRectAndRadius(outerRect, Radius.circular(cell * 1.8)),
           fg,
@@ -459,7 +853,7 @@ class StyledQrPainter extends CustomPainter {
           fg,
         );
         break;
-      case QrModuleShape.dots:
+      case QrEyeStyle.circle:
         canvas.drawRRect(
           RRect.fromRectAndRadius(outerRect, Radius.circular(cell * 3.5)),
           fg,
@@ -469,6 +863,41 @@ class StyledQrPainter extends CustomPainter {
           bg,
         );
         canvas.drawCircle(coreRect.center, cell * 1.5, fg);
+        break;
+      case QrEyeStyle.leaf:
+        final outerRad = Radius.circular(cell * 2.4);
+        final innerRad = Radius.circular(cell * 1.7);
+        final coreRad = Radius.circular(cell * 1.15);
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            outerRect,
+            topLeft: outerRad,
+            bottomRight: outerRad,
+            topRight: Radius.circular(cell * 0.55),
+            bottomLeft: Radius.circular(cell * 0.55),
+          ),
+          fg,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            innerCut,
+            topLeft: innerRad,
+            bottomRight: innerRad,
+            topRight: Radius.circular(cell * 0.35),
+            bottomLeft: Radius.circular(cell * 0.35),
+          ),
+          bg,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            coreRect,
+            topLeft: coreRad,
+            bottomRight: coreRad,
+            topRight: Radius.circular(cell * 0.25),
+            bottomLeft: Radius.circular(cell * 0.25),
+          ),
+          fg,
+        );
         break;
     }
   }
@@ -618,8 +1047,14 @@ class StyledQrPainter extends CustomPainter {
   bool shouldRepaint(covariant StyledQrPainter oldDelegate) =>
       oldDelegate.qrImage != qrImage ||
       oldDelegate.style.foregroundColor != style.foregroundColor ||
+      oldDelegate.style.foregroundGradientColor !=
+          style.foregroundGradientColor ||
       oldDelegate.style.backgroundColor != style.backgroundColor ||
+      oldDelegate.style.eyeColor != style.eyeColor ||
       oldDelegate.style.moduleShape != style.moduleShape ||
+      oldDelegate.style.eyeStyle != style.eyeStyle ||
+      oldDelegate.style.frameStyle != style.frameStyle ||
+      oldDelegate.style.frameLabel != style.frameLabel ||
       oldDelegate.style.centerLogo != style.centerLogo ||
       oldDelegate.style.customLogoPath != style.customLogoPath ||
       oldDelegate.customLogoImage != customLogoImage;

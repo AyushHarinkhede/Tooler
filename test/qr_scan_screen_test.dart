@@ -221,30 +221,57 @@ void main() {
     expect(find.text('Save to gallery'), findsOneWidget);
     expect(find.text('Copy text'), findsOneWidget);
 
-    // Pro feature unlocked FREE in Tooler
-    expect(find.text('Style'), findsOneWidget);
-    expect(find.text('FREE'), findsOneWidget);
+    // Upgraded Styles button with no FREE badge/caption
+    expect(find.text('Styles'), findsOneWidget);
+    expect(find.text('FREE'), findsNothing);
     expect(find.text('PRO'), findsNothing);
+    expect(
+      find.text(
+        'Give the code your own colours and a logo in the middle, and save it at high resolution.',
+      ),
+      findsNothing,
+    );
+    expect(find.text('Style & Export Free'), findsNothing);
 
     // Type a web address -> renders live StyledQrPreviewWidget
     await tester.enterText(find.byType(TextField).first, 'openai.com');
     await tester.pump();
     expect(find.byType(StyledQrPreviewWidget), findsOneWidget);
 
-    // Open FREE Style Studio bottom sheet
-    await tester.ensureVisible(find.text('Style'));
-    await tester.tap(find.text('Style'));
+    // Open QR Styles Studio bottom sheet
+    await tester.ensureVisible(find.text('Styles'));
+    await tester.tap(find.text('Styles'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('QR Styles Studio'), findsOneWidget);
+    expect(find.text('Themes'), findsWidgets);
+    expect(find.text('Corner Eye Style'), findsOneWidget);
+    expect(find.text('Frame & Banner'), findsOneWidget);
+    expect(find.text('Gradient'), findsOneWidget);
+    expect(find.text('FREE'), findsNothing);
+
+    // Pick Sunset Coral theme, Diamond pattern, Leaf eye style & Scan Me frame
+    await tester.tap(find.text('Sunset Coral').last);
+    await tester.pump();
+    await tester.ensureVisible(find.text('Diamond'));
+    await tester.tap(find.text('Diamond'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Leaf'));
+    await tester.tap(find.text('Leaf'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Scan Me'));
+    await tester.tap(find.text('Scan Me'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
 
-    expect(find.text('QR Style Studio'), findsOneWidget);
+    expect(find.text('QR Styles Studio'), findsOneWidget);
     expect(find.text('Code Colour'), findsOneWidget);
     expect(find.text('Background Colour'), findsOneWidget);
     expect(find.text('Logo in the Middle'), findsOneWidget);
     expect(find.text('Gallery Logo'), findsOneWidget);
     expect(find.text('4096 px (4K)'), findsOneWidget);
 
-    // Select a center logo and 2048px resolution inside the FREE studio
+    // Select a center logo and 2048px resolution inside QR Styles Studio
     await tester.ensureVisible(find.text('UPI'));
     await tester.tap(find.text('UPI'));
     await tester.pump();
@@ -256,8 +283,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
-    await tester.ensureVisible(find.text('2048 px PNG · ECC High + Logo'));
-    expect(find.text('2048 px PNG · ECC High + Logo'), findsOneWidget);
+    await tester.ensureVisible(find.text('2048 px · Diamond'));
+    expect(find.text('2048 px · Diamond'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -490,6 +517,95 @@ void main() {
     );
     expect(rotBoxFinder, findsOneWidget);
     expect(tester.widget<RotatedBox>(rotBoxFinder).quarterTurns, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  test('QrThemePreset presets and extended shapes/eyes/frames render high-res PNG bytes', () async {
+    expect(QrThemePreset.presets.length, greaterThanOrEqualTo(8));
+    expect(QrModuleShape.values.length, 8);
+    expect(QrEyeStyle.values.length, 4);
+    expect(QrFrameStyle.values.length, 4);
+
+    final neonStyle = const QrStyleConfig().applyTheme(QrThemePreset.presets.last).copyWith(
+      moduleShape: QrModuleShape.hexagon,
+      eyeStyle: QrEyeStyle.circle,
+      frameStyle: QrFrameStyle.badgeCard,
+      frameLabel: 'TOOLER QR',
+      exportResolution: 512,
+    );
+    final bytes = await renderStyledQrPngBytes(
+      data: 'https://github.com/AyushHarinkhede/Tooler',
+      style: neonStyle,
+    );
+    expect(bytes, isNotNull);
+    expect(bytes!.take(4).toList(), [0x89, 0x50, 0x4E, 0x47]);
+
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    expect(frame.image.width, 512);
+    expect(frame.image.height, 512);
+    frame.image.dispose();
+  });
+
+  testWidgets('Scan-to-Browser process animation shows stages and Edit QR loads scanned code into Generator', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 880));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    QrApiService().httpGetOverride = (uri) async => (
+          statusCode: 200,
+          finalUrl: uri.toString(),
+          body: '<title>Verified Tooler Demo</title>',
+        );
+    addTearDown(() => QrApiService().httpGetOverride = null);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QrScanScreen(theme: darkTheme),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Open upgraded Manual Link / Edit Code dialog
+    await tester.tap(find.text('Manual Link'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Scan Link or Edit Code'), findsOneWidget);
+    expect(find.text('Paste'), findsOneWidget);
+    expect(find.text('Clear'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'https://tooler.app/demo');
+    await tester.pump();
+    expect(find.text('Detected: LINK'), findsOneWidget);
+
+    await tester.tap(find.text('Scan & Resolve'));
+    await tester.pump(const Duration(milliseconds: 60));
+
+    // Stage 1: QR Locked & Decoded process overlay appears
+    expect(find.text('QR Locked & Decoded'), findsOneWidget);
+    expect(find.text('Decoded'), findsOneWidget);
+    expect(find.text('Browser'), findsOneWidget);
+
+    // Advance into Pushing to Browser stage, then cancel before Browser route pushes
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(find.text('Opening in Browser...'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Verify result card has Edit QR & Style + Edit Text actions
+    await tester.ensureVisible(find.text('Edit QR & Style'));
+    expect(find.text('Edit QR & Style'), findsOneWidget);
+    expect(find.text('Edit Text'), findsOneWidget);
+
+    // Tap Edit QR & Style -> opens QR Generator with scanned link populated
+    await tester.tap(find.text('Edit QR & Style'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('QR Generator'), findsOneWidget);
+    final linkField = tester.widget<TextField>(find.byType(TextField).first);
+    expect(linkField.controller?.text, 'https://tooler.app/demo');
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

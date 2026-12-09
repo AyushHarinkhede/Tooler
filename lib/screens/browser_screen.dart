@@ -584,9 +584,10 @@ class _BrowserScreenState extends State<BrowserScreen> {
         var links = document.querySelectorAll('a[href]');
         for (var l = 0; l < links.length; l++) {
           var href = links[l].href;
-          if (vidRe.test(href) || audRe.test(href) || docRe.test(href) || imgRe.test(href) || links[l].hasAttribute('download')) {
-            var label = (links[l].innerText || links[l].getAttribute('download') || '').trim();
-            add(classify(href, 'file'), href, label || 'Web File', 'Link');
+          var label = (links[l].innerText || links[l].getAttribute('download') || '').trim();
+          var labelApk = /\.apk(\?|$|#|\s)/i.test(label);
+          if (vidRe.test(href) || audRe.test(href) || docRe.test(href) || imgRe.test(href) || labelApk || links[l].hasAttribute('download')) {
+            add(classify(href, labelApk ? 'file' : 'file'), href, label || 'Web File', 'Link');
           }
         }
 

@@ -211,7 +211,19 @@ class ToolerBrowserDownloader(private val context: Context) {
                 }
 
                 pendingUriToClean = null
-                finalizeMediaStoreEntry(target.mediaUri, target.legacyFile, finalMime)
+                val actualName = finalizeMediaStoreEntry(
+                    target.mediaUri,
+                    target.legacyFile,
+                    finalMime,
+                    received,
+                    finalName
+                )
+                val finalLocation = if (target.mediaUri != null) {
+                    val folder = target.displayLocation.substringBeforeLast('/', "Downloads")
+                    "$folder/$actualName"
+                } else {
+                    target.displayLocation
+                }
 
                 emitProgress(
                     url = urlStr,
@@ -219,8 +231,8 @@ class ToolerBrowserDownloader(private val context: Context) {
                     receivedBytes = received,
                     totalBytes = received,
                     status = "completed",
-                    fileName = finalName,
-                    savedLocation = target.displayLocation
+                    fileName = actualName,
+                    savedLocation = finalLocation
                 )
             } catch (e: Exception) {
                 pendingUriToClean?.let { uri ->
@@ -255,7 +267,13 @@ class ToolerBrowserDownloader(private val context: Context) {
 
         try {
             target.stream.use { it.write(bytes); it.flush() }
-            finalizeMediaStoreEntry(target.mediaUri, target.legacyFile, mime)
+            finalizeMediaStoreEntry(
+                target.mediaUri,
+                target.legacyFile,
+                mime,
+                bytes.size.toLong(),
+                finalName
+            )
         } catch (e: Exception) {
             target.mediaUri?.let { uri ->
                 try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
@@ -350,7 +368,13 @@ class ToolerBrowserDownloader(private val context: Context) {
                 }
                 output.flush()
             }
-            finalizeMediaStoreEntry(target.mediaUri, target.legacyFile, "video/mp2t")
+            finalizeMediaStoreEntry(
+                target.mediaUri,
+                target.legacyFile,
+                "video/mp2t",
+                received,
+                finalName
+            )
         } catch (e: Exception) {
             target.mediaUri?.let { uri ->
                 try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
@@ -462,10 +486,13 @@ class ToolerBrowserDownloader(private val context: Context) {
                 else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/Tooler"
             }
 
+            val nowSec = System.currentTimeMillis() / 1000L
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
+                put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(collection, values)
@@ -494,42 +521,58 @@ class ToolerBrowserDownloader(private val context: Context) {
     private fun finalizeMediaStoreEntry(
         mediaUri: Uri?,
         legacyFile: File?,
-        mimeType: String
-    ) {
+        mimeType: String,
+        sizeBytes: Long = -1L,
+        fallbackName: String = "file"
+    ): String {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mediaUri != null) {
             try {
                 val done = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                     put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
+                    if (sizeBytes > 0L) {
+                        put(MediaStore.MediaColumns.SIZE, sizeBytes)
+                    }
                 }
                 context.contentResolver.update(mediaUri, done, null, null)
             } catch (_: Exception) {
             }
+            var resolvedName: String? = null
             val resolvedPath = try {
                 context.contentResolver.query(
                     mediaUri,
-                    arrayOf(MediaStore.MediaColumns.DATA),
+                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATA),
                     null,
                     null,
                     null
                 )?.use { c ->
-                    val idx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
-                    if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+                    if (c.moveToFirst()) {
+                        val nameIdx = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                        val dataIdx = c.getColumnIndex(MediaStore.MediaColumns.DATA)
+                        if (nameIdx >= 0) resolvedName = c.getString(nameIdx)
+                        if (dataIdx >= 0) c.getString(dataIdx) else null
+                    } else {
+                        null
+                    }
                 }
             } catch (_: Exception) {
                 null
             }
-            if (!resolvedPath.isNullOrBlank()) {
+            val scanTarget = resolvedPath?.takeIf { it.isNotBlank() }
+                ?: "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/${resolvedName ?: fallbackName}"
+            if (resolvedPath != null || fallbackName.endsWith(".apk", ignoreCase = true)) {
                 try {
                     MediaScannerConnection.scanFile(
                         context,
-                        arrayOf(resolvedPath),
+                        arrayOf(scanTarget),
                         arrayOf(mimeType),
                         null
                     )
                 } catch (_: Exception) {
                 }
             }
+            return resolvedName?.takeIf { it.isNotBlank() } ?: fallbackName
         } else if (legacyFile != null) {
             try {
                 MediaScannerConnection.scanFile(
@@ -540,7 +583,9 @@ class ToolerBrowserDownloader(private val context: Context) {
                 )
             } catch (_: Exception) {
             }
+            return legacyFile.name.ifBlank { fallbackName }
         }
+        return fallbackName
     }
 
     private fun resolveMediaType(hint: String, mime: String, url: String): String {

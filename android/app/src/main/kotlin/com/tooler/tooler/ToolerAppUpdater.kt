@@ -320,9 +320,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.51") to code
+            (pkgInfo.versionName ?: "1.0.52") to code
         } catch (_: Exception) {
-            "1.0.51" to 40004L
+            "1.0.52" to 40005L
         }
     }
 
@@ -1442,6 +1442,13 @@ class ToolerAppUpdater(
     }
 
     private fun hasExistingDownloadsApk(name: String): Boolean {
+        val dlFileExists = try {
+            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            File(dlDir, name).exists()
+        } catch (_: Exception) {
+            false
+        }
+        if (dlFileExists) return true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val resolver = context.contentResolver
@@ -1459,12 +1466,7 @@ class ToolerAppUpdater(
             } catch (_: Exception) {
             }
         }
-        return try {
-            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            File(dlDir, name).exists()
-        } catch (_: Exception) {
-            false
-        }
+        return false
     }
 
     private fun mirrorToDownloadsFolder(apkFile: File, versionName: String = ""): String {
@@ -1476,9 +1478,12 @@ class ToolerAppUpdater(
         } else {
             "Tooler_${System.currentTimeMillis() / 1000L}.apk"
         }
+        val nowSec = System.currentTimeMillis() / 1000L
+        val apkSize = apkFile.length().coerceAtLeast(0L)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val candidates = if (hasExistingDownloadsApk(APK_FILE_NAME)) {
-                listOf(versionedName, APK_FILE_NAME, "Tooler_${System.currentTimeMillis() / 1000L}.apk")
+                listOf(versionedName, "Tooler_${System.currentTimeMillis() / 1000L}.apk", APK_FILE_NAME)
             } else {
                 listOf(APK_FILE_NAME, versionedName, "Tooler_${System.currentTimeMillis() / 1000L}.apk")
             }.distinct()
@@ -1488,6 +1493,11 @@ class ToolerAppUpdater(
                         put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
                         put(MediaStore.MediaColumns.MIME_TYPE, apkMime)
                         put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
+                        put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
+                        if (apkSize > 0L) {
+                            put(MediaStore.MediaColumns.SIZE, apkSize)
+                        }
                         put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }
                     val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: continue
@@ -1502,15 +1512,21 @@ class ToolerAppUpdater(
                         val done = ContentValues().apply {
                             put(MediaStore.MediaColumns.IS_PENDING, 0)
                             put(MediaStore.MediaColumns.MIME_TYPE, apkMime)
+                            put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
+                            if (apkSize > 0L) {
+                                put(MediaStore.MediaColumns.SIZE, apkSize)
+                            }
                         }
                         resolver.update(uri, done, null, null)
 
-                        val resolvedPath = resolvePhysicalPath(uri)
-                            ?: "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/$displayName"
-                        val actualName = File(resolvedPath).name.ifBlank { displayName }
+                        val (queriedName, resolvedPath) = resolveInsertedInfo(uri)
+                        val effectivePath = resolvedPath
+                            ?: "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/${queriedName ?: displayName}"
+                        val actualName = queriedName?.takeIf { it.isNotBlank() }
+                            ?: File(effectivePath).name.ifBlank { displayName }
                         MediaScannerConnection.scanFile(
                             context,
-                            arrayOf(resolvedPath),
+                            arrayOf(effectivePath),
                             arrayOf(apkMime),
                             null
                         )
@@ -1542,20 +1558,24 @@ class ToolerAppUpdater(
         }
     }
 
-    private fun resolvePhysicalPath(uri: Uri): String? {
+    private fun resolveInsertedInfo(uri: Uri): Pair<String?, String?> {
         return try {
             context.contentResolver.query(
                 uri,
-                arrayOf(MediaStore.MediaColumns.DATA),
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATA),
                 null,
                 null,
                 null
             )?.use { cursor ->
-                val idx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
-                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
-            }
+                if (!cursor.moveToFirst()) return null to null
+                val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                val data = if (dataIdx >= 0) cursor.getString(dataIdx) else null
+                name to data
+            } ?: (null to null)
         } catch (_: Exception) {
-            null
+            null to null
         }
     }
 }
