@@ -16,6 +16,8 @@ enum QrContentType {
   sms,
   geo,
   product,
+  crypto,
+  jsonData,
   text,
 }
 
@@ -41,7 +43,11 @@ extension QrContentTypeX on QrContentType {
       case QrContentType.geo:
         return 'Map Location';
       case QrContentType.product:
-        return 'Product Barcode';
+        return 'Product / ISBN Barcode';
+      case QrContentType.crypto:
+        return 'Crypto / Wallet';
+      case QrContentType.jsonData:
+        return 'Structured Data / Token';
       case QrContentType.text:
         return 'Text / Payload';
     }
@@ -69,6 +75,10 @@ extension QrContentTypeX on QrContentType {
         return 'MAP';
       case QrContentType.product:
         return 'PRODUCT';
+      case QrContentType.crypto:
+        return 'CRYPTO';
+      case QrContentType.jsonData:
+        return 'DATA';
       case QrContentType.text:
         return 'TEXT';
     }
@@ -156,6 +166,12 @@ class QrApiEnrichment {
   final int? httpStatus;
   final bool webhookDelivered;
   final String sourceApi;
+  final String? description;
+  final String? imageUrl;
+  final String? dnsIp;
+  final String? safetyBadge;
+  final String? webhookResponse;
+  final Map<String, String> extraData;
 
   const QrApiEnrichment({
     required this.onlineChecked,
@@ -172,47 +188,81 @@ class QrApiEnrichment {
     this.httpStatus,
     this.webhookDelivered = false,
     this.sourceApi = '',
+    this.description,
+    this.imageUrl,
+    this.dnsIp,
+    this.safetyBadge,
+    this.webhookResponse,
+    this.extraData = const {},
   });
 }
 
 class QrApiConfig {
+  final bool autoScanEnabled;
   final bool autoPushToBrowser;
   final bool openInsideToolerBrowser;
   final bool onlineEnrichEnabled;
   final bool resolveRedirectsEnabled;
+  final bool dnsSafetyCheckEnabled;
+  final bool productApisEnabled;
+  final bool geoLookupApiEnabled;
   final bool cloudDecodeFallbackEnabled;
   final bool continuousScanMode;
   final String searchEngineUrl;
   final String customWebhookUrl;
 
   const QrApiConfig({
+    this.autoScanEnabled = true,
     this.autoPushToBrowser = true,
     this.openInsideToolerBrowser = true,
     this.onlineEnrichEnabled = true,
     this.resolveRedirectsEnabled = true,
+    this.dnsSafetyCheckEnabled = true,
+    this.productApisEnabled = true,
+    this.geoLookupApiEnabled = true,
     this.cloudDecodeFallbackEnabled = true,
     this.continuousScanMode = false,
     this.searchEngineUrl = 'https://www.google.com/search?q=',
     this.customWebhookUrl = '',
   });
 
+  int get activeApiCount {
+    int count = 0;
+    if (onlineEnrichEnabled && resolveRedirectsEnabled) count++;
+    if (onlineEnrichEnabled && dnsSafetyCheckEnabled) count++;
+    if (onlineEnrichEnabled && productApisEnabled) count++;
+    if (onlineEnrichEnabled && geoLookupApiEnabled) count++;
+    if (cloudDecodeFallbackEnabled) count++;
+    if (customWebhookUrl.trim().isNotEmpty) count++;
+    return count;
+  }
+
   QrApiConfig copyWith({
+    bool? autoScanEnabled,
     bool? autoPushToBrowser,
     bool? openInsideToolerBrowser,
     bool? onlineEnrichEnabled,
     bool? resolveRedirectsEnabled,
+    bool? dnsSafetyCheckEnabled,
+    bool? productApisEnabled,
+    bool? geoLookupApiEnabled,
     bool? cloudDecodeFallbackEnabled,
     bool? continuousScanMode,
     String? searchEngineUrl,
     String? customWebhookUrl,
   }) {
     return QrApiConfig(
+      autoScanEnabled: autoScanEnabled ?? this.autoScanEnabled,
       autoPushToBrowser: autoPushToBrowser ?? this.autoPushToBrowser,
       openInsideToolerBrowser:
           openInsideToolerBrowser ?? this.openInsideToolerBrowser,
       onlineEnrichEnabled: onlineEnrichEnabled ?? this.onlineEnrichEnabled,
       resolveRedirectsEnabled:
           resolveRedirectsEnabled ?? this.resolveRedirectsEnabled,
+      dnsSafetyCheckEnabled:
+          dnsSafetyCheckEnabled ?? this.dnsSafetyCheckEnabled,
+      productApisEnabled: productApisEnabled ?? this.productApisEnabled,
+      geoLookupApiEnabled: geoLookupApiEnabled ?? this.geoLookupApiEnabled,
       cloudDecodeFallbackEnabled:
           cloudDecodeFallbackEnabled ?? this.cloudDecodeFallbackEnabled,
       continuousScanMode: continuousScanMode ?? this.continuousScanMode,
@@ -222,10 +272,14 @@ class QrApiConfig {
   }
 
   Map<String, dynamic> toJson() => {
+        'autoScanEnabled': autoScanEnabled,
         'autoPushToBrowser': autoPushToBrowser,
         'openInsideToolerBrowser': openInsideToolerBrowser,
         'onlineEnrichEnabled': onlineEnrichEnabled,
         'resolveRedirectsEnabled': resolveRedirectsEnabled,
+        'dnsSafetyCheckEnabled': dnsSafetyCheckEnabled,
+        'productApisEnabled': productApisEnabled,
+        'geoLookupApiEnabled': geoLookupApiEnabled,
         'cloudDecodeFallbackEnabled': cloudDecodeFallbackEnabled,
         'continuousScanMode': continuousScanMode,
         'searchEngineUrl': searchEngineUrl,
@@ -234,10 +288,14 @@ class QrApiConfig {
 
   factory QrApiConfig.fromJson(Map<String, dynamic> json) {
     return QrApiConfig(
+      autoScanEnabled: json['autoScanEnabled'] != false,
       autoPushToBrowser: json['autoPushToBrowser'] != false,
       openInsideToolerBrowser: json['openInsideToolerBrowser'] != false,
       onlineEnrichEnabled: json['onlineEnrichEnabled'] != false,
       resolveRedirectsEnabled: json['resolveRedirectsEnabled'] != false,
+      dnsSafetyCheckEnabled: json['dnsSafetyCheckEnabled'] != false,
+      productApisEnabled: json['productApisEnabled'] != false,
+      geoLookupApiEnabled: json['geoLookupApiEnabled'] != false,
       cloudDecodeFallbackEnabled: json['cloudDecodeFallbackEnabled'] != false,
       continuousScanMode: json['continuousScanMode'] == true,
       searchEngineUrl:
@@ -254,7 +312,35 @@ class QrPayloadParser {
     r'^(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?:[/?#:].*)?$',
   );
   static final RegExp _barcodeDigitsRegex = RegExp(r'^\d{8}$|^\d{12,14}$');
+  static final RegExp _isbn13Regex = RegExp(r'^97[89]\d{10}$');
   static final RegExp _phoneRegex = RegExp(r'^\+?[\d\s\-().]{7,18}$');
+  static final RegExp _evmAddressRegex = RegExp(r'^0x[a-fA-F0-9]{40}$');
+  static final RegExp _jwtRegex =
+      RegExp(r'^eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$');
+
+  static const Map<String, String> _upiPspHandles = {
+    'okaxis': 'Google Pay · Axis Bank',
+    'okicici': 'Google Pay · ICICI Bank',
+    'oksbi': 'Google Pay · SBI',
+    'okhdfcbank': 'Google Pay · HDFC Bank',
+    'ybl': 'PhonePe · Yes Bank',
+    'ibl': 'PhonePe · IndusInd Bank',
+    'axl': 'PhonePe · Axis Bank',
+    'paytm': 'Paytm Payments',
+    'ptyes': 'Paytm · Yes Bank',
+    'ptaxis': 'Paytm · Axis Bank',
+    'pthdfc': 'Paytm · HDFC Bank',
+    'ptsbi': 'Paytm · SBI',
+    'upi': 'BHIM UPI',
+    'apl': 'Amazon Pay',
+    'rapl': 'Amazon Pay · RBL',
+    'icici': 'ICICI iMobile',
+    'sbi': 'SBI Pay',
+    'hdfcbank': 'HDFC PayZapp',
+    'fam': 'FamPay',
+    'jio': 'JioPay',
+    'airtel': 'Airtel Payments Bank',
+  };
 
   static QrParsedResult parse(
     String rawInput, {
@@ -287,6 +373,10 @@ class QrPayloadParser {
       final pn = qp['pn'] ?? '';
       final am = qp['am'] ?? '';
       final tn = qp['tn'] ?? '';
+      final mc = qp['mc'] ?? '';
+      final tr = qp['tr'] ?? '';
+      final handle = pa.contains('@') ? pa.split('@').last.toLowerCase() : '';
+      final pspName = _upiPspHandles[handle];
       final amountPart = am.isNotEmpty ? '₹$am · ' : '';
       return QrParsedResult(
         rawValue: raw,
@@ -298,8 +388,11 @@ class QrPayloadParser {
         fields: {
           if (pa.isNotEmpty) 'UPI ID': pa,
           if (pn.isNotEmpty) 'Payee': pn,
+          if (pspName != null) 'Provider': pspName,
           if (am.isNotEmpty) 'Amount': '₹$am',
           if (tn.isNotEmpty) 'Note': tn,
+          if (mc.isNotEmpty) 'Merchant Code': mc,
+          if (tr.isNotEmpty) 'Ref ID': tr,
         },
         scannedAt: now,
       );
@@ -419,7 +512,11 @@ class QrPayloadParser {
 
     if (lower.startsWith('geo:')) {
       final coords = raw.substring(4).split('?').first;
-      final mapsUrl = 'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(coords)}';
+      final parts = coords.split(',');
+      final lat = parts.isNotEmpty ? parts[0].trim() : '';
+      final lon = parts.length > 1 ? parts[1].trim() : '';
+      final mapsUrl =
+          'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(coords)}';
       return QrParsedResult(
         rawValue: raw,
         format: format,
@@ -427,7 +524,48 @@ class QrPayloadParser {
         title: 'Location ($coords)',
         subtitle: mapsUrl,
         actionUrl: mapsUrl,
-        fields: {'Coordinates': coords},
+        fields: {
+          'Coordinates': coords,
+          if (lat.isNotEmpty) 'Latitude': lat,
+          if (lon.isNotEmpty) 'Longitude': lon,
+        },
+        scannedAt: now,
+      );
+    }
+
+    if (lower.startsWith('bitcoin:') ||
+        lower.startsWith('ethereum:') ||
+        lower.startsWith('solana:') ||
+        lower.startsWith('litecoin:') ||
+        lower.startsWith('tron:') ||
+        _evmAddressRegex.hasMatch(raw)) {
+      final isEvm = _evmAddressRegex.hasMatch(raw);
+      final network = isEvm
+          ? 'ETHEREUM / EVM'
+          : raw.split(':').first.toUpperCase();
+      final uri = isEvm ? null : Uri.tryParse(raw);
+      final address = isEvm
+          ? raw
+          : (uri?.path.isNotEmpty == true
+              ? uri!.path
+              : raw.substring(raw.indexOf(':') + 1).split('?').first);
+      final amount = uri?.queryParameters['amount'] ??
+          uri?.queryParameters['value'] ??
+          '';
+      return QrParsedResult(
+        rawValue: raw,
+        format: format,
+        type: QrContentType.crypto,
+        title: '$network Wallet',
+        subtitle: address,
+        actionUrl: isEvm
+            ? 'https://etherscan.io/address/$address'
+            : raw,
+        fields: {
+          'Network': network,
+          'Address': address,
+          if (amount.isNotEmpty) 'Amount': amount,
+        },
         scannedAt: now,
       );
     }
@@ -447,20 +585,75 @@ class QrPayloadParser {
       );
     }
 
-    if (format != 'QR_CODE' && _barcodeDigitsRegex.hasMatch(raw)) {
+    if ((format != 'QR_CODE' && _barcodeDigitsRegex.hasMatch(raw)) ||
+        _isbn13Regex.hasMatch(raw)) {
       return QrParsedResult(
         rawValue: raw,
         format: format,
         type: QrContentType.product,
-        title: 'Barcode $raw',
-        subtitle: 'Format: $format · Ready for online lookup',
+        title: _isbn13Regex.hasMatch(raw) ? 'ISBN $raw' : 'Barcode $raw',
+        subtitle: 'Format: $format · Multi-API lookup ready',
         actionUrl: 'https://www.google.com/search?q=${Uri.encodeComponent(raw)}',
         fields: {'Barcode': raw, 'Format': format},
         scannedAt: now,
       );
     }
 
-    // Any arbitrary custom URI scheme (e.g. whatsapp://, instagram://, bitcoin:, etc.)
+    if (raw.startsWith('{') && raw.endsWith('}')) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          final fields = <String, String>{};
+          decoded.forEach((k, v) {
+            if (fields.length < 8 && v != null) {
+              fields[k.toString()] = v.toString();
+            }
+          });
+          final title = (decoded['name'] ??
+                  decoded['title'] ??
+                  decoded['id'] ??
+                  decoded['type'] ??
+                  'JSON Payload')
+              .toString();
+          return QrParsedResult(
+            rawValue: raw,
+            format: format,
+            type: QrContentType.jsonData,
+            title: title,
+            subtitle: '${decoded.length} JSON fields decoded',
+            fields: fields,
+            scannedAt: now,
+          );
+        }
+      } catch (_) {}
+    }
+
+    if (_jwtRegex.hasMatch(raw)) {
+      try {
+        final parts = raw.split('.');
+        final norm = base64Url.normalize(parts[1]);
+        final claims = jsonDecode(utf8.decode(base64Url.decode(norm)));
+        if (claims is Map) {
+          final fields = <String, String>{};
+          claims.forEach((k, v) {
+            if (fields.length < 8 && v != null) {
+              fields[k.toString()] = v.toString();
+            }
+          });
+          return QrParsedResult(
+            rawValue: raw,
+            format: format,
+            type: QrContentType.jsonData,
+            title: (claims['sub'] ?? claims['iss'] ?? 'JWT Token').toString(),
+            subtitle: 'Decoded JWT (${claims.length} claims)',
+            fields: fields,
+            scannedAt: now,
+          );
+        }
+      } catch (_) {}
+    }
+
+    // Any arbitrary custom URI scheme (e.g. whatsapp://, instagram://, etc.)
     final customScheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+\-.]{1,15}://.+');
     if (customScheme.hasMatch(raw)) {
       final scheme = raw.split('://').first.toUpperCase();
@@ -744,64 +937,80 @@ class QrApiService {
     return '$base${Uri.encodeComponent(parsed.rawValue)}';
   }
 
-  /// Live internet API enrichment:
-  /// 1. Resolves redirects & page title + favicon for URLs (with Microlink fallback)
-  /// 2. Looks up product details via OpenFoodFacts API for EAN/UPC barcodes
-  /// 3. Dispatches scanned payload to user's custom webhook API if configured
+  /// Multi-API internet enrichment:
+  /// 1. URLs: HTTP redirect unshortener + HTML meta/title + Microlink + Google DNS-over-HTTPS
+  /// 2. Barcodes/ISBN: OpenFoodFacts -> OpenBeautyFacts -> OpenProductsFacts -> OpenLibrary -> UPCitemdb
+  /// 3. Geo coordinates: OpenStreetMap Nominatim reverse geocode
+  /// 4. Custom REST/Webhook API: dispatches payload & extracts response JSON/text
   Future<QrApiEnrichment> enrichScannedPayload(
     QrParsedResult parsed,
     QrApiConfig config,
   ) async {
-    bool webhookOk = false;
+    ({bool ok, String? responsePreview, Map<String, String> responseFields})
+        webhookResult = (ok: false, responsePreview: null, responseFields: {});
     if (config.customWebhookUrl.trim().isNotEmpty) {
-      webhookOk = await _notifyCustomWebhook(parsed, config.customWebhookUrl.trim());
+      webhookResult =
+          await _notifyCustomWebhook(parsed, config.customWebhookUrl.trim());
     }
 
     if (!config.onlineEnrichEnabled) {
       return QrApiEnrichment(
         onlineChecked: false,
         resolvedUrl: parsed.actionUrl ?? parsed.rawValue,
-        webhookDelivered: webhookOk,
+        webhookDelivered: webhookResult.ok,
+        webhookResponse: webhookResult.responsePreview,
+        extraData: webhookResult.responseFields,
       );
     }
 
     if (parsed.type == QrContentType.link && parsed.canOpenInBrowser) {
-      return _enrichWebUrl(parsed.actionUrl!, config, webhookOk);
+      return _enrichWebUrl(parsed.actionUrl!, config, webhookResult);
     }
 
-    if (parsed.type == QrContentType.product) {
-      return _enrichProductBarcode(parsed.rawValue, webhookOk);
+    if (parsed.type == QrContentType.product && config.productApisEnabled) {
+      return _enrichProductBarcode(parsed.rawValue, webhookResult);
+    }
+
+    if (parsed.type == QrContentType.geo && config.geoLookupApiEnabled) {
+      return _enrichGeoLocation(parsed, config, webhookResult);
     }
 
     return QrApiEnrichment(
       onlineChecked: true,
       reachable: true,
       resolvedUrl: resolveDirectPushUrl(parsed, config),
-      webhookDelivered: webhookOk,
-      statusSummary: webhookOk
-          ? 'Synced with custom API'
+      webhookDelivered: webhookResult.ok,
+      webhookResponse: webhookResult.responsePreview,
+      extraData: webhookResult.responseFields,
+      statusSummary: webhookResult.ok
+          ? 'Synced with Custom API'
           : 'Parsed locally · Ready for action',
-      sourceApi: webhookOk ? 'Custom Webhook API' : 'Tooler Parser',
+      sourceApi: webhookResult.ok ? 'Custom Webhook API' : 'Tooler Parser',
     );
   }
 
   Future<QrApiEnrichment> _enrichWebUrl(
     String rawUrl,
     QrApiConfig config,
-    bool webhookOk,
+    ({bool ok, String? responsePreview, Map<String, String> responseFields})
+        webhookResult,
   ) async {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null) {
       return QrApiEnrichment(
         onlineChecked: false,
         resolvedUrl: rawUrl,
-        webhookDelivered: webhookOk,
+        webhookDelivered: webhookResult.ok,
+        webhookResponse: webhookResult.responsePreview,
+        extraData: webhookResult.responseFields,
       );
     }
 
     String resolvedUrl = rawUrl;
     int statusCode = 0;
     String title = '';
+    String description = '';
+    String imageUrl = '';
     bool reachable = false;
 
     if (config.resolveRedirectsEnabled) {
@@ -811,10 +1020,11 @@ class QrApiService {
         resolvedUrl = res.finalUrl;
         reachable = statusCode >= 200 && statusCode < 400;
         title = _extractHtmlTitle(res.body);
+        description = _extractHtmlMetaDescription(res.body);
       } catch (_) {}
     }
 
-    if (title.isEmpty) {
+    if (title.isEmpty || description.isEmpty) {
       try {
         final metaUri = Uri.parse(
           'https://api.microlink.io/?url=${Uri.encodeComponent(resolvedUrl)}',
@@ -825,8 +1035,13 @@ class QrApiService {
           if (json is Map && json['data'] is Map) {
             final data = json['data'] as Map;
             final t = data['title']?.toString().trim() ?? '';
+            final desc = data['description']?.toString().trim() ?? '';
             final canonicalUrl = data['url']?.toString().trim() ?? '';
-            if (t.isNotEmpty) title = t;
+            final imgObj = data['image'];
+            final img = imgObj is Map ? imgObj['url']?.toString().trim() ?? '' : '';
+            if (title.isEmpty && t.isNotEmpty) title = t;
+            if (description.isEmpty && desc.isNotEmpty) description = desc;
+            if (imageUrl.isEmpty && img.startsWith('http')) imageUrl = img;
             if (canonicalUrl.startsWith('http')) resolvedUrl = canonicalUrl;
             reachable = true;
           }
@@ -842,6 +1057,42 @@ class QrApiService {
         ? 'https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(host)}&sz=64'
         : null;
 
+    String dnsIp = '';
+    if (config.dnsSafetyCheckEnabled && host.isNotEmpty) {
+      try {
+        final dnsUri = Uri.parse(
+          'https://dns.google/resolve?name=${Uri.encodeComponent(host)}&type=A',
+        );
+        final dnsRes = await _httpGetWithRedirects(dnsUri);
+        if (dnsRes.statusCode == 200 && dnsRes.body.isNotEmpty) {
+          final json = jsonDecode(dnsRes.body);
+          if (json is Map && json['Answer'] is List) {
+            for (final ans in (json['Answer'] as List)) {
+              if (ans is Map && (ans['type'] == 1 || ans['type'] == 28)) {
+                final data = ans['data']?.toString().trim() ?? '';
+                if (data.isNotEmpty) {
+                  dnsIp = data;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    final extraData = <String, String>{
+      ...webhookResult.responseFields,
+      if (host.isNotEmpty) 'Domain': host,
+      if (statusCode > 0) 'HTTP': '$statusCode',
+      if (dnsIp.isNotEmpty) 'DNS IP': dnsIp,
+      if (redirected) 'Redirect': 'Unshortened',
+    };
+
+    final safetyBadge = isHttps
+        ? (dnsIp.isNotEmpty ? 'HTTPS + DNS Verified' : 'HTTPS Secure')
+        : 'HTTP Unencrypted';
+
     return QrApiEnrichment(
       onlineChecked: true,
       reachable: reachable,
@@ -852,41 +1103,148 @@ class QrApiService {
       host: host.isNotEmpty ? host : null,
       faviconUrl: faviconUrl,
       httpStatus: statusCode > 0 ? statusCode : null,
-      webhookDelivered: webhookOk,
+      webhookDelivered: webhookResult.ok,
+      webhookResponse: webhookResult.responsePreview,
+      description: description.isNotEmpty ? description : null,
+      imageUrl: imageUrl.isNotEmpty ? imageUrl : null,
+      dnsIp: dnsIp.isNotEmpty ? dnsIp : null,
+      safetyBadge: safetyBadge,
+      extraData: extraData,
       statusSummary: reachable
           ? '${isHttps ? "HTTPS Verified" : "HTTP Site"}${redirected ? " · Redirect Resolved" : ""}'
           : 'Live link ready to open in browser',
-      sourceApi: title.isNotEmpty ? 'HTTP Live + Microlink API' : 'Live URL Resolver',
+      sourceApi: [
+        if (title.isNotEmpty) 'HTTP + Microlink API' else 'URL Resolver',
+        if (dnsIp.isNotEmpty) 'Google DNS API',
+        if (webhookResult.ok) 'Custom API',
+      ].join(' · '),
     );
   }
 
   Future<QrApiEnrichment> _enrichProductBarcode(
     String barcode,
-    bool webhookOk,
+    ({bool ok, String? responsePreview, Map<String, String> responseFields})
+        webhookResult,
   ) async {
+    // 1. Bookland ISBN-13 (978/979) goes straight to OpenLibrary Books API first
+    final bool isBooklandIsbn =
+        barcode.length == 13 && (barcode.startsWith('978') || barcode.startsWith('979'));
+    if (isBooklandIsbn) {
+      final bookMatch = await _lookupOpenLibraryIsbn(barcode, webhookResult);
+      if (bookMatch != null) return bookMatch;
+    }
+
+    final openFactApis = <({String host, String label})>[
+      (host: 'world.openfoodfacts.org', label: 'OpenFoodFacts v2 API'),
+      (host: 'world.openbeautyfacts.org', label: 'OpenBeautyFacts v2 API'),
+      (host: 'world.openproductsfacts.org', label: 'OpenProductsFacts v2 API'),
+    ];
+
+    for (final api in openFactApis) {
+      try {
+        final apiUri = Uri.parse(
+          'https://${api.host}/api/v2/product/${Uri.encodeComponent(barcode)}.json',
+        );
+        final res = await _httpGetWithRedirects(apiUri);
+        if (res.statusCode == 200 && res.body.isNotEmpty) {
+          final json = jsonDecode(res.body);
+          if (json is Map && json['status'] == 1 && json['product'] is Map) {
+            final prod = json['product'] as Map;
+            final name = (prod['product_name'] ??
+                    prod['product_name_en'] ??
+                    prod['generic_name'] ??
+                    '')
+                .toString()
+                .trim();
+            final brand = prod['brands']?.toString().trim() ?? '';
+            final qty = prod['quantity']?.toString().trim() ?? '';
+            final grade =
+                prod['nutriscore_grade']?.toString().trim().toUpperCase() ?? '';
+            final category = prod['categories']?.toString().split(',').first.trim() ?? '';
+            final img = prod['image_front_small_url']?.toString().trim() ??
+                prod['image_url']?.toString().trim() ??
+                '';
+
+            if (name.isNotEmpty || brand.isNotEmpty) {
+              final extra = <String, String>{
+                ...webhookResult.responseFields,
+                if (brand.isNotEmpty) 'Brand': brand,
+                if (qty.isNotEmpty) 'Pack': qty,
+                if (category.isNotEmpty) 'Category': category,
+                if (grade.isNotEmpty) 'Nutri-Score': grade,
+              };
+              return QrApiEnrichment(
+                onlineChecked: true,
+                reachable: true,
+                resolvedUrl:
+                    'https://www.google.com/search?q=${Uri.encodeComponent("$brand $name $barcode".trim())}',
+                productName: name.isNotEmpty ? name : null,
+                productBrand: brand.isNotEmpty ? brand : null,
+                description: [brand, qty, category]
+                    .where((e) => e.isNotEmpty)
+                    .join(' · ')
+                    .nullIfEmpty,
+                imageUrl: img.startsWith('http') ? img : null,
+                safetyBadge: 'Product Verified',
+                extraData: extra,
+                statusSummary: 'Product verified via ${api.label}',
+                webhookDelivered: webhookResult.ok,
+                webhookResponse: webhookResult.responsePreview,
+                sourceApi: api.label,
+              );
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Book ISBN-10 fallback lookup via OpenLibrary API
+    if (!isBooklandIsbn && barcode.length == 10) {
+      final bookMatch = await _lookupOpenLibraryIsbn(barcode, webhookResult);
+      if (bookMatch != null) return bookMatch;
+    }
+
+    // General retail product lookup via UPCitemdb Trial API
     try {
-      final apiUri = Uri.parse(
-        'https://world.openfoodfacts.org/api/v2/product/${Uri.encodeComponent(barcode)}.json',
+      final upcUri = Uri.parse(
+        'https://api.upcitemdb.com/prod/trial/lookup?upc=${Uri.encodeComponent(barcode)}',
       );
-      final res = await _httpGetWithRedirects(apiUri);
+      final res = await _httpGetWithRedirects(upcUri);
       if (res.statusCode == 200 && res.body.isNotEmpty) {
         final json = jsonDecode(res.body);
-        if (json is Map && json['status'] == 1 && json['product'] is Map) {
-          final prod = json['product'] as Map;
-          final name = prod['product_name']?.toString().trim() ?? '';
-          final brand = prod['brands']?.toString().trim() ?? '';
-          if (name.isNotEmpty || brand.isNotEmpty) {
-            return QrApiEnrichment(
-              onlineChecked: true,
-              reachable: true,
-              resolvedUrl:
-                  'https://www.google.com/search?q=${Uri.encodeComponent("$brand $name $barcode".trim())}',
-              productName: name.isNotEmpty ? name : null,
-              productBrand: brand.isNotEmpty ? brand : null,
-              statusSummary: 'Product verified via OpenFoodFacts API',
-              webhookDelivered: webhookOk,
-              sourceApi: 'OpenFoodFacts v2 API',
-            );
+        if (json is Map && json['items'] is List && (json['items'] as List).isNotEmpty) {
+          final first = (json['items'] as List).first;
+          if (first is Map) {
+            final title = first['title']?.toString().trim() ?? '';
+            final brand = first['brand']?.toString().trim() ?? '';
+            final category = first['category']?.toString().trim() ?? '';
+            final imgs = first['images'] is List ? first['images'] as List : const [];
+            final img = imgs.isNotEmpty ? imgs.first.toString() : '';
+            if (title.isNotEmpty) {
+              return QrApiEnrichment(
+                onlineChecked: true,
+                reachable: true,
+                resolvedUrl:
+                    'https://www.google.com/search?q=${Uri.encodeComponent("$brand $title $barcode".trim())}',
+                productName: title,
+                productBrand: brand.isNotEmpty ? brand : null,
+                description: [brand, category]
+                    .where((e) => e.isNotEmpty)
+                    .join(' · ')
+                    .nullIfEmpty,
+                imageUrl: img.startsWith('http') ? img : null,
+                safetyBadge: 'Retail Barcode Matched',
+                extraData: {
+                  ...webhookResult.responseFields,
+                  if (brand.isNotEmpty) 'Brand': brand,
+                  if (category.isNotEmpty) 'Category': category,
+                },
+                statusSummary: 'Product verified via UPCitemdb API',
+                webhookDelivered: webhookResult.ok,
+                webhookResponse: webhookResult.responsePreview,
+                sourceApi: 'UPCitemdb API',
+              );
+            }
           }
         }
       }
@@ -897,19 +1255,84 @@ class QrApiService {
       reachable: false,
       resolvedUrl: 'https://www.google.com/search?q=${Uri.encodeComponent(barcode)}',
       statusSummary: 'Ready for Web Search',
-      webhookDelivered: webhookOk,
+      webhookDelivered: webhookResult.ok,
+      webhookResponse: webhookResult.responsePreview,
+      extraData: webhookResult.responseFields,
       sourceApi: 'Web Search Fallback',
     );
   }
 
-  Future<bool> _notifyCustomWebhook(QrParsedResult parsed, String endpoint) async {
+  Future<QrApiEnrichment> _enrichGeoLocation(
+    QrParsedResult parsed,
+    QrApiConfig config,
+    ({bool ok, String? responsePreview, Map<String, String> responseFields})
+        webhookResult,
+  ) async {
+    final lat = parsed.fields['Latitude'] ?? '';
+    final lon = parsed.fields['Longitude'] ?? '';
+    if (lat.isNotEmpty && lon.isNotEmpty) {
+      try {
+        final geoUri = Uri.parse(
+          'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${Uri.encodeComponent(lat)}&lon=${Uri.encodeComponent(lon)}',
+        );
+        final res = await _httpGetWithRedirects(geoUri);
+        if (res.statusCode == 200 && res.body.isNotEmpty) {
+          final json = jsonDecode(res.body);
+          if (json is Map) {
+            final displayName = json['display_name']?.toString().trim() ?? '';
+            final addr = json['address'] is Map ? json['address'] as Map : const {};
+            final city = (addr['city'] ?? addr['town'] ?? addr['village'] ?? '')
+                .toString()
+                .trim();
+            final state = addr['state']?.toString().trim() ?? '';
+            final country = addr['country']?.toString().trim() ?? '';
+            if (displayName.isNotEmpty) {
+              return QrApiEnrichment(
+                onlineChecked: true,
+                reachable: true,
+                isHttps: true,
+                resolvedUrl: parsed.actionUrl ?? resolveDirectPushUrl(parsed, config),
+                pageTitle: city.isNotEmpty ? '$city${state.isNotEmpty ? ", $state" : ""}' : displayName,
+                description: displayName,
+                safetyBadge: 'Location Resolved',
+                extraData: {
+                  ...webhookResult.responseFields,
+                  if (city.isNotEmpty) 'City': city,
+                  if (state.isNotEmpty) 'State': state,
+                  if (country.isNotEmpty) 'Country': country,
+                },
+                statusSummary: 'Place resolved via OpenStreetMap API',
+                webhookDelivered: webhookResult.ok,
+                webhookResponse: webhookResult.responsePreview,
+                sourceApi: 'OpenStreetMap Nominatim API',
+              );
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    return QrApiEnrichment(
+      onlineChecked: true,
+      reachable: true,
+      resolvedUrl: parsed.actionUrl ?? resolveDirectPushUrl(parsed, config),
+      webhookDelivered: webhookResult.ok,
+      webhookResponse: webhookResult.responsePreview,
+      extraData: webhookResult.responseFields,
+      statusSummary: 'Coordinates ready for Maps',
+      sourceApi: 'Geo Coordinate Parser',
+    );
+  }
+
+  Future<({bool ok, String? responsePreview, Map<String, String> responseFields})>
+      _notifyCustomWebhook(QrParsedResult parsed, String endpoint) async {
     try {
       final resolvedEndpoint = endpoint.contains('{qr}')
           ? endpoint.replaceAll('{qr}', Uri.encodeComponent(parsed.rawValue))
           : endpoint;
       final uri = Uri.tryParse(resolvedEndpoint);
       if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
-        return false;
+        return (ok: false, responsePreview: null, responseFields: <String, String>{});
       }
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
       try {
@@ -922,14 +1345,150 @@ class QrApiService {
           req.write(jsonEncode(parsed.toJson()));
         }
         final resp = await req.close().timeout(const Duration(seconds: 4));
-        await resp.drain<void>();
-        return resp.statusCode >= 200 && resp.statusCode < 400;
+        final chunks = <int>[];
+        await for (final c in resp) {
+          chunks.addAll(c);
+          if (chunks.length >= 16384) break;
+        }
+        final body = utf8.decode(chunks, allowMalformed: true).trim();
+        final ok = resp.statusCode >= 200 && resp.statusCode < 400;
+        final extraFields = <String, String>{};
+        String? preview;
+        if (body.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(body);
+            if (decoded is Map) {
+              decoded.forEach((k, v) {
+                if (extraFields.length < 4 && v != null && v is! Map && v is! List) {
+                  extraFields['API · $k'] = v.toString();
+                }
+              });
+              preview = (decoded['message'] ??
+                      decoded['status'] ??
+                      decoded['title'] ??
+                      body)
+                  .toString();
+            } else {
+              preview = body;
+            }
+          } catch (_) {
+            preview = body;
+          }
+          if (preview.length > 140) {
+            preview = '${preview.substring(0, 140)}...';
+          }
+        }
+        return (ok: ok, responsePreview: preview, responseFields: extraFields);
       } finally {
         client.close();
       }
     } catch (_) {
-      return false;
+      return (ok: false, responsePreview: null, responseFields: <String, String>{});
     }
+  }
+
+  Future<QrApiEnrichment?> _lookupOpenLibraryIsbn(
+    String barcode,
+    ({bool ok, String? responsePreview, Map<String, String> responseFields})
+        webhookResult,
+  ) async {
+    try {
+      final isbnKey = 'ISBN:$barcode';
+      final bookUri = Uri.parse(
+        'https://openlibrary.org/api/books?bibkeys=${Uri.encodeComponent(isbnKey)}&format=json&jscmd=data',
+      );
+      final res = await _httpGetWithRedirects(bookUri);
+      if (res.statusCode == 200 && res.body.isNotEmpty) {
+        final json = jsonDecode(res.body);
+        if (json is Map && json[isbnKey] is Map) {
+          final book = json[isbnKey] as Map;
+          final title = book['title']?.toString().trim() ?? '';
+          final authorsList = book['authors'] is List
+              ? (book['authors'] as List)
+                  .whereType<Map>()
+                  .map((a) => a['name']?.toString().trim() ?? '')
+                  .where((s) => s.isNotEmpty)
+                  .toList()
+              : <String>[];
+          final authors = authorsList.join(', ');
+          final publishers = book['publishers'] is List
+              ? (book['publishers'] as List)
+                  .whereType<Map>()
+                  .map((p) => p['name']?.toString().trim() ?? '')
+                  .where((s) => s.isNotEmpty)
+                  .join(', ')
+              : '';
+          final pages = book['number_of_pages']?.toString().trim() ?? '';
+          final infoUrl = book['url']?.toString().trim() ?? '';
+          final coverObj = book['cover'];
+          final cover = coverObj is Map
+              ? (coverObj['medium'] ?? coverObj['small'] ?? '').toString()
+              : '';
+
+          if (title.isNotEmpty) {
+            return QrApiEnrichment(
+              onlineChecked: true,
+              reachable: true,
+              resolvedUrl: infoUrl.startsWith('http')
+                  ? infoUrl
+                  : 'https://www.google.com/search?q=${Uri.encodeComponent("$title $barcode")}',
+              productName: title,
+              productBrand: authors.isNotEmpty ? authors : null,
+              description: [authors, publishers, if (pages.isNotEmpty) '$pages pages']
+                  .where((e) => e.isNotEmpty)
+                  .join(' · ')
+                  .nullIfEmpty,
+              imageUrl: cover.startsWith('http') ? cover : null,
+              safetyBadge: 'ISBN Book Matched',
+              extraData: {
+                ...webhookResult.responseFields,
+                if (authors.isNotEmpty) 'Author': authors,
+                if (publishers.isNotEmpty) 'Publisher': publishers,
+                if (pages.isNotEmpty) 'Pages': pages,
+              },
+              statusSummary: 'Book verified via OpenLibrary API',
+              webhookDelivered: webhookResult.ok,
+              webhookResponse: webhookResult.responsePreview,
+              sourceApi: 'OpenLibrary Books API',
+            );
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<({bool ok, String message})> testCustomWebhook(String endpoint) async {
+    final trimmed = endpoint.trim();
+    if (trimmed.isEmpty) {
+      return (ok: false, message: 'Enter an HTTPS API URL first');
+    }
+    final dummy = QrParsedResult(
+      rawValue: 'https://tooler.app/test',
+      format: 'QR_CODE',
+      type: QrContentType.link,
+      title: 'Tooler API Test',
+      subtitle: 'https://tooler.app/test',
+      actionUrl: 'https://tooler.app/test',
+      scannedAt: DateTime.now(),
+    );
+    final res = await _notifyCustomWebhook(dummy, trimmed);
+    if (res.ok) {
+      return (
+        ok: true,
+        message: res.responsePreview != null
+            ? 'Connected (${res.responsePreview})'
+            : 'Custom API responded HTTP 2xx'
+      );
+    }
+    return (ok: false, message: 'Could not reach custom API endpoint');
+  }
+
+  /// Multi-cloud fallback image decoder (QRServer API -> ZXing.org Cloud Decoder).
+  Future<QrParsedResult?> decodeImageViaCloudApis(File imageFile) async {
+    final qrServer = await decodeImageViaQrServerApi(imageFile);
+    if (qrServer != null) return qrServer;
+    return decodeImageViaZxingCloudApi(imageFile);
   }
 
   /// Cloud fallback decoder using QRServer public read API when a blurred gallery image fails locally.
@@ -967,8 +1526,55 @@ class QrApiService {
             if (symbols is List && symbols.isNotEmpty && symbols.first is Map) {
               final data = (symbols.first as Map)['data']?.toString().trim() ?? '';
               if (data.isNotEmpty) {
-                return QrPayloadParser.parse(data, format: 'CLOUD_QR_API');
+                return QrPayloadParser.parse(data, format: 'QRSERVER_CLOUD_API');
               }
+            }
+          }
+        }
+      } finally {
+        client.close();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Secondary cloud fallback decoder via ZXing.org online multi-format decoder.
+  Future<QrParsedResult?> decodeImageViaZxingCloudApi(File imageFile) async {
+    try {
+      if (!await imageFile.exists()) return null;
+      final bytes = await imageFile.readAsBytes();
+      if (bytes.isEmpty) return null;
+
+      final boundary = '----ToolerZxingBoundary${DateTime.now().millisecondsSinceEpoch}';
+      final header = utf8.encode(
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="f"; filename="qr.png"\r\n'
+        'Content-Type: image/png\r\n\r\n',
+      );
+      final footer = utf8.encode('\r\n--$boundary--\r\n');
+
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      try {
+        final req = await client.postUrl(Uri.parse('https://zxing.org/w/decode'));
+        req.headers.set(
+          HttpHeaders.contentTypeHeader,
+          'multipart/form-data; boundary=$boundary',
+        );
+        req.add(header);
+        req.add(bytes);
+        req.add(footer);
+        final resp = await req.close().timeout(const Duration(seconds: 10));
+        final body = await resp.transform(utf8.decoder).join();
+        if (resp.statusCode == 200 && body.isNotEmpty) {
+          final preMatch = RegExp(
+            r'Raw text</td><td><pre>(.*?)</pre>',
+            caseSensitive: false,
+            dotAll: true,
+          ).firstMatch(body);
+          if (preMatch != null) {
+            final raw = _decodeHtmlEntities(preMatch.group(1) ?? '').trim();
+            if (raw.isNotEmpty) {
+              return QrPayloadParser.parse(raw, format: 'ZXING_CLOUD_API');
             }
           }
         }
@@ -1007,7 +1613,7 @@ class QrApiService {
         req.followRedirects = false;
         req.headers.set(
           HttpHeaders.userAgentHeader,
-          'Mozilla/5.0 (Linux; Android 14; Tooler) AppleWebKit/537.36',
+          'ToolerQR/1.0 (+https://tooler.app)',
         );
         final resp = await req.close().timeout(const Duration(seconds: 5));
         if (resp.isRedirect ||
@@ -1049,7 +1655,21 @@ class QrApiService {
       dotAll: true,
     ).firstMatch(html);
     if (m == null) return '';
-    return (m.group(1) ?? '')
+    return _decodeHtmlEntities(m.group(1) ?? '');
+  }
+
+  String _extractHtmlMetaDescription(String html) {
+    if (html.isEmpty) return '';
+    final m = RegExp(
+      r'<meta[^>]+(?:name|property)=["\x27](?:description|og:description)["\x27][^>]+content=["\x27]([^"\x27]+)["\x27]',
+      caseSensitive: false,
+    ).firstMatch(html);
+    if (m == null) return '';
+    return _decodeHtmlEntities(m.group(1) ?? '');
+  }
+
+  String _decodeHtmlEntities(String raw) {
+    return raw
         .replaceAll(RegExp(r'\s+'), ' ')
         .replaceAll('&amp;', '&')
         .replaceAll('&quot;', '"')
@@ -1062,4 +1682,5 @@ class QrApiService {
 
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
+  String? get nullIfEmpty => isEmpty ? null : this;
 }

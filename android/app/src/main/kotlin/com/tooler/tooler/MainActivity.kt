@@ -2258,6 +2258,19 @@ open class MainActivity : FlutterActivity() {
                     val zoom = (call.argument<Number>("zoom")?.toFloat() ?: 1.0f)
                     result.success(qr.setZoom(zoom).toDouble())
                 }
+                "focusAtPoint" -> {
+                    val x = call.argument<Number>("x")?.toFloat() ?: 0.5f
+                    val y = call.argument<Number>("y")?.toFloat() ?: 0.5f
+                    result.success(qr.focusAtPoint(x, y))
+                }
+                "captureSingleFrame" -> {
+                    qr.captureSingleFrame { info ->
+                        result.success(info)
+                    }
+                }
+                "getDisplayRotation" -> {
+                    result.success(qr.getDisplayRotationDegrees())
+                }
                 "scanGalleryImage" -> {
                     qr.launchGalleryScanPicker { info ->
                         result.success(info)

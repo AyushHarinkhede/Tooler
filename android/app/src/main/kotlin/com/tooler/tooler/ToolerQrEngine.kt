@@ -18,6 +18,8 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.MeteringRectangle
+import android.media.ExifInterface
 import android.media.ImageReader
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -33,6 +35,7 @@ import android.os.VibratorManager
 import android.provider.MediaStore
 import android.util.Size
 import android.view.Surface
+import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -48,6 +51,7 @@ import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import io.flutter.plugin.common.EventChannel
 import io.flutter.view.TextureRegistry
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.EnumMap
@@ -87,6 +91,8 @@ class ToolerQrEngine(
     private var pendingPermissionCallback: ((Boolean) -> Unit)? = null
     private var pendingGalleryScanCallback: ((Map<String, Any>) -> Unit)? = null
     private var pendingLogoPickCallback: ((Map<String, Any>) -> Unit)? = null
+    @Volatile
+    private var pendingSingleFrameCallback: ((Map<String, Any>) -> Unit)? = null
 
     // Camera2 preview & YUV analysis pipeline
     private var cameraThread: HandlerThread? = null
@@ -94,7 +100,7 @@ class ToolerQrEngine(
     private var cameraDevice: CameraDevice? = null
     private var cameraSession: CameraCaptureSession? = null
     private var previewBuilder: CaptureRequest.Builder? = null
-    private var previewTextureEntry: TextureRegistry.SurfaceTextureEntry? = null
+    private var previewProducer: TextureRegistry.SurfaceProducer? = null
     private var previewSurface: Surface? = null
     private var imageReader: ImageReader? = null
 
@@ -105,6 +111,10 @@ class ToolerQrEngine(
     private var currentZoom: Float = 1.0f
     private var maxZoom: Float = 4.0f
     private var sensorActiveRect: Rect? = null
+    private var sensorOrientationDeg: Int = 90
+    private var maxAfRegions: Int = 0
+    private var maxAeRegions: Int = 0
+    private var currentCropRect: Rect? = null
 
     private val isDecodingFrame = AtomicBoolean(false)
     private val isScannerPaused = AtomicBoolean(false)
@@ -119,6 +129,8 @@ class ToolerQrEngine(
     private val zxingHints: Map<DecodeHintType, Any> by lazy {
         EnumMap<DecodeHintType, Any>(DecodeHintType::class.java).apply {
             put(DecodeHintType.TRY_HARDER, true)
+            put(DecodeHintType.CHARACTER_SET, "UTF-8")
+            put(DecodeHintType.ALSO_INVERTED, true)
             put(
                 DecodeHintType.POSSIBLE_FORMATS,
                 listOf(
@@ -246,30 +258,43 @@ class ToolerQrEngine(
             hasFlash = chosenChars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
             torchEnabled = !wantFront && hasFlash && enableTorch
             sensorActiveRect = chosenChars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+            currentCropRect = sensorActiveRect
+            sensorOrientationDeg = chosenChars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            maxAfRegions = chosenChars.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
+            maxAeRegions = chosenChars.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
             maxZoom = (chosenChars.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 4.0f)
                 .coerceIn(1.0f, 8.0f)
             currentZoom = 1.0f
 
             val streamMap = chosenChars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            val previewSizes = streamMap?.getOutputSizes(SurfaceTexture::class.java)
+            val previewSizes = streamMap?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
             val previewSize = previewSizes
-                ?.filter { it.width in 640..1280 && it.height in 480..960 }
-                ?.maxByOrNull { it.width * it.height }
-                ?: previewSizes?.minByOrNull { abs(it.width * it.height - 921600) }
+                .filter { it.width in 640..1440 && it.height in 480..1080 }
+                .minWithOrNull(
+                    compareBy<Size> { abs((it.width.toDouble() / it.height.toDouble()) - (4.0 / 3.0)) }
+                        .thenByDescending { it.width * it.height }
+                )
+                ?: previewSizes.minByOrNull { abs(it.width * it.height - 921600) }
+                ?: Size(1280, 960)
+
+            val yuvSizes = streamMap?.getOutputSizes(ImageFormat.YUV_420_888)?.toList().orEmpty()
+            val targetAspect = previewSize.width.toDouble() / previewSize.height.toDouble()
+            val analysisSize = yuvSizes
+                .filter { it.width in 800..1440 && it.height in 600..1080 }
+                .minWithOrNull(
+                    compareBy<Size> { abs((it.width.toDouble() / it.height.toDouble()) - targetAspect) }
+                        .thenBy { abs(it.width * it.height - 1228800) }
+                )
+                ?: yuvSizes.filter { it.width in 640..1280 && it.height in 480..960 }
+                    .maxByOrNull { it.width * it.height }
                 ?: Size(1280, 720)
 
-            val yuvSizes = streamMap?.getOutputSizes(ImageFormat.YUV_420_888)
-            val analysisSize = yuvSizes
-                ?.filter { it.width in 640..1280 && it.height in 480..960 }
-                ?.minByOrNull { abs(it.width * it.height - 614400) }
-                ?: Size(640, 480)
-
-            val entry = textureRegistry.createSurfaceTexture()
-            val surfaceTexture = entry.surfaceTexture()
-            surfaceTexture.setDefaultBufferSize(previewSize.width, previewSize.height)
-            val pSurface = Surface(surfaceTexture)
-            previewTextureEntry = entry
+            val producer = textureRegistry.createSurfaceProducer()
+            producer.setSize(previewSize.width, previewSize.height)
+            val pSurface = producer.getSurface()
+            previewProducer = producer
             previewSurface = pSurface
+            val handlesCropAndRotation = producer.handlesCropAndRotation()
 
             val ht = HandlerThread("ToolerQrScanner").apply { start() }
             cameraThread = ht
@@ -285,9 +310,20 @@ class ToolerQrEngine(
             readerInstance.setOnImageAvailableListener({ ir ->
                 val img = try { ir.acquireLatestImage() } catch (_: Exception) { null } ?: return@setOnImageAvailableListener
                 try {
+                    val singleCb = pendingSingleFrameCallback
+                    if (singleCb != null) {
+                        pendingSingleFrameCallback = null
+                        val plane = img.planes[0]
+                        val w = img.width
+                        val h = img.height
+                        val yBytes = extractLuminanceBytes(plane.buffer, w, h, plane.rowStride, plane.pixelStride)
+                        handleSingleFrameCapture(yBytes, w, h, singleCb)
+                        return@setOnImageAvailableListener
+                    }
+
                     if (isScannerPaused.get()) return@setOnImageAvailableListener
                     val nowMs = SystemClock.elapsedRealtime()
-                    if (nowMs - lastAnalyzeMs < 110L) return@setOnImageAvailableListener
+                    if (nowMs - lastAnalyzeMs < 75L) return@setOnImageAvailableListener
                     if (!isDecodingFrame.compareAndSet(false, true)) return@setOnImageAvailableListener
                     lastAnalyzeMs = nowMs
 
@@ -295,10 +331,16 @@ class ToolerQrEngine(
                     val w = img.width
                     val h = img.height
                     val yBytes = extractLuminanceBytes(plane.buffer, w, h, plane.rowStride, plane.pixelStride)
-                    isDecodingFrame.set(true)
 
                     val step = frameCounter++
-                    val decoded = decodeYuvLuminance(yBytes, w, h, tryRotated = (step % 2 == 1), tryInverted = (step % 3 == 2))
+                    val decoded = decodeYuvLuminance(
+                        yBytes = yBytes,
+                        width = w,
+                        height = h,
+                        tryRotated = (step % 2 == 1),
+                        tryInverted = (step % 3 == 2),
+                        tryEnhanced = (step % 4 == 3)
+                    )
                     if (decoded != null) {
                         val rawText = decoded.text ?: ""
                         if (rawText.isNotEmpty() &&
@@ -327,7 +369,8 @@ class ToolerQrEngine(
             }, handler)
             imageReader = readerInstance
 
-            val sensorOri = chosenChars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val sensorOri = sensorOrientationDeg
+            val displayRotationDeg = getDisplayRotationDegrees()
 
             cm.openCamera(
                 selectedId,
@@ -364,10 +407,12 @@ class ToolerQrEngine(
                                                 callback(
                                                     hashMapOf(
                                                         "ok" to true,
-                                                        "textureId" to entry.id(),
+                                                        "textureId" to producer.id(),
                                                         "width" to previewSize.width,
                                                         "height" to previewSize.height,
                                                         "sensorOrientation" to sensorOri,
+                                                        "displayRotation" to displayRotationDeg,
+                                                        "handlesCropAndRotation" to handlesCropAndRotation,
                                                         "facing" to activeFacing,
                                                         "hasFlash" to hasFlash,
                                                         "torch" to torchEnabled,
@@ -419,6 +464,26 @@ class ToolerQrEngine(
         }
     }
 
+    fun getDisplayRotationDegrees(): Int {
+        return try {
+            val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity.display?.rotation ?: Surface.ROTATION_0
+            } else {
+                @Suppress("DEPRECATION")
+                (activity.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay?.rotation
+                    ?: Surface.ROTATION_0
+            }
+            when (rot) {
+                Surface.ROTATION_90 -> 90
+                Surface.ROTATION_180 -> 180
+                Surface.ROTATION_270 -> 270
+                else -> 0
+            }
+        } catch (_: Exception) {
+            0
+        }
+    }
+
     fun setScannerPaused(paused: Boolean) {
         isScannerPaused.set(paused)
         if (!paused) {
@@ -462,6 +527,7 @@ class ToolerQrEngine(
             val left = active.left + (active.width() - cropW) / 2
             val top = active.top + (active.height() - cropH) / 2
             val crop = Rect(left, top, left + cropW, top + cropH)
+            currentCropRect = crop
             builder.set(CaptureRequest.SCALER_CROP_REGION, crop)
             session.setRepeatingRequest(builder.build(), null, handler)
             currentZoom = clamped
@@ -471,7 +537,145 @@ class ToolerQrEngine(
         }
     }
 
+    fun focusAtPoint(normX: Float, normY: Float): Boolean {
+        val builder = previewBuilder ?: return false
+        val session = cameraSession ?: return false
+        val handler = cameraHandler ?: return false
+        val rect = currentCropRect ?: sensorActiveRect ?: return false
+        return try {
+            val nx = (if (activeFacing == "front") 1f - normX else normX).coerceIn(0.05f, 0.95f)
+            val ny = normY.coerceIn(0.05f, 0.95f)
+            val dispRot = getDisplayRotationDegrees()
+            val compAngle = if (activeFacing == "front") {
+                (sensorOrientationDeg + dispRot) % 360
+            } else {
+                (sensorOrientationDeg - dispRot + 360) % 360
+            }
+            val (sx, sy) = when (compAngle) {
+                90 -> ny to (1f - nx)
+                180 -> (1f - nx) to (1f - ny)
+                270 -> (1f - ny) to nx
+                else -> nx to ny
+            }
+            val cx = rect.left + (sx * rect.width()).roundToInt()
+            val cy = rect.top + (sy * rect.height()).roundToInt()
+            val halfW = max(80, rect.width() / 10)
+            val halfH = max(80, rect.height() / 10)
+            val focusRect = Rect(
+                (cx - halfW).coerceIn(rect.left, rect.right - 2),
+                (cy - halfH).coerceIn(rect.top, rect.bottom - 2),
+                (cx + halfW).coerceIn(rect.left + 2, rect.right),
+                (cy + halfH).coerceIn(rect.top + 2, rect.bottom)
+            )
+            val region = arrayOf(MeteringRectangle(focusRect, MeteringRectangle.METERING_WEIGHT_MAX - 1))
+            if (maxAfRegions > 0) {
+                builder.set(CaptureRequest.CONTROL_AF_REGIONS, region)
+            }
+            if (maxAeRegions > 0) {
+                builder.set(CaptureRequest.CONTROL_AE_REGIONS, region)
+            }
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+            session.capture(builder.build(), null, handler)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE)
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+            session.setRepeatingRequest(builder.build(), null, handler)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun captureSingleFrame(callback: (Map<String, Any>) -> Unit) {
+        if (cameraDevice == null || imageReader == null) {
+            callback(hashMapOf("ok" to false, "error" to "Camera not running"))
+            return
+        }
+        pendingSingleFrameCallback?.invoke(hashMapOf("ok" to false, "cancelled" to true))
+        pendingSingleFrameCallback = callback
+    }
+
+    private fun handleSingleFrameCapture(
+        yBytes: ByteArray,
+        width: Int,
+        height: Int,
+        callback: (Map<String, Any>) -> Unit
+    ) {
+        thread(name = "ToolerQrSingleShot", isDaemon = true) {
+            var tempPath = ""
+            try {
+                val qrCacheDir = File(context.cacheDir, "shared_qr").apply { if (!exists()) mkdirs() }
+                val tmpFile = File(qrCacheDir, "frame_capture_${System.currentTimeMillis()}.png")
+                val argb = IntArray(width * height)
+                for (i in yBytes.indices) {
+                    val v = yBytes[i].toInt() and 0xFF
+                    argb[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+                }
+                val rawBmp = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888)
+                val rotDeg = (sensorOrientationDeg - getDisplayRotationDegrees() + 360) % 360
+                val outBmp = if (rotDeg != 0) {
+                    val m = Matrix().apply { postRotate(rotDeg.toFloat()) }
+                    Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true).also {
+                        rawBmp.recycle()
+                    }
+                } else {
+                    rawBmp
+                }
+                FileOutputStream(tmpFile).use { out ->
+                    outBmp.compress(Bitmap.CompressFormat.PNG, 92, out)
+                }
+                tempPath = tmpFile.absolutePath
+
+                val decoded = decodeYuvLuminance(
+                    yBytes = yBytes,
+                    width = width,
+                    height = height,
+                    tryRotated = true,
+                    tryInverted = true,
+                    tryEnhanced = true
+                ) ?: decodeBitmapMultiPass(outBmp)
+                outBmp.recycle()
+
+                if (decoded != null && !decoded.text.isNullOrEmpty()) {
+                    vibrateScanTick()
+                    mainHandler.post {
+                        callback(
+                            hashMapOf(
+                                "ok" to true,
+                                "rawValue" to decoded.text,
+                                "format" to decoded.barcodeFormat.name,
+                                "tempImagePath" to tempPath
+                            )
+                        )
+                    }
+                } else {
+                    mainHandler.post {
+                        callback(
+                            hashMapOf(
+                                "ok" to false,
+                                "error" to "No local decode match",
+                                "tempImagePath" to tempPath
+                            )
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    callback(
+                        hashMapOf(
+                            "ok" to false,
+                            "error" to (e.message ?: "Frame capture failed"),
+                            "tempImagePath" to tempPath
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     fun stopScanner() {
+        pendingSingleFrameCallback?.invoke(hashMapOf("ok" to false, "cancelled" to true))
+        pendingSingleFrameCallback = null
         try {
             if (torchEnabled && previewBuilder != null && cameraSession != null) {
                 previewBuilder?.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
@@ -486,10 +690,9 @@ class ToolerQrEngine(
         cameraDevice = null
         try { imageReader?.close() } catch (_: Exception) {}
         imageReader = null
-        try { previewSurface?.release() } catch (_: Exception) {}
         previewSurface = null
-        try { previewTextureEntry?.release() } catch (_: Exception) {}
-        previewTextureEntry = null
+        try { previewProducer?.release() } catch (_: Exception) {}
+        previewProducer = null
         try { cameraThread?.quitSafely() } catch (_: Exception) {}
         cameraThread = null
         cameraHandler = null
@@ -557,12 +760,23 @@ class ToolerQrEngine(
                     sample *= 2
                 }
                 val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-                val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
-                if (bmp == null) {
+                val rawBmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+                if (rawBmp == null) {
                     mainHandler.post {
                         callback(hashMapOf("ok" to false, "error" to "Invalid image format"))
                     }
                     return@thread
+                }
+
+                // Honor EXIF rotation so photos & rotated screenshots decode upright
+                val exifRot = readExifRotationDegrees(rawBytes)
+                val bmp = if (exifRot != 0f) {
+                    val m = Matrix().apply { postRotate(exifRot) }
+                    Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true).also {
+                        rawBmp.recycle()
+                    }
+                } else {
+                    rawBmp
                 }
 
                 val qrCacheDir = File(context.cacheDir, "shared_qr").apply { if (!exists()) mkdirs() }
@@ -572,14 +786,7 @@ class ToolerQrEngine(
                 }
                 tempPath = tmpFile.absolutePath
 
-                var res = decodeBitmapWithZxing(bmp)
-                if (res == null) {
-                    // Try 90-degree rotated bitmap as fallback for 1D/angled codes
-                    val m = Matrix().apply { postRotate(90f) }
-                    val rot = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-                    res = decodeBitmapWithZxing(rot)
-                    rot.recycle()
-                }
+                val res = decodeBitmapMultiPass(bmp)
                 bmp.recycle()
 
                 if (res != null) {
@@ -619,13 +826,70 @@ class ToolerQrEngine(
         }
     }
 
+    private fun readExifRotationDegrees(rawBytes: ByteArray): Float {
+        return try {
+            val exif = ExifInterface(ByteArrayInputStream(rawBytes))
+            when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } catch (_: Exception) {
+            0f
+        }
+    }
+
+    private fun decodeBitmapMultiPass(bmp: Bitmap): Result? {
+        // 1. Direct full image
+        decodeBitmapWithZxing(bmp)?.let { return it }
+
+        // 2. Center 65% crop (handles payment/chat/webpage screenshots where QR sits in middle)
+        val w = bmp.width
+        val h = bmp.height
+        if (w >= 200 && h >= 200) {
+            val cw = (w * 0.68f).roundToInt().coerceAtLeast(100)
+            val ch = (h * 0.68f).roundToInt().coerceAtLeast(100)
+            val cx = ((w - cw) / 2).coerceAtLeast(0)
+            val cy = ((h - ch) / 2).coerceAtLeast(0)
+            val centerCrop = Bitmap.createBitmap(bmp, cx, cy, cw, ch)
+            val centerRes = decodeBitmapWithZxing(centerCrop)
+            centerCrop.recycle()
+            if (centerRes != null) return centerRes
+        }
+
+        // 3. Upper & lower halves (common for QR posters & UPI payment cards)
+        if (h >= 300) {
+            val halfH = (h * 0.56f).roundToInt()
+            val topCrop = Bitmap.createBitmap(bmp, 0, 0, w, halfH)
+            val topRes = decodeBitmapWithZxing(topCrop)
+            topCrop.recycle()
+            if (topRes != null) return topRes
+
+            val botCrop = Bitmap.createBitmap(bmp, 0, h - halfH, w, halfH)
+            val botRes = decodeBitmapWithZxing(botCrop)
+            botCrop.recycle()
+            if (botRes != null) return botRes
+        }
+
+        // 4. Rotations (90, 180, 270) for rotated barcodes / sideways images
+        for (angle in floatArrayOf(90f, 180f, 270f)) {
+            val m = Matrix().apply { postRotate(angle) }
+            val rot = Bitmap.createBitmap(bmp, 0, 0, w, h, m, true)
+            val rotRes = decodeBitmapWithZxing(rot)
+            rot.recycle()
+            if (rotRes != null) return rotRes
+        }
+        return null
+    }
+
     private fun decodeBitmapWithZxing(bmp: Bitmap): Result? {
         val w = bmp.width
         val h = bmp.height
         val pixels = IntArray(w * h)
         bmp.getPixels(pixels, 0, w, 0, 0, w, h)
         val source = RGBLuminanceSource(w, h, pixels)
-        return tryDecodeLuminance(source, allowInverted = true)
+        return tryDecodeLuminance(source, allowInverted = true, tryHistogram = true)
     }
 
     private fun importLogoImage(uri: Uri, callback: (Map<String, Any>) -> Unit) {
@@ -805,31 +1069,110 @@ class ToolerQrEngine(
         width: Int,
         height: Int,
         tryRotated: Boolean,
-        tryInverted: Boolean
+        tryInverted: Boolean,
+        tryEnhanced: Boolean = false
     ): Result? {
-        val source = PlanarYUVLuminanceSource(yBytes, width, height, 0, 0, width, height, false)
-        val direct = tryDecodeLuminance(source, allowInverted = tryInverted)
-        if (direct != null) return direct
+        // Pass 1: Fast center reticle ROI crop (eliminates noisy background around QR/barcode)
+        val roiW = ((min(width, height) * 0.72f).roundToInt()).coerceIn(120, width)
+        val roiH = ((min(width, height) * 0.72f).roundToInt()).coerceIn(120, height)
+        val roiLeft = ((width - roiW) / 2).coerceAtLeast(0)
+        val roiTop = ((height - roiH) / 2).coerceAtLeast(0)
 
+        val roiSource = PlanarYUVLuminanceSource(
+            yBytes,
+            width,
+            height,
+            roiLeft,
+            roiTop,
+            roiW,
+            roiH,
+            false
+        )
+        tryDecodeLuminance(
+            roiSource,
+            allowInverted = tryInverted,
+            tryHistogram = tryRotated || tryEnhanced
+        )?.let { return it }
+
+        // Pass 2: Full-frame luminance (handles off-center codes or wide 1D barcodes)
+        val fullSource = PlanarYUVLuminanceSource(yBytes, width, height, 0, 0, width, height, false)
+        tryDecodeLuminance(
+            fullSource,
+            allowInverted = false,
+            tryHistogram = tryEnhanced
+        )?.let { return it }
+
+        // Pass 3: Contrast-stretched center ROI for faded prints / glare / dim lighting
+        if (tryEnhanced) {
+            val stretched = stretchLuminanceRoi(yBytes, width, roiLeft, roiTop, roiW, roiH)
+            val stretchedSrc = PlanarYUVLuminanceSource(stretched, roiW, roiH, 0, 0, roiW, roiH, false)
+            tryDecodeLuminance(
+                stretchedSrc,
+                allowInverted = tryInverted,
+                tryHistogram = true
+            )?.let { return it }
+        }
+
+        // Pass 4: 90-degree rotated ROI for vertical 1D barcodes (EAN/UPC/Code128)
         if (tryRotated) {
-            val rot = ByteArray(width * height)
-            for (y in 0 until height) {
-                for (x in 0 until width) {
-                    rot[x * height + (height - y - 1)] = yBytes[y * width + x]
+            val rot = ByteArray(roiW * roiH)
+            for (y in 0 until roiH) {
+                val srcRow = (roiTop + y) * width + roiLeft
+                for (x in 0 until roiW) {
+                    rot[x * roiH + (roiH - y - 1)] = yBytes[srcRow + x]
                 }
             }
-            val rotSrc = PlanarYUVLuminanceSource(rot, height, width, 0, 0, height, width, false)
-            return tryDecodeLuminance(rotSrc, allowInverted = false)
+            val rotSrc = PlanarYUVLuminanceSource(rot, roiH, roiW, 0, 0, roiH, roiW, false)
+            return tryDecodeLuminance(rotSrc, allowInverted = false, tryHistogram = true)
         }
         return null
     }
 
-    private fun tryDecodeLuminance(source: LuminanceSource, allowInverted: Boolean): Result? {
+    private fun stretchLuminanceRoi(
+        yBytes: ByteArray,
+        stride: Int,
+        left: Int,
+        top: Int,
+        roiW: Int,
+        roiH: Int
+    ): ByteArray {
+        val out = ByteArray(roiW * roiH)
+        var minV = 255
+        var maxV = 0
+        for (y in 0 until roiH) {
+            val rowStart = (top + y) * stride + left
+            for (x in 0 until roiW) {
+                val v = yBytes[rowStart + x].toInt() and 0xFF
+                if (v < minV) minV = v
+                if (v > maxV) maxV = v
+            }
+        }
+        val span = (maxV - minV).coerceAtLeast(1)
+        if (span >= 180) {
+            for (y in 0 until roiH) {
+                System.arraycopy(yBytes, (top + y) * stride + left, out, y * roiW, roiW)
+            }
+            return out
+        }
+        for (y in 0 until roiH) {
+            val rowStart = (top + y) * stride + left
+            val outOff = y * roiW
+            for (x in 0 until roiW) {
+                val v = yBytes[rowStart + x].toInt() and 0xFF
+                out[outOff + x] = (((v - minV) * 255) / span).coerceIn(0, 255).toByte()
+            }
+        }
+        return out
+    }
+
+    private fun tryDecodeLuminance(
+        source: LuminanceSource,
+        allowInverted: Boolean,
+        tryHistogram: Boolean = true
+    ): Result? {
         val candidates = ArrayList<LuminanceSource>(2).apply {
             add(source)
-            if (allowInverted && source.isCropSupported) {
-                add(source.invert())
-            } else if (allowInverted) {
+            if (allowInverted) {
                 add(source.invert())
             }
         }
@@ -838,10 +1181,12 @@ class ToolerQrEngine(
                 reader.reset()
                 return reader.decodeWithState(BinaryBitmap(HybridBinarizer(src)))
             } catch (_: Exception) {}
-            try {
-                reader.reset()
-                return reader.decodeWithState(BinaryBitmap(GlobalHistogramBinarizer(src)))
-            } catch (_: Exception) {}
+            if (tryHistogram) {
+                try {
+                    reader.reset()
+                    return reader.decodeWithState(BinaryBitmap(GlobalHistogramBinarizer(src)))
+                } catch (_: Exception) {}
+            }
         }
         return null
     }

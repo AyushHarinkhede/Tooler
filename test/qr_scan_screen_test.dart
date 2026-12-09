@@ -10,6 +10,7 @@ import 'package:tooler/screens/qr_scan_screen.dart';
 import 'package:tooler/services/qr_api_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
 import 'package:tooler/widgets_3d/qr_code_renderer.dart';
+import 'package:tooler/widgets_3d/tooler_hover_sheet.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -257,6 +258,238 @@ void main() {
 
     await tester.ensureVisible(find.text('2048 px PNG · ECC High + Logo'));
     expect(find.text('2048 px PNG · ECC High + Logo'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  test('QrPayloadParser handles Crypto, JSON, ISBN, and UPI bank PSP handles', () {
+    final upi = QrPayloadParser.parse('upi://pay?pa=store@okaxis&pn=Tooler&am=99');
+    expect(upi.type, QrContentType.upi);
+    expect(upi.fields['Provider'], 'Google Pay · Axis Bank');
+
+    final crypto = QrPayloadParser.parse('ethereum:0x1234567890abcdef1234567890abcdef12345678?amount=0.5');
+    expect(crypto.type, QrContentType.crypto);
+    expect(crypto.fields['Network'], 'ETHEREUM');
+
+    final jsonQr = QrPayloadParser.parse('{"name":"Pass #42","seat":"A12"}');
+    expect(jsonQr.type, QrContentType.jsonData);
+    expect(jsonQr.title, 'Pass #42');
+    expect(jsonQr.fields['seat'], 'A12');
+
+    final isbn = QrPayloadParser.parse('9780143127550');
+    expect(isbn.type, QrContentType.product);
+  });
+
+  test('QrApiService multi-API cascade resolves BeautyFacts, OpenLibrary ISBN, Geo Nominatim, and Google DNS', () async {
+    final service = QrApiService();
+    service.httpGetOverride = (uri) async {
+      if (uri.host == 'world.openfoodfacts.org') {
+        return (statusCode: 404, finalUrl: uri.toString(), body: '{"status":0}');
+      }
+      if (uri.host == 'world.openbeautyfacts.org') {
+        return (
+          statusCode: 200,
+          finalUrl: uri.toString(),
+          body: '{"status":1,"product":{"product_name":"Lip Therapy Rosy","brands":"Vaseline","quantity":"20g"}}',
+        );
+      }
+      if (uri.host == 'openlibrary.org') {
+        return (
+          statusCode: 200,
+          finalUrl: uri.toString(),
+          body: '{"ISBN:9780143127550":{"title":"Sapiens","authors":[{"name":"Yuval Noah Harari"}],"number_of_pages":464}}',
+        );
+      }
+      if (uri.host == 'nominatim.openstreetmap.org') {
+        return (
+          statusCode: 200,
+          finalUrl: uri.toString(),
+          body: '{"display_name":"Connaught Place, New Delhi, India","address":{"city":"New Delhi","state":"Delhi","country":"India"}}',
+        );
+      }
+      if (uri.host == 'dns.google') {
+        return (
+          statusCode: 200,
+          finalUrl: uri.toString(),
+          body: '{"Answer":[{"type":1,"data":"93.184.216.34"}]}',
+        );
+      }
+      return (
+        statusCode: 200,
+        finalUrl: uri.toString(),
+        body: '<title>Example Domain</title><meta name="description" content="Info site">',
+      );
+    };
+
+    const cfg = QrApiConfig();
+
+    final beauty = await service.enrichScannedPayload(
+      QrPayloadParser.parse('8901030123456', format: 'EAN_13'),
+      cfg,
+    );
+    expect(beauty.productName, 'Lip Therapy Rosy');
+    expect(beauty.productBrand, 'Vaseline');
+    expect(beauty.sourceApi, 'OpenBeautyFacts v2 API');
+
+    final book = await service.enrichScannedPayload(
+      QrPayloadParser.parse('9780143127550', format: 'EAN_13'),
+      cfg,
+    );
+    expect(book.productName, 'Sapiens');
+    expect(book.extraData['Author'], 'Yuval Noah Harari');
+    expect(book.sourceApi, 'OpenLibrary Books API');
+
+    final geo = await service.enrichScannedPayload(
+      QrPayloadParser.parse('geo:28.6315,77.2167'),
+      cfg,
+    );
+    expect(geo.pageTitle, 'New Delhi, Delhi');
+    expect(geo.extraData['Country'], 'India');
+
+    final link = await service.enrichScannedPayload(
+      QrPayloadParser.parse('https://example.org'),
+      cfg,
+    );
+    expect(link.dnsIp, '93.184.216.34');
+    expect(link.extraData['DNS IP'], '93.184.216.34');
+  });
+
+  testWidgets('ToolerHoverSheet + QrScanScreen removes duplicate header/captions, fixes camera orientation, and positions controls in order', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 880));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    bool pausedCalled = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/qr'),
+      (call) async {
+        switch (call.method) {
+          case 'startScanner':
+            return {
+              'ok': true,
+              'textureId': 7,
+              'width': 1280,
+              'height': 960,
+              'sensorOrientation': 90,
+              'displayRotation': 0,
+              'handlesCropAndRotation': false,
+              'facing': 'back',
+              'hasFlash': true,
+              'torch': false,
+              'maxZoom': 4.0,
+            };
+          case 'setScannerPaused':
+            if (call.arguments is Map && call.arguments['paused'] == true) {
+              pausedCalled = true;
+            }
+            return true;
+          case 'stopScanner':
+          case 'resetDedupeCooldown':
+            return true;
+          default:
+            return null;
+        }
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ToolerHoverSheet(
+          title: 'QR Scan',
+          subtitle: 'Scanner',
+          tag: 'Scanner',
+          theme: darkTheme,
+          child: QrScanScreen(theme: darkTheme),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Duplicate inner captions & unwanted clutter removed
+    expect(find.text('Internet API + Instant Browser Push'), findsNothing);
+    expect(find.text('LIVE SCAN · API READY'), findsNothing);
+    expect(find.text('Universal Internet QR Engine'), findsNothing);
+
+    // Only HoverSheet title + Bottom dock tab say 'QR Scan' (no 3rd duplicate)
+    expect(find.text('QR Scan'), findsNWidgets(2));
+
+    // Verify camera Texture orientation (ImageReaderSurfaceProducer path: handlesCropAndRotation=false -> 1 quarterTurn)
+    final rotBoxFinder = find.ancestor(
+      of: find.byType(Texture),
+      matching: find.byType(RotatedBox),
+    );
+    expect(rotBoxFinder, findsOneWidget);
+    expect(tester.widget<RotatedBox>(rotBoxFinder).quarterTurns, 1);
+
+    // Controls layout order: Viewfinder -> Flash/Back Cam/Gallery QR/Manual Link -> Zoom Slider -> History / Auto Scan / API Setup
+    final flashY = tester.getCenter(find.text('Flash')).dy;
+    final zoomY = tester.getCenter(find.byType(Slider)).dy;
+    final historyY = tester.getCenter(find.text('History')).dy;
+    final autoScanY = tester.getCenter(find.text('Auto Scan')).dy;
+    final apiSetupY = tester.getCenter(find.text('API Setup')).dy;
+
+    expect(flashY, lessThan(zoomY));
+    expect(zoomY, lessThan(historyY));
+    expect(zoomY, lessThan(autoScanY));
+    expect(zoomY, lessThan(apiSetupY));
+
+    // Toggle Auto Scan OFF -> pauses native scanner & shows manual 'Scan Frame Now' button
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(pausedCalled, isTrue);
+    expect(find.text('Scan Frame Now'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('SurfaceTexture path (handlesCropAndRotation=true) avoids double rotation', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 880));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/qr'),
+      (call) async {
+        if (call.method == 'startScanner') {
+          return {
+            'ok': true,
+            'textureId': 9,
+            'width': 1280,
+            'height': 960,
+            'sensorOrientation': 90,
+            'displayRotation': 0,
+            'handlesCropAndRotation': true,
+            'facing': 'back',
+            'hasFlash': true,
+            'torch': false,
+            'maxZoom': 4.0,
+          };
+        }
+        return true;
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ToolerHoverSheet(
+          title: 'QR Scan',
+          subtitle: 'Scanner',
+          tag: 'Scanner',
+          theme: darkTheme,
+          child: QrScanScreen(theme: darkTheme),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final rotBoxFinder = find.ancestor(
+      of: find.byType(Texture),
+      matching: find.byType(RotatedBox),
+    );
+    expect(rotBoxFinder, findsOneWidget);
+    expect(tester.widget<RotatedBox>(rotBoxFinder).quarterTurns, 0);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
