@@ -185,9 +185,9 @@ class ToolerBrowserDownloader(private val context: Context) {
                 var received = 0L
                 var lastEmitMs = 0L
                 try {
-                    BufferedInputStream(conn.inputStream, 32768).use { input ->
+                    BufferedInputStream(conn.inputStream, 262144).use { input ->
                         target.stream.use { output ->
-                            val buf = ByteArray(16384)
+                            val buf = ByteArray(131072)
                             var n: Int
                             while (input.read(buf).also { n = it } != -1) {
                                 output.write(buf, 0, n)
@@ -494,8 +494,11 @@ class ToolerBrowserDownloader(private val context: Context) {
             }
             val uri = resolver.insert(collection, values)
                 ?: throw Exception("Unable to create MediaStore entry")
-            val stream = resolver.openOutputStream(uri, "wt")
-                ?: run {
+            val stream = try {
+                resolver.openOutputStream(uri, "w") ?: resolver.openOutputStream(uri)
+            } catch (_: Exception) {
+                resolver.openOutputStream(uri)
+            } ?: run {
                     try { resolver.delete(uri, null, null) } catch (_: Exception) {}
                     throw Exception("Unable to open destination stream")
                 }

@@ -328,9 +328,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.54") to code
+            (pkgInfo.versionName ?: "1.0.55") to code
         } catch (_: Exception) {
-            "1.0.54" to 40007L
+            "1.0.55" to 40008L
         }
     }
 
@@ -445,7 +445,8 @@ class ToolerAppUpdater(
         candidateFiles.values.forEach { (file, label) ->
             val meta = verifyApkNonThrowing(file)
             if (meta != null && meta.second > curCode) {
-                if (best == null || meta.second > best!!.versionCode) {
+                val bestCode = best?.versionCode ?: -1L
+                if (best == null || meta.second > bestCode) {
                     best = VerifiedLocalApk(file, meta.first, meta.second, label)
                 }
             }
@@ -915,6 +916,15 @@ class ToolerAppUpdater(
                 }
 
                 pendingInstallApkPath = finalApk.absolutePath
+
+                // Export verified APK to public Downloads asynchronously so it always appears in Android Files
+                // without delaying the Android installer prompt.
+                thread(name = "ToolerMirrorDownloadsApk", isDaemon = true) {
+                    try {
+                        mirrorToDownloadsFolder(finalApk, updatedSource.versionName)
+                    } catch (_: Exception) {
+                    }
+                }
 
                 emitState(
                     status = "ready",
@@ -1968,8 +1978,8 @@ class ToolerAppUpdater(
         try {
             val resolver = context.contentResolver
             val selection =
-                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
-            val args = arrayOf(displayName, "$relPath/")
+                "(${MediaStore.MediaColumns.DISPLAY_NAME} = ? OR ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?) AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?)"
+            val args = arrayOf(displayName, "Tooler%.apk", "$relPath/", relPath, "$relPath%")
             resolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.MediaColumns._ID),
@@ -2025,8 +2035,6 @@ class ToolerAppUpdater(
                     removeOwnedMediaStoreApk(displayName, relPath)
                     var uri: Uri? = null
                     try {
-                        // Omit read-only MediaStore columns (SIZE / DATE_ADDED) during pending insert/finalize
-                        // so ColorOS/OxygenOS/Xiaomi MediaProvider never rejects update(IS_PENDING=0)
                         val values = ContentValues().apply {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
                             put(MediaStore.MediaColumns.MIME_TYPE, apkMime)
@@ -2036,12 +2044,22 @@ class ToolerAppUpdater(
                         uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                             ?: continue
 
-                        resolver.openOutputStream(uri, "wt")?.use { out ->
-                            FileInputStream(apkFile).use { input ->
-                                input.copyTo(out)
+                        val outStream = try {
+                            resolver.openOutputStream(uri, "w") ?: resolver.openOutputStream(uri)
+                        } catch (_: Exception) {
+                            resolver.openOutputStream(uri)
+                        } ?: throw IllegalStateException("Cannot open Downloads stream")
+
+                        outStream.use { out ->
+                            BufferedInputStream(FileInputStream(apkFile), 262144).use { input ->
+                                val buf = ByteArray(131072)
+                                var read: Int
+                                while (input.read(buf).also { read = it } != -1) {
+                                    out.write(buf, 0, read)
+                                }
                                 out.flush()
                             }
-                        } ?: throw IllegalStateException("Cannot open Downloads stream")
+                        }
 
                         val done = ContentValues().apply {
                             put(MediaStore.MediaColumns.IS_PENDING, 0)
