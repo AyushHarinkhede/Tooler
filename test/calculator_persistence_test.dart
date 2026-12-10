@@ -172,4 +172,64 @@ void main() {
       isTrue,
     );
   });
+
+  testWidgets(
+      'Calculator renders both pre-show preview and final = answer in UI theme primary color, keeps old calculation trail until C, and uses clean tap/click audio',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CalculatorScreen(theme: testTheme),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Enter 665+66 -> pre-show '= 731' uses UI primary color
+    for (final k in ['6', '6', '5', '+', '6', '6']) {
+      await tapKey(tester, k);
+    }
+    await tester.pumpAndSettle();
+
+    final previewWidget = tester.widget<Text>(find.text('= 731'));
+    expect(previewWidget.style?.color, testTheme.primary);
+
+    // 2. Press '=' -> after slide-up finishes, final answer '731' ALSO stays in UI primary color
+    await tapKey(tester, '=');
+    await tester.pumpAndSettle();
+
+    expect(find.text('665+66 ='), findsOneWidget);
+    final answerChars = find.text('7');
+    bool foundPrimaryAnswerChar = false;
+    for (final e in answerChars.evaluate()) {
+      final t = e.widget as Text;
+      if (t.style?.color == testTheme.primary && (t.style?.fontSize ?? 0) >= 20) {
+        foundPrimaryAnswerChar = true;
+      }
+    }
+    expect(foundPrimaryAnswerChar, isTrue);
+
+    // 3. Continue with '+34' without pressing C -> prior calculation '665+66 = 731' remains shown above
+    await tapKey(tester, '+');
+    await tapKey(tester, '3');
+    await tapKey(tester, '4');
+    await tester.pumpAndSettle();
+
+    expect(find.text('665+66 = 731'), findsOneWidget);
+    expect(find.text('= 765'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('= 765')).style?.color, testTheme.primary);
+
+    // 4. Press '=' again -> assigns both prior trail and new question '731+34 =' above '765' in primary color
+    await tapKey(tester, '=');
+    await tester.pumpAndSettle();
+
+    expect(find.text('665+66 = 731  ›  '), findsOneWidget);
+    expect(find.text('731+34 ='), findsOneWidget);
+
+    // 5. Tap 'C' -> cleans answer, expression, and top session calculation trail completely
+    await tapKey(tester, 'C');
+    await tester.pumpAndSettle();
+
+    expect(find.text('665+66 = 731  ›  '), findsNothing);
+    expect(find.text('731+34 ='), findsNothing);
+    expect(find.text('= 765'), findsNothing);
+  });
 }

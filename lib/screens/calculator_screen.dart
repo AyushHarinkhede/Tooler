@@ -32,6 +32,8 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   String _expression = '0';
   String _previewResult = '';
   String _lastEquation = '';
+  bool _isShowingAnswer = false;
+  List<String> _sessionSteps = [];
   String? _easterEggText;
   bool _isRad = false; // Angle mode: false = DEG, true = RAD
   bool _is2nd = false; // 2nd function toggle for inverse trig / alt powers
@@ -83,6 +85,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
           setState(() {
             _isSlidingUp = false;
             _expression = _slidingAns;
+            _isShowingAnswer = true;
             _previewResult = '';
             _easterEggText = _slideEgg;
             _slideUpController.reset();
@@ -154,9 +157,15 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     final restoredExpr =
         (rawExpr != null && rawExpr.isNotEmpty) ? rawExpr : '0';
     final restoredLastEq = saved['lastEquation'] as String? ?? '';
+    final rawSteps = saved['sessionSteps'];
+    final restoredSteps = rawSteps is List
+        ? rawSteps.map((e) => e.toString()).where((s) => s.isNotEmpty).toList()
+        : <String>[];
     final restoredEgg = saved['easterEggText'] as String?;
     final restoredIsRad = saved['isRad'] == true;
     final restoredIs2nd = saved['is2nd'] == true;
+    final restoredShowingAns =
+        saved['isShowingAnswer'] == true || restoredLastEq.endsWith('=');
 
     setState(() {
       _calcMode = restoredMode;
@@ -168,10 +177,11 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       _is2nd = restoredIs2nd;
       _expression = restoredExpr;
       _lastEquation = restoredLastEq;
+      _isShowingAnswer = restoredShowingAns && restoredExpr != '0';
+      _sessionSteps = restoredSteps;
       _easterEggText = restoredEgg;
       _previewResult = saved['previewResult'] as String? ?? '';
-      if (_calcMode != CalcMode.programmer &&
-          !_lastEquation.endsWith('=')) {
+      if (_calcMode != CalcMode.programmer && !_isShowingAnswer) {
         _computePreview();
       }
     });
@@ -182,12 +192,15 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     final String exprToSave = _isSlidingUp ? _slidingAns : _expression;
     final String previewToSave = _isSlidingUp ? '' : _previewResult;
     final String? eggToSave = _isSlidingUp ? _slideEgg : _easterEggText;
+    final bool showingAnsToSave = _isSlidingUp ? true : _isShowingAnswer;
 
     await StorageService().saveCalculatorState({
       'calcMode': _calcMode.name,
       'expression': exprToSave,
       'previewResult': previewToSave,
       'lastEquation': _lastEquation,
+      'isShowingAnswer': showingAnsToSave,
+      'sessionSteps': _sessionSteps,
       'easterEggText': eggToSave,
       'isRad': _isRad,
       'is2nd': _is2nd,
@@ -213,7 +226,6 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   // --- Real-Time Clock Mode on Holding 'C' for 2 seconds ---
   void _activateLiveClock() {
     SoundService().playSuccess();
-    HapticFeedback.heavyImpact();
     _clockTimer?.cancel();
     final now = DateTime.now();
     setState(() {
@@ -250,19 +262,28 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   void _onKeyPress(String key) {
     _userInteractedBeforeLoad = true;
     _deactivateLiveClock();
-    SoundService().playKey();
-    HapticFeedback.lightImpact();
+    final bool isClearKey = key == 'AC' || key == 'C';
+    final bool isEqualsKey = key == '=';
+    final bool isOpKey = _isOperator(key) ||
+        ['%', '±', '⌫', 'AND', 'OR', 'XOR', 'NOT', 'LSH', 'RSH', 'MOD'].contains(key);
+    SoundService().playCalcKey(
+      isEquals: isEqualsKey,
+      isOperator: isOpKey,
+      isClear: isClearKey,
+    );
 
     setState(() {
-      if (key == 'AC' || key == 'C') {
+      if (isClearKey) {
         _expression = '0';
         _previewResult = '';
         _lastEquation = '';
+        _sessionSteps.clear();
+        _isShowingAnswer = false;
         _easterEggText = null;
         _progValue = BigInt.zero;
       } else if (key == '⌫') {
         _handleBackspace();
-      } else if (key == '=') {
+      } else if (isEqualsKey) {
         if (_calcMode == CalcMode.programmer) {
           _evaluateFinalProgrammer();
         } else {
@@ -283,11 +304,12 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       } else if (key == 'MR') {
         if (_memoryValue != null) {
           final memStr = _formatNumber(_memoryValue!);
-          if (_expression == '0' || _isErrorState()) {
+          if (_expression == '0' || _isErrorState() || _isShowingAnswer) {
             _expression = memStr;
           } else {
             _expression += memStr;
           }
+          _isShowingAnswer = false;
           _computePreview();
         } else {
           _showToast("Memory empty");
@@ -438,10 +460,12 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     if (_isErrorState() || _expression.length <= 1) {
       _expression = '0';
       _previewResult = '';
+      _isShowingAnswer = false;
       _easterEggText = null;
       _updateProgValue();
       return;
     }
+    _isShowingAnswer = false;
 
     final multiCharTokens = [
       'sin(', 'cos(', 'tan(', 'asin(', 'acos(', 'atan(',
@@ -476,6 +500,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   void _toggleSign() {
     if (_isErrorState()) return;
     if (_expression == '0') return;
+    _isShowingAnswer = false;
 
     final reg = RegExp(r'(-?\d+\.?\d*)$');
     final match = reg.firstMatch(_expression);
@@ -499,6 +524,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     if (_expression.endsWith('%') || _isOperator(_expression[_expression.length - 1])) {
       return;
     }
+    _isShowingAnswer = false;
     _expression += '%';
     _computePreview();
   }
@@ -522,18 +548,15 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   void _appendKey(String key) {
     if (_isErrorState()) {
       _expression = '0';
-      _lastEquation = '';
+      _isShowingAnswer = false;
       _easterEggText = null;
     }
 
-    if (_lastEquation.isNotEmpty && _lastEquation.endsWith('=')) {
-      if (_isOperator(key) || key == '%') {
-        _lastEquation = '';
-        _easterEggText = null;
-      } else {
+    if (_isShowingAnswer) {
+      _isShowingAnswer = false;
+      _easterEggText = null;
+      if (!(_isOperator(key) || key == '%')) {
         _expression = key == '.' ? '0.' : key;
-        _lastEquation = '';
-        _easterEggText = null;
         _computePreview();
         return;
       }
@@ -595,9 +618,17 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   void _appendProgKey(String key) {
     if (_isErrorState()) {
       _expression = '0';
+      _isShowingAnswer = false;
     }
 
     final isProgOp = ['+', '-', '×', '÷', 'AND', 'OR', 'XOR', 'LSH', 'RSH', 'MOD'].contains(key);
+
+    if (_isShowingAnswer && !isProgOp && key != 'NOT') {
+      _isShowingAnswer = false;
+      _expression = '0';
+    } else if (isProgOp) {
+      _isShowingAnswer = false;
+    }
 
     if (isProgOp) {
       _expression += ' $key ';
@@ -655,8 +686,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   void _switchProgBase(ProgBase newBase) {
     _userInteractedBeforeLoad = true;
-    SoundService().playClick();
-    HapticFeedback.selectionClick();
+    SoundService().playTap();
     setState(() {
       _progBase = newBase;
       final radix = newBase == ProgBase.hex ? 16 : newBase == ProgBase.oct ? 8 : newBase == ProgBase.bin ? 2 : 10;
@@ -668,8 +698,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   void _cycleWordSize() {
     _userInteractedBeforeLoad = true;
-    SoundService().playClick();
-    HapticFeedback.selectionClick();
+    SoundService().playTap();
     setState(() {
       switch (_progWordSize) {
         case ProgWordSize.qword64:
@@ -728,13 +757,14 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         }
 
         res = res & _getWordMask();
+        final resolvedStr = res.toRadixString(radix).toUpperCase();
+        _recordSessionStep(_expression, resolvedStr);
         _lastEquation = '$_expression =';
         _progValue = res;
-        _expression = res.toRadixString(radix).toUpperCase();
+        _expression = resolvedStr;
+        _isShowingAnswer = true;
         _previewResult = '';
         _easterEggText = null;
-        SoundService().playSuccess();
-        HapticFeedback.mediumImpact();
       } else if (tokens.length == 1) {
         _progValue = BigInt.parse(tokens[0], radix: radix) & _getWordMask();
         _expression = _progValue.toRadixString(radix).toUpperCase();
@@ -743,8 +773,9 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     } catch (e) {
       _lastEquation = '$_expression =';
       _expression = 'Error';
+      _isShowingAnswer = false;
       _easterEggText = null;
-      HapticFeedback.heavyImpact();
+      SoundService().playErrorHaptic();
     }
   }
 
@@ -772,6 +803,16 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     }
   }
 
+  void _recordSessionStep(String rawExpr, String resolvedAns) {
+    final step = '${rawExpr.trim()} = $resolvedAns';
+    if (_sessionSteps.isEmpty || _sessionSteps.last != step) {
+      _sessionSteps.add(step);
+      if (_sessionSteps.length > 8) {
+        _sessionSteps = _sessionSteps.sublist(_sessionSteps.length - 8);
+      }
+    }
+  }
+
   void _evaluateFinal() {
     if (_isSlidingUp) return;
 
@@ -781,26 +822,24 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     // 0 ÷ 0: shows "Ask your ChatBot" directly in main answer display, no emoji, no bottom chip!
     if (noSpaces == '0÷0' || noSpaces == '0/0') {
       _lastEquation = '0 ÷ 0 =';
+      _recordSessionStep('0 ÷ 0', 'Ask your ChatBot');
       _slidingAns = 'Ask your ChatBot';
       _slideEgg = null;
       _isSlidingUp = true;
       _previewResult = '';
       _slideUpController.forward(from: 0.0);
-      SoundService().playSuccess();
-      HapticFeedback.mediumImpact();
       return;
     }
 
     // 1+
     if (noSpaces == '1+' || noSpaces == '1+0') {
       _lastEquation = '1+ =';
+      _recordSessionStep('1+', '1');
       _slidingAns = '1';
       _slideEgg = "Never Settle";
       _isSlidingUp = true;
       _previewResult = '';
       _slideUpController.forward(from: 0.0);
-      SoundService().playSuccess();
-      HapticFeedback.mediumImpact();
       return;
     }
 
@@ -810,9 +849,10 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         if (res == 'Error' || res.startsWith('Cannot')) {
           _lastEquation = '$_expression =';
           _expression = res;
+          _isShowingAnswer = false;
           _previewResult = '';
           _easterEggText = null;
-          HapticFeedback.heavyImpact();
+          SoundService().playErrorHaptic();
           return;
         }
 
@@ -822,6 +862,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         );
 
         _lastEquation = '$_expression =';
+        _recordSessionStep(_expression, res);
         _history.insert(0, item);
         StorageService().saveCalcHistory(_history);
 
@@ -831,20 +872,21 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         _isSlidingUp = true;
         _previewResult = '';
         _slideUpController.forward(from: 0.0);
-
-        SoundService().playSuccess();
-        HapticFeedback.mediumImpact();
       } else {
         _lastEquation = '$_expression =';
         _expression = 'Error';
+        _isShowingAnswer = false;
         _previewResult = '';
         _easterEggText = null;
+        SoundService().playErrorHaptic();
       }
     } catch (_) {
       _lastEquation = '$_expression =';
       _expression = 'Error';
+      _isShowingAnswer = false;
       _previewResult = '';
       _easterEggText = null;
+      SoundService().playErrorHaptic();
     }
   }
 
@@ -1089,7 +1131,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   void _copyToClipboard(String text) {
     Clipboard.setData(ClipboardData(text: text));
-    HapticFeedback.selectionClick();
+    SoundService().playTap();
     _showToast("Copied to clipboard: $text");
   }
 
@@ -1110,7 +1152,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   }
 
   void _showHistoryModal() {
-    HapticFeedback.mediumImpact();
+    SoundService().playTap();
     Stationery3DModal.show(
       context: context,
       title: "Calculation History",
@@ -1167,7 +1209,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                               _userInteractedBeforeLoad = true;
                               setState(() {
                                 _expression = item.expression;
-                                _lastEquation = '';
+                                _isShowingAnswer = false;
                               });
                               _computePreview();
                               _persistCalculatorState();
@@ -1210,7 +1252,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                             _userInteractedBeforeLoad = true;
                             setState(() {
                               _expression = item.result;
-                              _lastEquation = '';
+                              _isShowingAnswer = false;
                             });
                             _computePreview();
                             _persistCalculatorState();
@@ -1367,11 +1409,15 @@ class _CalculatorScreenState extends State<CalculatorScreen>
         }
         _previewResult = '';
         _lastEquation = '';
+        _sessionSteps.clear();
+        _isShowingAnswer = false;
         _easterEggText = null;
       } else {
         if (prevMode == CalcMode.programmer) {
           _expression = _progValue.toString();
           _lastEquation = '';
+          _sessionSteps.clear();
+          _isShowingAnswer = false;
         }
         if (nextMode != CalcMode.basic) {
           _easterEggText = null;
@@ -1388,7 +1434,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: () {
-          HapticFeedback.selectionClick();
+          SoundService().playTap();
           onTap();
         },
         child: AnimatedContainer(
@@ -1420,6 +1466,74 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     if (expr.length > 14) return 22;
     if (expr.length > 9) return 28;
     return 34;
+  }
+
+  Widget _buildSessionEquationTrail() {
+    if (_isShowingAnswer || _isSlidingUp) {
+      if (_lastEquation.isEmpty && _sessionSteps.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      if (_sessionSteps.length <= 1) {
+        return Text(
+          _lastEquation,
+          textAlign: TextAlign.right,
+          style: widget.theme.fontMono(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: widget.theme.textSecondary,
+          ),
+        );
+      }
+      final priorSteps =
+          _sessionSteps.sublist(0, _sessionSteps.length - 1).join('  ›  ');
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$priorSteps  ›  ',
+            style: widget.theme.fontMono(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: widget.theme.textSecondary.withValues(alpha: 0.65),
+            ),
+          ),
+          Text(
+            _lastEquation,
+            style: widget.theme.fontMono(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: widget.theme.textSecondary,
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_sessionSteps.isNotEmpty) {
+      return Text(
+        _sessionSteps.join('  ›  '),
+        textAlign: TextAlign.right,
+        style: widget.theme.fontMono(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: widget.theme.textSecondary.withValues(alpha: 0.8),
+        ),
+      );
+    }
+
+    if (_lastEquation.isNotEmpty) {
+      return Text(
+        _lastEquation,
+        textAlign: TextAlign.right,
+        style: widget.theme.fontMono(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: widget.theme.textSecondary,
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
   }
 
   // --- Display Card with Smooth Animated Sizing, Expression Transitions, Clock Mode & Programmer Multi-Base ---
@@ -1638,7 +1752,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                         GestureDetector(
                           onTap: () {
                             _userInteractedBeforeLoad = true;
-                            HapticFeedback.selectionClick();
+                            SoundService().playTap();
                             setState(() => _isRad = !_isRad);
                             _computePreview();
                             _persistCalculatorState();
@@ -1663,17 +1777,20 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                       ],
                     ],
                   ),
-                  // Previous equation if available (fades smoothly in and out without resizing container)
-                  AnimatedOpacity(
-                    duration: const Duration(milliseconds: 200),
-                    opacity: _lastEquation.isNotEmpty ? 1.0 : 0.0,
-                    child: Text(
-                      _lastEquation.isNotEmpty ? _lastEquation : '',
-                      textAlign: TextAlign.right,
-                      style: widget.theme.fontMono(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: widget.theme.textSecondary,
+                  // Previous equations / session calculation trail (stays visible & updates until C is pressed)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 200),
+                        opacity: (_lastEquation.isNotEmpty || _sessionSteps.isNotEmpty)
+                            ? 1.0
+                            : 0.0,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          reverse: true,
+                          child: _buildSessionEquationTrail(),
+                        ),
                       ),
                     ),
                   ),
@@ -1738,9 +1855,12 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                             style: widget.theme.fontMono(
                               fontSize: _getFontSize(_expression),
                               fontWeight: FontWeight.bold,
-                              color: _expression == 'Error' || _expression.startsWith('Cannot')
+                              color: isError
                                   ? Colors.redAccent
-                                  : (_expression == 'Ask your ChatBot' ? widget.theme.primary : widget.theme.text),
+                                  : ((_isShowingAnswer ||
+                                          _expression == 'Ask your ChatBot')
+                                      ? widget.theme.primary
+                                      : widget.theme.text),
                             ),
                           ),
                         ),
@@ -1995,12 +2115,13 @@ class _CalculatorScreenState extends State<CalculatorScreen>
           onLongPress: key == '⌫'
               ? () {
                   _userInteractedBeforeLoad = true;
-                  HapticFeedback.heavyImpact();
-                  SoundService().playKey();
+                  SoundService().playCalcKey(isClear: true);
                   setState(() {
                     _expression = '0';
                     _previewResult = '';
                     _lastEquation = '';
+                    _sessionSteps.clear();
+                    _isShowingAnswer = false;
                     _progValue = BigInt.zero;
                     _easterEggText = null;
                   });
@@ -2173,12 +2294,13 @@ class _CalculatorScreenState extends State<CalculatorScreen>
           onLongPress: key == '⌫'
               ? () {
                   _userInteractedBeforeLoad = true;
-                  HapticFeedback.heavyImpact();
-                  SoundService().playKey();
+                  SoundService().playCalcKey(isClear: true);
                   setState(() {
                     _expression = '0';
                     _previewResult = '';
                     _lastEquation = '';
+                    _sessionSteps.clear();
+                    _isShowingAnswer = false;
                     _easterEggText = null;
                   });
                   _persistCalculatorState();
@@ -2255,8 +2377,6 @@ class _AnimatedCalcButtonState extends State<_AnimatedCalcButton> with SingleTic
           _didTriggerHold = true;
           _pulseController.stop();
           _pulseController.reset();
-          HapticFeedback.heavyImpact();
-          SoundService().playSuccess();
           widget.onThreeSecondHold!();
         }
       });

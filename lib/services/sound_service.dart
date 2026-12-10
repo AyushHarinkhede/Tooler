@@ -110,6 +110,42 @@ class SoundService {
     }
   }
 
+  /// Simple, balanced acoustic tap + single haptic tuned cleanly for Calculator keys.
+  void playCalcKey({
+    bool isEquals = false,
+    bool isOperator = false,
+    bool isClear = false,
+  }) {
+    if (isEquals) {
+      _playSound('click', volume: 0.58);
+      if (hapticsEnabled) {
+        HapticFeedback.lightImpact();
+      }
+    } else if (isClear) {
+      _playSound('click', volume: 0.42);
+      if (hapticsEnabled) {
+        HapticFeedback.lightImpact();
+      }
+    } else if (isOperator) {
+      _playSound('tap', volume: 0.56);
+      if (hapticsEnabled) {
+        HapticFeedback.selectionClick();
+      }
+    } else {
+      _playSound('tap', volume: 0.44);
+      if (hapticsEnabled) {
+        HapticFeedback.selectionClick();
+      }
+    }
+  }
+
+  /// Plays heavy haptic feedback strictly when haptics are enabled.
+  void playErrorHaptic() {
+    if (hapticsEnabled) {
+      HapticFeedback.heavyImpact();
+    }
+  }
+
   /// Cheerful 3-note ascending chime (C5-E5-G5) for calculation / task / timer
   void playSuccess() {
     _playSound('success', volume: 1.0);

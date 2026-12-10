@@ -5,6 +5,7 @@ import android.app.DownloadManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -16,6 +17,7 @@ import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -328,9 +330,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.56") to code
+            (pkgInfo.versionName ?: "1.0.57") to code
         } catch (_: Exception) {
-            "1.0.56" to 40009L
+            "1.0.57" to 40010L
         }
     }
 
@@ -917,13 +919,11 @@ class ToolerAppUpdater(
 
                 pendingInstallApkPath = finalApk.absolutePath
 
-                // Export verified APK to public Downloads asynchronously so it always appears in Android Files
-                // without delaying the Android installer prompt.
-                thread(name = "ToolerMirrorDownloadsApk", isDaemon = true) {
-                    try {
-                        mirrorToDownloadsFolder(finalApk, updatedSource.versionName)
-                    } catch (_: Exception) {
-                    }
+                // Finish exporting & finalizing (IS_PENDING = 0 + MediaScanner) before launching
+                // PackageInstaller so OS process replacement never cuts off an in-flight copy in Files.
+                try {
+                    mirrorToDownloadsFolder(finalApk, updatedSource.versionName)
+                } catch (_: Exception) {
                 }
 
                 emitState(
@@ -1980,18 +1980,33 @@ class ToolerAppUpdater(
             val selection =
                 "(${MediaStore.MediaColumns.DISPLAY_NAME} = ? OR ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?) AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?)"
             val args = arrayOf(displayName, "Tooler%.apk", "$relPath/", relPath, "$relPath%")
-            resolver.query(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.MediaColumns._ID),
-                selection,
-                args,
-                null
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                while (cursor.moveToNext()) {
+            val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val queryArgs = Bundle().apply {
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args)
+                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+                }
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.MediaColumns._ID),
+                    queryArgs,
+                    null
+                )
+            } else {
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.MediaColumns._ID),
+                    selection,
+                    args,
+                    null
+                )
+            }
+            cursor?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                while (c.moveToNext()) {
                     val rowUri = ContentUris.withAppendedId(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                        cursor.getLong(idCol)
+                        c.getLong(idCol)
                     )
                     try {
                         resolver.delete(rowUri, null, null)
