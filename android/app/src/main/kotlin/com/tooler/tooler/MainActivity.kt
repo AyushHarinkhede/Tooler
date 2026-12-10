@@ -94,8 +94,10 @@ open class MainActivity : FlutterActivity() {
     private var sosEngine: ToolerSosEngine? = null
     private var qrEngine: ToolerQrEngine? = null
     private var irEngine: ToolerIrEngine? = null
+    private var wirelessRemoteEngine: ToolerWirelessRemoteEngine? = null
     private var mousePointerManager: ToolerMousePointerManager? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
+    private var pendingBtPermResult: MethodChannel.Result? = null
     private var pendingNfcLaunchUri: String? = null
 
     // Home Screen Widget deep-link routing state
@@ -255,6 +257,12 @@ open class MainActivity : FlutterActivity() {
         } else if (requestCode == 9055) {
             val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
             deviceTestEngine?.handleCameraPermissionResult(granted)
+        } else if (requestCode == 9079) {
+            val cb = pendingBtPermResult
+            pendingBtPermResult = null
+            val granted = wirelessRemoteEngine?.hasBtConnectPermission() == true ||
+                grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            cb?.success(granted)
         } else {
             val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
             qrEngine?.handlePermissionResult(requestCode, granted)
@@ -2348,9 +2356,11 @@ open class MainActivity : FlutterActivity() {
             }
         }
 
-        // Native ConsumerIrManager Hardware Sync & Multi-Protocol IR Blaster Engine
+        // Native ConsumerIrManager Hardware Sync & Multi-Protocol IR + Wi-Fi + Bluetooth Engine
         val ir = ToolerIrEngine(applicationContext)
         irEngine = ir
+        val wireless = ToolerWirelessRemoteEngine(applicationContext)
+        wirelessRemoteEngine = wireless
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, IR_EVENTS_CHANNEL).setStreamHandler(
             object : EventChannel.StreamHandler {
@@ -2387,6 +2397,62 @@ open class MainActivity : FlutterActivity() {
                     @Suppress("UNCHECKED_CAST")
                     val args = (call.arguments as? Map<String, Any?>) ?: emptyMap()
                     ir.transmitSignal(args) { res ->
+                        result.success(res)
+                    }
+                }
+                "getWifiStatus" -> result.success(wireless.getWifiStatus())
+                "openWifiSettings" -> result.success(wireless.openWifiSettings())
+                "discoverWifiDevices" -> {
+                    wireless.discoverWifiDevices { list ->
+                        result.success(list)
+                    }
+                }
+                "sendWifiCommand" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = (call.arguments as? Map<String, Any?>) ?: emptyMap()
+                    wireless.sendWifiCommand(args) { res ->
+                        result.success(res)
+                    }
+                }
+                "getBluetoothStatus" -> result.success(wireless.getBluetoothStatus())
+                "openBluetoothSettings" -> result.success(wireless.openBluetoothSettings())
+                "requestBluetoothPermissions" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (wireless.hasBtConnectPermission() && wireless.hasBtScanPermission()) {
+                            result.success(true)
+                        } else {
+                            pendingBtPermResult?.success(false)
+                            pendingBtPermResult = result
+                            androidx.core.app.ActivityCompat.requestPermissions(
+                                this@MainActivity,
+                                arrayOf(
+                                    android.Manifest.permission.BLUETOOTH_CONNECT,
+                                    android.Manifest.permission.BLUETOOTH_SCAN
+                                ),
+                                9079
+                            )
+                        }
+                    } else {
+                        result.success(true)
+                    }
+                }
+                "scanBluetoothDevices" -> {
+                    wireless.scanBluetoothDevices { list ->
+                        result.success(list)
+                    }
+                }
+                "connectBluetoothDevice" -> {
+                    val address = call.argument<String>("address") ?: ""
+                    val mode = call.argument<String>("mode") ?: "hid"
+                    wireless.connectBluetoothDevice(address, mode) { res ->
+                        result.success(res)
+                    }
+                }
+                "disconnectBluetoothDevice" -> result.success(wireless.disconnectBluetoothDevice())
+                "sendBluetoothCommand" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = (call.arguments as? Map<String, Any?>) ?: emptyMap()
+                    wireless.sendBluetoothCommand(args) { res ->
                         result.success(res)
                     }
                 }
@@ -3710,6 +3776,10 @@ open class MainActivity : FlutterActivity() {
         try {
             irEngine?.shutdown()
             irEngine = null
+        } catch (_: Exception) {}
+        try {
+            wirelessRemoteEngine?.shutdown()
+            wirelessRemoteEngine = null
         } catch (_: Exception) {}
         try {
             appUpdater?.dispose()

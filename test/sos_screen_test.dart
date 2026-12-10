@@ -241,9 +241,12 @@ void main() {
     await tester.pump();
 
     // Verify Main SOS button contains ONLY 'SOS' (no duplicate icon or HOLD text),
-    // Menu button contains only 'Menu' + icon (no seconds), and Hero stage has no card BG.
+    // Menu button contains only 'Menu' + icon (no seconds), Hero stage has no card BG,
+    // and only the outer half-circle SmoothRadialGauge has smooth damping & peak-hold close animation.
     expect(find.byKey(const ValueKey('sos_hero_transparent_stage')), findsOneWidget);
-    expect(find.byType(SmoothRadialGauge), findsOneWidget);
+    final sosGauge = tester.widget<SmoothRadialGauge>(find.byType(SmoothRadialGauge));
+    expect(sosGauge.smoothDamping, isTrue);
+    expect(sosGauge.enableAutoPeakHold, isTrue);
     expect(find.byKey(const ValueKey('sos_hold_progress_ring')), findsOneWidget);
     expect(
       find.descendant(of: mainSosBtn, matching: find.text('SOS')),

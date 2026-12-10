@@ -185,7 +185,215 @@ class IrRemoteService {
   }
 
   // =========================================================================
-  // 2. SIGNAL TRANSMISSION (PHONE IR HARDWARE + CUSTOM API / BRIDGE)
+  // 1B. WI-FI & BLUETOOTH REMOTE CONTROL CHANNELS
+  // =========================================================================
+
+  Future<IrWifiStatus> getWifiStatus() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>('getWifiStatus');
+      return IrWifiStatus.fromMap(raw);
+    } catch (_) {
+      return const IrWifiStatus();
+    }
+  }
+
+  Future<bool> openWifiSettings() async {
+    try {
+      return (await _channel.invokeMethod<bool>('openWifiSettings')) == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<IrWifiDevice>> discoverWifiDevices() async {
+    try {
+      final raw = await _channel.invokeMethod<List<Object?>>('discoverWifiDevices');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(IrWifiDevice.fromJson)
+          .where((d) => d.ip.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<({bool ok, String? token, String? detail, String? error})> sendWifiCommand({
+    required IrWifiDevice device,
+    required String brand,
+    required String category,
+    required String role,
+    required String buttonLabel,
+    required String irProtocol,
+    required String hexCode,
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'sendWifiCommand',
+        {
+          'ip': device.ip,
+          'port': device.port,
+          'protocolType': device.protocolType,
+          'token': device.token,
+          'customPath': device.customPath,
+          'brand': brand,
+          'category': category,
+          'role': role,
+          'buttonLabel': buttonLabel,
+          'irProtocol': irProtocol,
+          'hexCode': hexCode,
+        },
+      );
+      return (
+        ok: raw?['ok'] == true,
+        token: raw?['token']?.toString(),
+        detail: raw?['detail']?.toString(),
+        error: raw?['error']?.toString(),
+      );
+    } on MissingPluginException {
+      return (
+        ok: false,
+        token: null,
+        detail: null,
+        error: 'Wi-Fi native channel unavailable here',
+      );
+    } on PlatformException catch (e) {
+      return (
+        ok: false,
+        token: null,
+        detail: null,
+        error: e.message ?? 'Wi-Fi command failed',
+      );
+    }
+  }
+
+  Future<IrBluetoothStatus> getBluetoothStatus() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>('getBluetoothStatus');
+      return IrBluetoothStatus.fromMap(raw);
+    } catch (_) {
+      return const IrBluetoothStatus();
+    }
+  }
+
+  Future<bool> requestBluetoothPermissions() async {
+    try {
+      return (await _channel.invokeMethod<bool>('requestBluetoothPermissions')) == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openBluetoothSettings() async {
+    try {
+      return (await _channel.invokeMethod<bool>('openBluetoothSettings')) == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<IrBluetoothDevice>> scanBluetoothDevices() async {
+    try {
+      final raw = await _channel.invokeMethod<List<Object?>>('scanBluetoothDevices');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(IrBluetoothDevice.fromMap)
+          .where((d) => d.address.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<({bool ok, String activeMode, String connectedAddress, String connectedName, String? error})>
+      connectBluetoothDevice(String address, {String mode = 'hid'}) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'connectBluetoothDevice',
+        {'address': address, 'mode': mode},
+      );
+      return (
+        ok: raw?['ok'] == true,
+        activeMode: raw?['activeMode']?.toString() ?? mode,
+        connectedAddress: raw?['connectedAddress']?.toString() ?? address,
+        connectedName: raw?['connectedName']?.toString() ?? '',
+        error: raw?['error']?.toString(),
+      );
+    } on MissingPluginException {
+      return (
+        ok: false,
+        activeMode: 'none',
+        connectedAddress: '',
+        connectedName: '',
+        error: 'Bluetooth native channel unavailable here',
+      );
+    } on PlatformException catch (e) {
+      return (
+        ok: false,
+        activeMode: 'none',
+        connectedAddress: '',
+        connectedName: '',
+        error: e.message ?? 'Bluetooth connect failed',
+      );
+    }
+  }
+
+  Future<IrBluetoothStatus> disconnectBluetoothDevice() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>('disconnectBluetoothDevice');
+      return IrBluetoothStatus.fromMap(raw);
+    } catch (_) {
+      return const IrBluetoothStatus();
+    }
+  }
+
+  Future<({bool ok, String? mode, String? detail, String? error})> sendBluetoothCommand({
+    required String role,
+    required String buttonLabel,
+    required String mode,
+    required String irProtocol,
+    required String hexCode,
+    required int carrierHz,
+  }) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'sendBluetoothCommand',
+        {
+          'role': role,
+          'buttonLabel': buttonLabel,
+          'mode': mode,
+          'irProtocol': irProtocol,
+          'hexCode': hexCode,
+          'carrierHz': carrierHz,
+        },
+      );
+      return (
+        ok: raw?['ok'] == true,
+        mode: raw?['mode']?.toString(),
+        detail: raw?['detail']?.toString(),
+        error: raw?['error']?.toString(),
+      );
+    } on MissingPluginException {
+      return (
+        ok: false,
+        mode: null,
+        detail: null,
+        error: 'Bluetooth native channel unavailable here',
+      );
+    } on PlatformException catch (e) {
+      return (
+        ok: false,
+        mode: null,
+        detail: null,
+        error: e.message ?? 'Bluetooth command failed',
+      );
+    }
+  }
+
+  // =========================================================================
+  // 2. SIGNAL TRANSMISSION (IR HARDWARE + WI-FI + BLUETOOTH + CUSTOM API)
   // =========================================================================
 
   Future<IrTransmitResult> transmitButton({
@@ -198,6 +406,7 @@ class IrRemoteService {
       nativePayload: payload,
       brand: profile.brand,
       category: profile.category.shortLabel,
+      role: button.role,
       buttonLabel: button.label,
       protocol: button.protocol,
       hexCode: button.displayCode,
@@ -233,6 +442,7 @@ class IrRemoteService {
       nativePayload: payload,
       brand: profile.brand,
       category: 'AC',
+      role: actionLabel.toLowerCase().contains('power') ? 'power' : 'custom',
       buttonLabel: actionLabel,
       protocol: profile.acFamily.isNotEmpty ? profile.acFamily : 'Coolix-AC',
       hexCode: summaryHex,
@@ -246,6 +456,7 @@ class IrRemoteService {
     required Map<String, dynamic> nativePayload,
     required String brand,
     required String category,
+    required String role,
     required String buttonLabel,
     required String protocol,
     required String hexCode,
@@ -253,13 +464,45 @@ class IrRemoteService {
     required List<int> rawPattern,
     required IrBackendConfig config,
   }) async {
+    final transport = config.controlTransport;
     Map<Object?, Object?>? nativeRaw;
-    try {
-      nativeRaw = await _channel.invokeMethod<Map<Object?, Object?>>(
-        'transmitSignal',
-        nativePayload,
-      );
-    } on MissingPluginException {
+    bool hwTransmitted = false;
+
+    final bool tryIrHardware =
+        transport == IrControlTransport.auto ||
+            transport == IrControlTransport.irBlaster;
+
+    if (tryIrHardware) {
+      try {
+        nativeRaw = await _channel.invokeMethod<Map<Object?, Object?>>(
+          'transmitSignal',
+          nativePayload,
+        );
+      } on MissingPluginException {
+        nativeRaw = {
+          'ok': false,
+          'transmitted': false,
+          'hardwareUsed': false,
+          'carrierHz': carrierHz,
+          'protocol': protocol,
+          'hexCode': hexCode,
+          'buttonLabel': buttonLabel,
+          'error': 'Hardware IR emitter unavailable in this environment',
+        };
+      } on PlatformException catch (e) {
+        nativeRaw = {
+          'ok': false,
+          'transmitted': false,
+          'hardwareUsed': false,
+          'carrierHz': carrierHz,
+          'protocol': protocol,
+          'hexCode': hexCode,
+          'buttonLabel': buttonLabel,
+          'error': e.message ?? 'IR transmission error',
+        };
+      }
+      hwTransmitted = nativeRaw?['transmitted'] == true;
+    } else {
       nativeRaw = {
         'ok': false,
         'transmitted': false,
@@ -268,29 +511,78 @@ class IrRemoteService {
         'protocol': protocol,
         'hexCode': hexCode,
         'buttonLabel': buttonLabel,
-        'error': 'Hardware IR emitter unavailable in this environment',
-      };
-    } on PlatformException catch (e) {
-      nativeRaw = {
-        'ok': false,
-        'transmitted': false,
-        'hardwareUsed': false,
-        'carrierHz': carrierHz,
-        'protocol': protocol,
-        'hexCode': hexCode,
-        'buttonLabel': buttonLabel,
-        'error': e.message ?? 'IR transmission error',
       };
     }
 
-    final hwTransmitted = nativeRaw?['transmitted'] == true;
+    bool wifiDispatched = false;
+    bool bluetoothDispatched = false;
+    String? transportDetail;
+    String? wirelessError;
+
+    // Wi-Fi Direct / Smart TV / LAN Bridge dispatch
+    final activeWifi = config.activeWifiDevice;
+    final bool shouldTryWifi = activeWifi != null &&
+        (transport == IrControlTransport.wifi ||
+            (transport == IrControlTransport.auto && !hwTransmitted));
+    if (shouldTryWifi) {
+      final wRes = await sendWifiCommand(
+        device: activeWifi,
+        brand: brand,
+        category: category,
+        role: role,
+        buttonLabel: buttonLabel,
+        irProtocol: nativeRaw?['protocol']?.toString() ?? protocol,
+        hexCode: nativeRaw?['hexCode']?.toString() ?? hexCode,
+      );
+      wifiDispatched = wRes.ok;
+      transportDetail = wRes.detail;
+      if (!wRes.ok) wirelessError = wRes.error;
+      // Persist issued pairing token (Samsung / LG) automatically
+      final newToken = wRes.token?.trim() ?? '';
+      if (wRes.ok && newToken.isNotEmpty && newToken != activeWifi.token) {
+        final updatedDevices = config.savedWifiDevices
+            .map((d) => d.id == activeWifi.id ? d.copyWith(token: newToken) : d)
+            .toList();
+        unawaited(
+          saveBackendConfig(config.copyWith(savedWifiDevices: updatedDevices)),
+        );
+      }
+    } else if (transport == IrControlTransport.wifi && activeWifi == null) {
+      wirelessError = 'Select or add a Wi-Fi device first';
+    }
+
+    // Bluetooth HID / SPP / BLE / Audio AVRCP dispatch
+    final bool shouldTryBt = transport == IrControlTransport.bluetooth ||
+        (transport == IrControlTransport.auto &&
+            !hwTransmitted &&
+            !wifiDispatched &&
+            config.hasActiveBluetoothDevice);
+    if (shouldTryBt) {
+      final bRes = await sendBluetoothCommand(
+        role: role,
+        buttonLabel: buttonLabel,
+        mode: config.bluetoothMode,
+        irProtocol: nativeRaw?['protocol']?.toString() ?? protocol,
+        hexCode: nativeRaw?['hexCode']?.toString() ?? hexCode,
+        carrierHz: carrierHz,
+      );
+      bluetoothDispatched = bRes.ok;
+      transportDetail ??= bRes.detail;
+      if (!bRes.ok) wirelessError ??= bRes.error;
+    }
+
+    // Custom REST / Webhook API Bridge dispatch
     bool apiDispatched = false;
     int? apiStatusCode;
     String? apiPreview;
 
-    final shouldCallApi = config.hasCustomApi &&
-        (config.relayMode == IrRelayMode.hardwareAndApi ||
-            (config.relayMode == IrRelayMode.apiBridgeFallback && !hwTransmitted));
+    final bool anyLocalSuccess =
+        hwTransmitted || wifiDispatched || bluetoothDispatched;
+    final bool shouldCallApi = config.hasCustomApi &&
+        (transport == IrControlTransport.api ||
+            config.relayMode == IrRelayMode.hardwareAndApi ||
+            (config.relayMode == IrRelayMode.apiBridgeFallback &&
+                !anyLocalSuccess));
 
     if (shouldCallApi) {
       final apiRes = await _dispatchCustomApi(
@@ -311,9 +603,13 @@ class IrRemoteService {
 
     return IrTransmitResult.fromMap(
       nativeRaw,
+      wifiDispatched: wifiDispatched,
+      bluetoothDispatched: bluetoothDispatched,
       apiDispatched: apiDispatched,
       apiStatusCode: apiStatusCode,
       apiResponsePreview: apiPreview,
+      transportDetail: transportDetail,
+      wirelessError: wirelessError,
     );
   }
 

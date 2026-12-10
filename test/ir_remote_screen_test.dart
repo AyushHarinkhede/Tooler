@@ -236,16 +236,26 @@ data: 9000 4500 560 560 560 1690 560
     );
     await tester.pumpAndSettle();
 
-    // Skips warning directly into Device & Brand Options
+    // Skips warning directly into Device & Brand Options (top OTG/API bar & captions removed)
     expect(find.byKey(const ValueKey('ir_warning_view')), findsNothing);
     expect(find.text('Choose Home Device'), findsOneWidget);
-    expect(find.textContaining('IR Synced'), findsOneWidget);
+    expect(find.textContaining('IR Synced'), findsNothing);
+    expect(find.text('OTG / Sync'), findsNothing);
+    expect(find.textContaining('code sets'), findsNothing);
+    expect(find.byKey(const ValueKey('ir_wifi_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ir_bt_btn')), findsOneWidget);
 
     // Tap Samsung TV card -> opens Samsung TV Remote
     await tester.tap(find.text('Samsung').first);
     await tester.pumpAndSettle();
 
+    // No instructional caption below remote when idle
+    expect(find.textContaining('Point phone top'), findsNothing);
+
     await tester.tap(find.byKey(const ValueKey('ir_btn_power')));
+    await tester.pump(const Duration(milliseconds: 120));
+    // Press feedback icon swap appears briefly when clicked
+    expect(find.byIcon(Icons.bolt_rounded), findsAtLeastNWidgets(1));
     await tester.pumpAndSettle();
     expect(txCalls.length, 1);
     expect(txCalls.last['buttonLabel'], 'Power');
@@ -354,10 +364,12 @@ data: 9000 4500 560 560 560 1690 560
     );
     await tester.pumpAndSettle();
 
-    // Simple warning shown + USB OTG Dongle + Continue button
+    // Upgraded warning shown + USB OTG Dongle + Wi-Fi + Bluetooth + Continue button
     expect(find.byKey(const ValueKey('ir_warning_view')), findsOneWidget);
     expect(find.text('No IR Sensor Found'), findsOneWidget);
     expect(find.text('USB-C IR Blaster'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ir_warning_wifi_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ir_warning_bt_btn')), findsOneWidget);
     expect(find.byKey(const ValueKey('ir_warning_continue_btn')), findsOneWidget);
 
     // Connect OTG dongle -> transitions directly into main IR Remote options
@@ -365,7 +377,7 @@ data: 9000 4500 560 560 560 1690 560
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('ir_warning_view')), findsNothing);
-    expect(find.text('OTG IR Synced'), findsOneWidget);
+    expect(find.text('OTG IR Synced'), findsNothing);
     expect(find.text('Choose Home Device'), findsOneWidget);
 
     await tester.tap(find.text('Samsung').first);
@@ -442,7 +454,7 @@ data: 9000 4500 560 560 560 1690 560
     await tester.pumpAndSettle();
 
     expect(find.text('Choose Home Device'), findsOneWidget);
-    expect(find.text('No IR Sensor (Preview / API)'), findsOneWidget);
+    expect(find.text('No IR Sensor (Preview / API)'), findsNothing);
 
     // Open API settings & save HTTPS IR Bridge
     await tester.tap(find.byKey(const ValueKey('ir_backend_btn')));
@@ -465,5 +477,214 @@ data: 9000 4500 560 560 560 1690 560
 
     expect(bridgeCalled, isTrue);
     expect(find.textContaining('Sent "Power" via API Bridge'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Wi-Fi Control discovers Smart TV & dispatches remote keys over Wi-Fi',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final wifiCalls = <Map<String, dynamic>>[];
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(irMethodChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'syncIrHardware':
+          return <String, dynamic>{
+            'hasIrEmitter': false,
+            'hasBuiltInIr': false,
+            'hasOtgDongle': false,
+            'activeSource': 'none',
+            'synced': false,
+            'otgDevices': const [],
+            'carrierSummary': 'Unavailable',
+            'statusMessage': 'No built-in IR',
+          };
+        case 'getWifiStatus':
+          return <String, dynamic>{
+            'enabled': true,
+            'connected': true,
+            'ssid': 'HomeWiFi',
+            'localIp': '192.168.1.25',
+          };
+        case 'discoverWifiDevices':
+          return [
+            <String, dynamic>{
+              'id': 'wifi_192.168.1.50_8001',
+              'name': 'Samsung QLED TV',
+              'ip': '192.168.1.50',
+              'port': 8001,
+              'protocolType': 'samsung_ws',
+              'reachable': true,
+            }
+          ];
+        case 'sendWifiCommand':
+          final args = Map<String, dynamic>.from(call.arguments as Map);
+          wifiCalls.add(args);
+          return <String, dynamic>{
+            'ok': true,
+            'transport': 'wifi',
+            'protocolType': 'samsung_ws',
+            'buttonLabel': args['buttonLabel'] ?? 'Power',
+            'token': 'tk_1234',
+            'detail': 'KEY_POWER -> 192.168.1.50',
+          };
+      }
+      return null;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(12),
+            child: IrRemoteScreen(theme: lightTheme),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap Wi-Fi directly from warning gate -> opens ready screen & Wi-Fi sheet
+    await tester.tap(find.byKey(const ValueKey('ir_warning_wifi_btn')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ir_wifi_scan_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Samsung QLED TV'), findsOneWidget);
+
+    await tester.tap(find.text('Use').first);
+    await tester.pumpAndSettle();
+
+    // Close bottom sheet
+    Navigator.of(tester.element(find.text('Wi-Fi Remote Control'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Samsung').first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ir_btn_power')));
+    await tester.pumpAndSettle();
+
+    expect(wifiCalls.length, 1);
+    expect(wifiCalls.last['ip'], '192.168.1.50');
+    expect(wifiCalls.last['role'], 'power');
+    expect(find.text('Sent "Power" via Wi-Fi'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Bluetooth Control pairs HID Smart TV & dispatches remote keys over Bluetooth',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final btCalls = <Map<String, dynamic>>[];
+    bool btConnected = false;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(irMethodChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'syncIrHardware':
+          return <String, dynamic>{
+            'hasIrEmitter': false,
+            'hasBuiltInIr': false,
+            'hasOtgDongle': false,
+            'activeSource': 'none',
+            'synced': false,
+            'otgDevices': const [],
+            'carrierSummary': 'Unavailable',
+            'statusMessage': 'No built-in IR',
+          };
+        case 'getBluetoothStatus':
+          return <String, dynamic>{
+            'supported': true,
+            'enabled': true,
+            'hasConnectPermission': true,
+            'hasScanPermission': true,
+            'hidProfileSupported': true,
+            'activeMode': btConnected ? 'hid' : 'none',
+            'connectedAddress': btConnected ? 'AA:BB:CC:11:22:33' : '',
+            'connectedName': btConnected ? 'Google TV Box' : '',
+            'bondedDevices': [
+              {
+                'name': 'Google TV Box',
+                'address': 'AA:BB:CC:11:22:33',
+                'category': 'Audio / TV',
+                'isPaired': true,
+                'isConnected': btConnected,
+                'supportsHid': true,
+                'supportsAudio': false,
+              }
+            ],
+          };
+        case 'scanBluetoothDevices':
+          return [
+            <String, dynamic>{
+              'name': 'Google TV Box',
+              'address': 'AA:BB:CC:11:22:33',
+              'category': 'Audio / TV',
+              'isPaired': true,
+              'isConnected': btConnected,
+              'supportsHid': true,
+              'supportsAudio': false,
+            }
+          ];
+        case 'connectBluetoothDevice':
+          btConnected = true;
+          return <String, dynamic>{
+            'ok': true,
+            'activeMode': 'hid',
+            'connectedAddress': 'AA:BB:CC:11:22:33',
+            'connectedName': 'Google TV Box',
+          };
+        case 'sendBluetoothCommand':
+          final args = Map<String, dynamic>.from(call.arguments as Map);
+          btCalls.add(args);
+          return <String, dynamic>{
+            'ok': true,
+            'transport': 'bluetooth',
+            'mode': 'hid',
+            'buttonLabel': args['buttonLabel'] ?? 'Power',
+            'detail': 'BT HID -> Google TV Box',
+          };
+      }
+      return null;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(12),
+            child: IrRemoteScreen(theme: lightTheme),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ir_warning_bt_btn')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ir_bt_scan_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Google TV Box'), findsOneWidget);
+
+    await tester.tap(find.text('Connect').first);
+    await tester.pumpAndSettle();
+
+    Navigator.of(tester.element(find.text('Bluetooth Control'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Samsung').first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ir_btn_power')));
+    await tester.pumpAndSettle();
+
+    expect(btCalls.length, 1);
+    expect(btCalls.last['role'], 'power');
+    expect(find.text('Sent "Power" via Bluetooth'), findsOneWidget);
   });
 }
