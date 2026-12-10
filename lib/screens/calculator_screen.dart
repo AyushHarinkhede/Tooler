@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +8,7 @@ import '../models/calc_history_model.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/tooler_input_service.dart';
+import '../utils/calculator_math.dart';
 import '../widgets_3d/stationery_3d_modal.dart';
 import '../widgets_3d/tooler_character.dart';
 
@@ -18,7 +18,12 @@ enum ProgWordSize { qword64, dword32, word16, byte8 }
 
 class CalculatorScreen extends StatefulWidget {
   final StationeryTheme theme;
-  const CalculatorScreen({super.key, required this.theme});
+  final String? initialExpression;
+  const CalculatorScreen({
+    super.key,
+    required this.theme,
+    this.initialExpression,
+  });
 
   @override
   State<CalculatorScreen> createState() => _CalculatorScreenState();
@@ -69,8 +74,22 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
+    final seeded = widget.initialExpression?.trim();
+    final hasSeed = seeded != null && seeded.isNotEmpty;
+    if (hasSeed) {
+      _userInteractedBeforeLoad = true;
+      _expression = seeded;
+      _lastEquation = '';
+      _isShowingAnswer = false;
+      _sessionSteps.clear();
+      _calcMode = CalculatorMath.requiresScientificMode(seeded)
+          ? CalcMode.scientific
+          : CalcMode.basic;
+    }
     _loadHistory();
-    _loadCalculatorState();
+    if (!hasSeed) {
+      _loadCalculatorState();
+    }
     _slideUpController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 280),
@@ -95,6 +114,10 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       }
     });
     _computePreview();
+    if (hasSeed) {
+      _persistCalculatorState();
+      _scrollToEnd();
+    }
   }
 
   @override
@@ -956,178 +979,10 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     return null;
   }
 
-  String _formatNumber(double val) {
-    if (val.isInfinite || val.isNaN) return 'Error';
-    if (val == val.roundToDouble() && val.abs() < 1e14) {
-      return val.toInt().toString();
-    } else {
-      String str = val.toStringAsFixed(8);
-      str = str.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
-      return str;
-    }
-  }
+  String _formatNumber(double val) => CalculatorMath.formatNumber(val);
 
-  String? _evaluateExpression(String expr) {
-    if (expr.isEmpty || expr == '0') return null;
-
-    String clean = expr
-        .replaceAll('×', '*')
-        .replaceAll('÷', '/')
-        .replaceAll('π', math.pi.toString())
-        .replaceAll('e', math.e.toString());
-
-    int openCount = 0;
-    int closeCount = 0;
-    for (int i = 0; i < clean.length; i++) {
-      if (clean[i] == '(') openCount++;
-      if (clean[i] == ')') closeCount++;
-    }
-    if (openCount > closeCount) {
-      clean += ')' * (openCount - closeCount);
-    }
-
-    clean = clean.replaceAllMapped(
-      RegExp(r'(\d|\))\s*(\(|sin|cos|tan|asin|acos|atan|sqrt|ln|log)'),
-      (m) => '${m.group(1)}*${m.group(2)}',
-    );
-
-    try {
-      double val = _parseMath(clean);
-      if (val.isInfinite || val.isNaN) {
-        return 'Cannot divide by 0';
-      }
-      return _formatNumber(val);
-    } catch (e) {
-      if (e.toString().contains("Divide by zero")) {
-        return 'Cannot divide by 0';
-      }
-      return null;
-    }
-  }
-
-  double _parseMath(String str) {
-    int pos = -1, ch = -1;
-
-    void nextChar() {
-      ch = (++pos < str.length) ? str.codeUnitAt(pos) : -1;
-    }
-
-    bool eat(int charToEat) {
-      while (ch == 32) {
-        nextChar();
-      }
-      if (ch == charToEat) {
-        nextChar();
-        return true;
-      }
-      return false;
-    }
-
-    late double Function() parseExpression;
-
-    double parseFactor() {
-      if (eat(43)) return parseFactor(); // +
-      if (eat(45)) return -parseFactor(); // -
-
-      double x;
-      int startPos = pos;
-      if (eat(40)) {
-        x = parseExpression();
-        eat(41); // )
-      } else if ((ch >= 48 && ch <= 57) || ch == 46) {
-        while ((ch >= 48 && ch <= 57) || ch == 46) {
-          nextChar();
-        }
-        x = double.parse(str.substring(startPos, pos));
-      } else if (ch >= 97 && ch <= 122) {
-        while (ch >= 97 && ch <= 122) {
-          nextChar();
-        }
-        String func = str.substring(startPos, pos);
-        x = parseFactor();
-
-        if (func == "sqrt") {
-          if (x < 0) throw Exception("Invalid root");
-          x = math.sqrt(x);
-        } else if (func == "sin") {
-          x = _isRad ? math.sin(x) : math.sin(x * math.pi / 180.0);
-        } else if (func == "cos") {
-          x = _isRad ? math.cos(x) : math.cos(x * math.pi / 180.0);
-        } else if (func == "tan") {
-          x = _isRad ? math.tan(x) : math.tan(x * math.pi / 180.0);
-        } else if (func == "asin") {
-          x = math.asin(x);
-          if (!_isRad) x = x * 180.0 / math.pi;
-        } else if (func == "acos") {
-          x = math.acos(x);
-          if (!_isRad) x = x * 180.0 / math.pi;
-        } else if (func == "atan") {
-          x = math.atan(x);
-          if (!_isRad) x = x * 180.0 / math.pi;
-        } else if (func == "ln") {
-          if (x <= 0) throw Exception("Invalid ln");
-          x = math.log(x);
-        } else if (func == "log") {
-          if (x <= 0) throw Exception("Invalid log");
-          x = math.log(x) / math.ln10;
-        } else {
-          throw Exception("Unknown function: $func");
-        }
-      } else {
-        throw Exception("Unexpected char: $ch");
-      }
-
-      if (eat(94)) {
-        x = math.pow(x, parseFactor()).toDouble();
-      }
-
-      if (eat(33)) {
-        int n = x.toInt();
-        if (n < 0 || n > 170) throw Exception("Factorial out of range");
-        double fact = 1;
-        for (int i = 2; i <= n; i++) {
-          fact *= i;
-        }
-        x = fact;
-      }
-
-      return x;
-    }
-
-    double parseTerm() {
-      double x = parseFactor();
-      for (;;) {
-        if (eat(42)) {
-          x *= parseFactor();
-        } else if (eat(47)) {
-          double denom = parseFactor();
-          if (denom == 0) throw Exception("Divide by zero");
-          x /= denom;
-        } else if (eat(37)) {
-          x = x / 100.0;
-        } else {
-          return x;
-        }
-      }
-    }
-
-    parseExpression = () {
-      double x = parseTerm();
-      for (;;) {
-        if (eat(43)) {
-          x += parseTerm();
-        } else if (eat(45)) {
-          x -= parseTerm();
-        } else {
-          return x;
-        }
-      }
-    };
-
-    nextChar();
-    double result = parseExpression();
-    return result;
-  }
+  String? _evaluateExpression(String expr) =>
+      CalculatorMath.evaluateExpression(expr, isRad: _isRad);
 
   void _copyToClipboard(String text) {
     Clipboard.setData(ClipboardData(text: text));

@@ -14,6 +14,7 @@ import '../services/widget_service.dart';
 import '../services/sos_service.dart';
 import '../services/tooler_input_service.dart';
 import '../services/app_update_service.dart';
+import '../utils/calculator_math.dart';
 import '../widgets_3d/app_update_hover_sheet.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
@@ -1113,6 +1114,14 @@ class _HomeScreenState extends State<HomeScreen>
     ];
   }
 
+  SearchCalcSuggestion? get _searchCalcSuggestion => _searchQuery.isEmpty
+      ? null
+      : CalculatorMath.tryEvaluateSearch(_searchController.text);
+
+  bool get _isSearchMathQuery =>
+      _searchQuery.isNotEmpty &&
+      CalculatorMath.isSearchMathCandidate(_searchController.text);
+
   List<Map<String, dynamic>> get _filteredTools {
     final Map<String, Map<String, dynamic>> byId = {
       for (final t in _tools) t['id'] as String: t,
@@ -1222,22 +1231,56 @@ class _HomeScreenState extends State<HomeScreen>
       }
     }
 
+    if (_isSearchMathQuery) {
+      final calcRaw = byId['calc'];
+      if (calcRaw != null) {
+        final String calcHighlight = _searchCalcSuggestion != null
+            ? 'Open in Calculator'
+            : 'Calculate in Calculator';
+        final existingIdx = scored.indexWhere((t) => t['id'] == 'calc');
+        if (existingIdx != -1) {
+          scored[existingIdx]['_score'] = 2500;
+          scored[existingIdx]['searchHighlight'] ??= calcHighlight;
+        } else {
+          final calcTool = Map<String, dynamic>.from(calcRaw);
+          calcTool['_score'] = 2500;
+          calcTool['searchHighlight'] = calcHighlight;
+          scored.add(calcTool);
+        }
+      }
+    }
+
     scored.sort((a, b) => (b['_score'] as int).compareTo(a['_score'] as int));
     return scored;
   }
 
   /// Opens any tool in the sleek Pop-up Hover Page
-  void _openTool(Map<String, dynamic> tool) {
+  void _openTool(Map<String, dynamic> tool, {Widget? childOverride}) {
     SoundService().playClick();
     _searchFocusNode.unfocus();
     FocusScope.of(context).unfocus();
+
+    Widget? resolvedChild = childOverride;
+    if (resolvedChild == null &&
+        tool['id'] == 'calc' &&
+        _isSearchMathQuery) {
+      final String? expr = _searchCalcSuggestion?.expression ??
+          CalculatorMath.normalizeSearchExpression(_searchController.text);
+      if (expr != null && expr.isNotEmpty) {
+        resolvedChild = CalculatorScreen(
+          theme: widget.theme,
+          initialExpression: expr,
+        );
+      }
+    }
+
     ToolerHoverSheet.show(
       context: context,
       title: tool['title'],
       subtitle: tool['subtitle'],
       tag: tool['tag'],
       theme: widget.theme,
-      child: (tool['builder'] as WidgetBuilder)(context),
+      child: resolvedChild ?? (tool['builder'] as WidgetBuilder)(context),
     ).then((_) {
       if (mounted) {
         _searchFocusNode.unfocus();
@@ -2066,26 +2109,40 @@ class _HomeScreenState extends State<HomeScreen>
 
     const double spacing = 12.0;
 
-    // When searching: render matched results cleanly in 2-column side-by-side cards
+    // When searching: show live calculation answer container (if valid math)
+    // followed cleanly by 2-column suggested tool cards (including Calculator)
     if (_searchQuery.isNotEmpty) {
       const double searchItemHeight = 84.0;
-      return LayoutBuilder(
-        builder: (context, constraints) {
-          final double itemWidth = (constraints.maxWidth - spacing) / 2.0;
-          return Wrap(
-            spacing: spacing,
-            runSpacing: spacing,
-            children: list.map((tool) {
-              return _buildSideBySideToolTile(
-                tool,
-                width: itemWidth,
-                height: searchItemHeight,
-                highlight: tool['searchHighlight'] as String?,
-                isAnyDragging: false,
+      final calcSuggestion = _searchCalcSuggestion;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (calcSuggestion != null) ...[
+            _buildSearchCalcSuggestionCard(calcSuggestion, isDark),
+            const SizedBox(height: spacing),
+          ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final double itemWidth = (constraints.maxWidth - spacing) / 2.0;
+              return Wrap(
+                spacing: spacing,
+                runSpacing: spacing,
+                children: list.map((tool) {
+                  return KeyedSubtree(
+                    key: ValueKey<String>('tool_card_${tool['id']}'),
+                    child: _buildSideBySideToolTile(
+                      tool,
+                      width: itemWidth,
+                      height: searchItemHeight,
+                      highlight: tool['searchHighlight'] as String?,
+                      isAnyDragging: false,
+                    ),
+                  );
+                }).toList(),
               );
-            }).toList(),
-          );
-        },
+            },
+          ),
+        ],
       );
     }
 
@@ -2206,6 +2263,108 @@ class _HomeScreenState extends State<HomeScreen>
           Icons.drag_indicator_rounded,
           color: theme.primary.withValues(alpha: 0.65),
           size: 22,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchCalcSuggestionCard(
+    SearchCalcSuggestion calc,
+    bool isDark,
+  ) {
+    final theme = widget.theme;
+    final calcTool = _tools.firstWhere(
+      (t) => t['id'] == 'calc',
+      orElse: () => <String, dynamic>{},
+    );
+
+    void openInCalculator() {
+      if (calcTool.isEmpty) return;
+      _openTool(
+        calcTool,
+        childOverride: CalculatorScreen(
+          theme: theme,
+          initialExpression: calc.expression,
+        ),
+      );
+    }
+
+    return BouncyTap(
+      key: const ValueKey<String>('home_search_calc_card'),
+      onTap: openInCalculator,
+      scaleFraction: 0.97,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: theme.cardBg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: theme.primary.withValues(alpha: isDark ? 0.50 : 0.40),
+            width: 1.4,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: theme.primary.withValues(alpha: isDark ? 0.14 : 0.08),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    calc.expression,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '= ${calc.answer}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      height: 1.12,
+                      color: theme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Row(
+              key: const ValueKey<String>('home_search_calc_icon'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Minimal2DIcon(
+                  type: 'calc',
+                  size: 44,
+                  bubbleColor: theme.lavenderBubble,
+                  accentColor: theme.primary,
+                  isDark: isDark,
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 14,
+                  color: theme.primary,
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tooler/screens/calculator_screen.dart';
 import 'package:tooler/screens/home_screen.dart';
 import 'package:tooler/services/pedometer_sensor_service.dart';
 import 'package:tooler/services/sos_service.dart';
 import 'package:tooler/services/storage_service.dart';
 import 'package:tooler/services/weather_telemetry_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
+import 'package:tooler/utils/calculator_math.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -262,6 +264,126 @@ void main() {
     await tester.pump(const Duration(milliseconds: 340));
     expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
     expect(tester.getRect(headerFinder).bottom, greaterThan(40.0));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  test('CalculatorMath detects, normalizes, and evaluates search calculations', () {
+    final add = CalculatorMath.tryEvaluateSearch('25+75');
+    expect(add, isNotNull);
+    expect(add!.expression, '25+75');
+    expect(add.answer, '100');
+
+    final mul = CalculatorMath.tryEvaluateSearch(' 12 * 8 ');
+    expect(mul, isNotNull);
+    expect(mul!.expression, '12×8');
+    expect(mul.answer, '96');
+
+    final div = CalculatorMath.tryEvaluateSearch('100/4=');
+    expect(div, isNotNull);
+    expect(div!.expression, '100÷4');
+    expect(div.answer, '25');
+
+    final pct = CalculatorMath.tryEvaluateSearch('50%');
+    expect(pct, isNotNull);
+    expect(pct!.answer, '0.5');
+
+    final root = CalculatorMath.tryEvaluateSearch('sqrt(144)');
+    expect(root, isNotNull);
+    expect(root!.answer, '12');
+    expect(CalculatorMath.requiresScientificMode(root.expression), isTrue);
+
+    final twoPi = CalculatorMath.tryEvaluateSearch('2*pi');
+    expect(twoPi, isNotNull);
+    expect(twoPi!.expression, '2×π');
+    expect(double.parse(twoPi.answer), closeTo(6.28318531, 1e-6));
+
+    // Mid-typing operator is recognized as a math query but avoids bogus answer
+    expect(CalculatorMath.isSearchMathCandidate('25+'), isTrue);
+    expect(CalculatorMath.tryEvaluateSearch('25+'), isNull);
+
+    // Non-math tool search inputs do not hijack normal tool search
+    expect(CalculatorMath.tryEvaluateSearch('5g'), isNull);
+    expect(CalculatorMath.tryEvaluateSearch('112'), isNull);
+    expect(CalculatorMath.tryEvaluateSearch('calc'), isNull);
+    expect(CalculatorMath.tryEvaluateSearch('log'), isNull);
+    expect(CalculatorMath.tryEvaluateSearch('-5'), isNull);
+  });
+
+  testWidgets(
+      'HomeScreen search evaluates calculations in a separate answer card with Calculator icon, suggests Calculator, and shifts directly into CalculatorScreen',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 920));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final searchFieldFinder = find.byType(TextField);
+    expect(searchFieldFinder, findsOneWidget);
+
+    // Plain keyword search does not render calculation answer card
+    await tester.enterText(searchFieldFinder, '5g');
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byKey(const ValueKey<String>('home_search_calc_card')), findsNothing);
+
+    // Typing an arithmetic expression shows the separate pre-answer container + Calculator icon + Calculator suggestion tile
+    await tester.enterText(searchFieldFinder, '12 * 8');
+    await tester.pump(const Duration(milliseconds: 120));
+
+    final calcCardFinder = find.byKey(const ValueKey<String>('home_search_calc_card'));
+    final calcIconFinder = find.byKey(const ValueKey<String>('home_search_calc_icon'));
+    final suggestedCalcTileFinder = find.byKey(const ValueKey<String>('tool_card_calc'));
+    expect(calcCardFinder, findsOneWidget);
+    expect(calcIconFinder, findsOneWidget);
+    expect(suggestedCalcTileFinder, findsOneWidget);
+    expect(find.text('12×8'), findsOneWidget);
+
+    final answerTextFinder = find.descendant(
+      of: calcCardFinder,
+      matching: find.text('= 96'),
+    );
+    expect(answerTextFinder, findsOneWidget);
+    final answerText = tester.widget<Text>(answerTextFinder);
+    expect(answerText.style?.color, darkTheme.primary);
+
+    // Tapping the side Calculator icon shifts the search calculation directly into CalculatorScreen
+    await tester.tap(calcIconFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(find.byType(CalculatorScreen), findsOneWidget);
+    expect(find.text('12×8'), findsWidgets);
+    expect(find.text('= 96'), findsWidgets);
+
+    // Dismiss Calculator sheet and test scientific calculation handoff via Calculator tile
+    Navigator.of(tester.element(find.byType(CalculatorScreen))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    await tester.enterText(searchFieldFinder, 'sqrt(144)');
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byKey(const ValueKey<String>('home_search_calc_card')), findsOneWidget);
+    expect(find.text('= 12'), findsOneWidget);
+    expect(suggestedCalcTileFinder, findsOneWidget);
+
+    await tester.tap(suggestedCalcTileFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(find.byType(CalculatorScreen), findsOneWidget);
+    expect(find.text('sqrt(144)'), findsWidgets);
+    expect(find.text('= 12'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

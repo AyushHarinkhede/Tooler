@@ -9,7 +9,7 @@
   [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
   [![Android](https://img.shields.io/badge/Platform-Android%20%7C%20Web-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler)
   [![License](https://img.shields.io/badge/License-Proprietary-8B5CF6?style=for-the-badge)](LICENSE)
-  [![Version](https://img.shields.io/badge/Release-v1.0.57-10B981?style=for-the-badge)](Tooler.apk)
+  [![Version](https://img.shields.io/badge/Release-v1.0.58-10B981?style=for-the-badge)](Tooler.apk)
   [![Author](https://img.shields.io/badge/Developer-Ayush%20Harinkhede-F59E0B?style=for-the-badge)](https://github.com/AyushHarinkhede)
 
   <p align="center">
@@ -26,7 +26,7 @@
 - **100% Offline & Private:** All data, counters, notes, and calculation histories stay strictly on-device in sandboxed storage.
 - **Resilient Background Epoch Engine:** Active Timers and Stopwatches survive process kills and RAM clearing using wall-clock epoch synchronization.
 - **Tactile Sound & Spring Physics:** Satisfying click sounds, haptic feedback pulses, and spring tap micro-interactions on every tool.
-- **Universal Smart Search:** Instant deep search across all tool sections and sub-features directly from the home header.
+- **Universal Smart Search & Inline Calc:** Instant deep search across all tool sections plus live mathematical calculation answers right below the search bar with one-tap handoff into Calculator.
 
 ---
 
