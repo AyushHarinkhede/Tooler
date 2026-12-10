@@ -328,9 +328,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.55") to code
+            (pkgInfo.versionName ?: "1.0.56") to code
         } catch (_: Exception) {
-            "1.0.55" to 40008L
+            "1.0.56" to 40009L
         }
     }
 

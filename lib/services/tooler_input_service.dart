@@ -68,10 +68,13 @@ class ToolerPointerBridge {
   static Future<void> syncTheme(StationeryTheme theme) async {
     final int hash = Object.hash(
       theme.primary.toARGB32(),
+      theme.primaryDark.toARGB32(),
+      theme.secondary.toARGB32(),
       theme.cardBg.toARGB32(),
       theme.bg.toARGB32(),
       theme.text.toARGB32(),
       theme.border.toARGB32(),
+      theme.mode,
       theme.isDark,
     );
     if (_lastSyncedHash == hash) return;
@@ -81,11 +84,15 @@ class ToolerPointerBridge {
     try {
       await _channel.invokeMethod<bool>('updateThemePalette', <String, dynamic>{
         'primary': theme.primary.toARGB32(),
+        'primaryDark': theme.primaryDark.toARGB32(),
+        'secondary': theme.secondary.toARGB32(),
+        'lavenderCard': theme.lavenderCard.toARGB32(),
         'cardBg': theme.cardBg.toARGB32(),
         'bg': theme.bg.toARGB32(),
         'text': theme.text.toARGB32(),
         'border': theme.border.toARGB32(),
         'crimson': 0xFFE11D48,
+        'themeMode': theme.mode.name,
         'isDark': theme.isDark,
       });
     } on MissingPluginException {

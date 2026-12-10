@@ -230,7 +230,7 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
 
   Widget _buildDockBar(StationeryTheme theme, bool isDark) {
     return MouseRegion(
-      cursor: SystemMouseCursors.grab,
+      cursor: _isDragging ? SystemMouseCursors.grabbing : SystemMouseCursors.grab,
       child: GestureDetector(
       key: const ValueKey('hover_sheet_dock'),
       behavior: HitTestBehavior.opaque,

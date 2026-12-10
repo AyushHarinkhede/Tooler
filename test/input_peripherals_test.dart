@@ -110,10 +110,17 @@ void main() {
 
     expect(syncedPayloads, isNotEmpty);
     expect(syncedPayloads.last['primary'], darkTheme.primary.toARGB32());
+    expect(syncedPayloads.last['primaryDark'], darkTheme.primaryDark.toARGB32());
+    expect(syncedPayloads.last['secondary'], darkTheme.secondary.toARGB32());
+    expect(syncedPayloads.last['lavenderCard'], darkTheme.lavenderCard.toARGB32());
+    expect(syncedPayloads.last['themeMode'], darkTheme.mode.name);
     expect(syncedPayloads.last['isDark'], isTrue);
 
     await ToolerPointerBridge.syncTheme(lightTheme);
     expect(syncedPayloads.last['primary'], lightTheme.primary.toARGB32());
+    expect(syncedPayloads.last['primaryDark'], lightTheme.primaryDark.toARGB32());
+    expect(syncedPayloads.last['secondary'], lightTheme.secondary.toARGB32());
+    expect(syncedPayloads.last['themeMode'], lightTheme.mode.name);
     expect(syncedPayloads.last['isDark'], isFalse);
 
     expect(
