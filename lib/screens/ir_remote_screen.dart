@@ -256,6 +256,10 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _openBluetoothControlSheet();
         });
+      } else if (transport == IrControlTransport.api) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openBackendSettingsSheet();
+        });
       }
     } else {
       setState(() => _phase = _IrScreenPhase.ready);
@@ -824,89 +828,44 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
               ),
               const SizedBox(height: 10),
 
-              // Quick Wi-Fi & Bluetooth Control Alternatives
+              // Quick Wi-Fi, Bluetooth & API Alternatives (Live Status Dots, Zero Captions)
               Row(
                 children: [
                   Expanded(
-                    child: BouncyTap(
-                      key: const ValueKey('ir_warning_wifi_btn'),
-                      onTap: () => _continueWithoutIr(IrControlTransport.wifi),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.lavenderBubble,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: theme.border),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.wifi_rounded,
-                              size: 18,
-                              color: theme.primary,
-                            ),
-                            const SizedBox(width: 7),
-                            Flexible(
-                              child: Text(
-                                'Wi-Fi',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: theme.text,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    child: _warningTransportTile(
+                      theme: theme,
+                      tileKey: const ValueKey('ir_warning_wifi_btn'),
+                      icon: Icons.wifi_rounded,
+                      label: 'Wi-Fi',
+                      ready: _wifiStatus.connected ||
+                          _backendConfig.hasActiveWifiDevice,
+                      onTap: () =>
+                          _continueWithoutIr(IrControlTransport.wifi),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: BouncyTap(
-                      key: const ValueKey('ir_warning_bt_btn'),
+                    child: _warningTransportTile(
+                      theme: theme,
+                      tileKey: const ValueKey('ir_warning_bt_btn'),
+                      icon: Icons.bluetooth_rounded,
+                      label: 'Bluetooth',
+                      ready: _btStatus.isConnected ||
+                          _backendConfig.hasActiveBluetoothDevice,
                       onTap: () =>
                           _continueWithoutIr(IrControlTransport.bluetooth),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.lavenderBubble,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: theme.border),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.bluetooth_rounded,
-                              size: 18,
-                              color: theme.primary,
-                            ),
-                            const SizedBox(width: 7),
-                            Flexible(
-                              child: Text(
-                                'Bluetooth',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: theme.text,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _warningTransportTile(
+                      theme: theme,
+                      tileKey: const ValueKey('ir_warning_api_btn'),
+                      icon: Icons.api_rounded,
+                      label: 'API',
+                      ready: _backendConfig.hasCustomApi,
+                      onTap: () =>
+                          _continueWithoutIr(IrControlTransport.api),
                     ),
                   ),
                 ],
@@ -940,6 +899,72 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _warningTransportTile({
+    required StationeryTheme theme,
+    required Key tileKey,
+    required IconData icon,
+    required String label,
+    required bool ready,
+    required VoidCallback onTap,
+  }) {
+    const readyGreen = Color(0xFF10B981);
+    return BouncyTap(
+      key: tileKey,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+        decoration: BoxDecoration(
+          color: theme.lavenderBubble,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: ready ? readyGreen.withValues(alpha: 0.48) : theme.border,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  icon,
+                  size: 16.5,
+                  color: ready ? readyGreen : theme.primary,
+                ),
+                if (ready)
+                  Positioned(
+                    right: -3,
+                    top: -2,
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: readyGreen,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: theme.text,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1278,16 +1303,16 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
           ),
           const SizedBox(height: 8),
 
-          // Brand Grid with Authentic Badges & Zero Extra Captions
+          // Brand Grid with Authentic Badges, Brand Tint & Zero Extra Captions
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: brandsForCat.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 2.85,
+              mainAxisSpacing: 9,
+              crossAxisSpacing: 9,
+              childAspectRatio: 2.75,
             ),
             itemBuilder: (context, index) {
               final brand = brandsForCat[index];
@@ -1298,28 +1323,50 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   decoration: BoxDecoration(
-                    color: theme.cardBg,
-                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        style.bg.withValues(alpha: isDark ? 0.14 : 0.08),
+                        theme.cardBg,
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(17),
                     border: Border.all(
-                      color: style.bg.withValues(alpha: isDark ? 0.36 : 0.20),
+                      color: style.bg.withValues(alpha: isDark ? 0.42 : 0.24),
                     ),
                   ),
                   child: Row(
                     children: [
-                      IrBrandBadge(
-                        brand: brand,
-                        size: 34,
-                        borderRadius: 10,
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(11),
+                          boxShadow: [
+                            BoxShadow(
+                              color: style.bg.withValues(
+                                alpha: isDark ? 0.28 : 0.16,
+                              ),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: IrBrandBadge(
+                          brand: brand,
+                          size: 36,
+                          borderRadius: 11,
+                        ),
                       ),
                       const SizedBox(width: 9),
                       Expanded(
                         child: Text(
                           brand,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12.5,
+                            fontSize: 12.2,
                             fontWeight: FontWeight.w800,
+                            height: 1.15,
                             color: theme.text,
                           ),
                         ),
@@ -1327,7 +1374,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                       Icon(
                         Icons.chevron_right_rounded,
                         size: 16,
-                        color: theme.textSecondary.withValues(alpha: 0.6),
+                        color: theme.textSecondary.withValues(alpha: 0.65),
                       ),
                     ],
                   ),
@@ -1814,42 +1861,71 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
 
   Widget _buildRemoteChassisHeader(StationeryTheme theme) {
     final bool isDark = theme.isDark;
+    final activeMode = _backendConfig.controlTransport;
+    final IconData transportIcon = switch (activeMode) {
+      IrControlTransport.auto => Icons.auto_awesome_rounded,
+      IrControlTransport.irBlaster => _hwStatus.hasOtgDongle
+          ? Icons.usb_rounded
+          : Icons.settings_remote_rounded,
+      IrControlTransport.wifi => Icons.wifi_rounded,
+      IrControlTransport.bluetooth => Icons.bluetooth_rounded,
+      IrControlTransport.api => Icons.api_rounded,
+    };
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          AnimatedBuilder(
-            animation: _ledPulseCtrl,
-            builder: (context, _) {
-              final double pulse = _ledPulseCtrl.isAnimating
-                  ? math.sin(_ledPulseCtrl.value * math.pi)
-                  : 0.0;
-              final Color ledColor = _lastTxResult?.ok == true
-                  ? const Color(0xFF10B981)
-                  : theme.primary;
-              return Container(
-                width: 44,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: pulse > 0.05
-                      ? ledColor
-                      : (isDark
-                          ? Colors.white.withValues(alpha: 0.12)
-                          : theme.border),
-                  borderRadius: BorderRadius.circular(99),
-                  boxShadow: pulse > 0.05
-                      ? [
-                          BoxShadow(
-                            color: ledColor.withValues(alpha: 0.85 * pulse),
-                            blurRadius: 12 * pulse,
-                            spreadRadius: 2 * pulse,
-                          ),
-                        ]
-                      : null,
-                ),
-              );
-            },
+          const SizedBox(width: 28),
+          Expanded(
+            child: Center(
+              child: AnimatedBuilder(
+                animation: _ledPulseCtrl,
+                builder: (context, _) {
+                  final double pulse = _ledPulseCtrl.isAnimating
+                      ? math.sin(_ledPulseCtrl.value * math.pi)
+                      : 0.0;
+                  final Color ledColor = _lastTxResult?.ok == true
+                      ? const Color(0xFF10B981)
+                      : theme.primary;
+                  return Container(
+                    width: 48,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: pulse > 0.05
+                          ? ledColor
+                          : (isDark
+                              ? Colors.white.withValues(alpha: 0.14)
+                              : theme.border),
+                      borderRadius: BorderRadius.circular(99),
+                      boxShadow: pulse > 0.05
+                          ? [
+                              BoxShadow(
+                                color: ledColor.withValues(alpha: 0.85 * pulse),
+                                blurRadius: 12 * pulse,
+                                spreadRadius: 2 * pulse,
+                              ),
+                            ]
+                          : null,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+          Container(
+            width: 28,
+            height: 24,
+            decoration: BoxDecoration(
+              color: theme.lavenderBubble,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: theme.border),
+            ),
+            child: Icon(
+              transportIcon,
+              size: 13.5,
+              color: theme.primary,
+            ),
           ),
         ],
       ),
@@ -1996,7 +2072,9 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                 upBtn: volUp,
                 downBtn: volDown,
                 upIcon: Icons.add_rounded,
+                upPressedIcon: Icons.volume_up_rounded,
                 downIcon: Icons.remove_rounded,
+                downPressedIcon: Icons.volume_down_rounded,
               ),
               _dPadCluster(
                 theme: theme,
@@ -2016,7 +2094,9 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                 upBtn: chUp,
                 downBtn: chDown,
                 upIcon: Icons.keyboard_arrow_up_rounded,
+                upPressedIcon: Icons.keyboard_double_arrow_up_rounded,
                 downIcon: Icons.keyboard_arrow_down_rounded,
+                downPressedIcon: Icons.keyboard_double_arrow_down_rounded,
               ),
             ],
           ),
@@ -2436,10 +2516,16 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                   builder: (active) => Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        active ? Icons.expand_more_rounded : Icons.remove_rounded,
-                        size: 23,
-                        color: active ? theme.primary : theme.text,
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 130),
+                        child: Icon(
+                          active
+                              ? Icons.expand_more_rounded
+                              : Icons.remove_rounded,
+                          key: ValueKey<bool>(active),
+                          size: active ? 25 : 23,
+                          color: active ? theme.primary : theme.text,
+                        ),
                       ),
                       Text(
                         'Temp -',
@@ -2508,10 +2594,16 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                   builder: (active) => Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        active ? Icons.expand_less_rounded : Icons.add_rounded,
-                        size: 23,
-                        color: active ? theme.primary : theme.text,
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 130),
+                        child: Icon(
+                          active
+                              ? Icons.expand_less_rounded
+                              : Icons.add_rounded,
+                          key: ValueKey<bool>(active),
+                          size: active ? 25 : 23,
+                          color: active ? theme.primary : theme.text,
+                        ),
                       ),
                       Text(
                         'Temp +',
@@ -2546,13 +2638,21 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                       'Mode ${m.toUpperCase()}',
                       keyId: 'ac_mode_$m',
                     ),
-                    builder: (_) => Column(
+                    builder: (active) => Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          modeIcon(m),
-                          size: 14,
-                          color: sel ? Colors.white : theme.primary,
+                        AnimatedScale(
+                          scale: active ? 1.2 : 1.0,
+                          duration: const Duration(milliseconds: 110),
+                          child: Icon(
+                            (active && !sel)
+                                ? Icons.bolt_rounded
+                                : modeIcon(m),
+                            size: 14.5,
+                            color: sel
+                                ? Colors.white
+                                : (active ? theme.primary : theme.primary),
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -2589,12 +2689,29 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                       'Fan ${f.toUpperCase()}',
                       keyId: 'ac_fan_$f',
                     ),
-                    builder: (_) => Text(
-                      f.toUpperCase(),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: sel ? Colors.white : theme.text,
+                    builder: (active) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (active) ...[
+                            Icon(
+                              Icons.air_rounded,
+                              size: 11,
+                              color: sel ? Colors.white : theme.primary,
+                            ),
+                            const SizedBox(width: 2),
+                          ],
+                          Text(
+                            f.toUpperCase(),
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: sel ? Colors.white : theme.text,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -2856,36 +2973,37 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             children: colorPairs.map((pair) {
               final btn = pair.$1!;
               final col = pair.$2;
-              final isSel = _activeLedColorRole == btn.role;
+              final String colorKeyId = 'led_${btn.role}';
+              final bool isSel = _activeLedColorRole == btn.role;
               final fg = col.computeLuminance() > 0.65
                   ? const Color(0xFF111827)
                   : Colors.white;
-              return BouncyTap(
-                onTap: () => _blastButton(btn, keyId: 'led_${btn.role}'),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  decoration: BoxDecoration(
-                    color: col,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isSel
-                          ? Colors.white
-                          : Colors.black.withValues(alpha: 0.14),
-                      width: isSel ? 2.4 : 1.0,
-                    ),
-                  ),
-                  child: Center(
-                    child: isSel
-                        ? Icon(Icons.check_rounded, size: 20, color: fg)
-                        : Text(
-                            btn.label,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: fg,
-                            ),
+              return _IrTactileKey(
+                theme: theme,
+                accent: fg,
+                fillColor: col,
+                isHighlighted: isSel || _lastPressedKeyId == colorKeyId,
+                borderRadius: 14,
+                height: 44,
+                onTap: () => _blastButton(btn, keyId: colorKeyId),
+                builder: (active) => AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 130),
+                  child: (active || isSel)
+                      ? Icon(
+                          Icons.check_rounded,
+                          key: const ValueKey('led_check'),
+                          size: 20,
+                          color: fg,
+                        )
+                      : Text(
+                          btn.label,
+                          key: ValueKey('led_${btn.label}'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: fg,
                           ),
-                  ),
+                        ),
                 ),
               );
             }).toList(),
@@ -2985,9 +3103,10 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
       iconColor = const Color(0xFF10B981);
       icon = Icons.cloud_done_rounded;
     } else {
-      message = tx.error?.isNotEmpty == true
-          ? tx.error!
-          : 'Preview "${tx.buttonLabel}"';
+      final err = tx.error?.trim() ?? '';
+      message = (err.isNotEmpty && err.length <= 36)
+          ? err
+          : 'Preview · ${tx.buttonLabel}';
       iconColor = const Color(0xFFF59E0B);
       icon = Icons.info_outline_rounded;
     }
@@ -4022,29 +4141,25 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                               ),
                               const SizedBox(width: 9),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      dev.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: theme.text,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${dev.category} · ${dev.isPaired ? "Paired" : "Nearby"}',
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 10.5,
-                                        color: theme.textSecondary,
-                                      ),
-                                    ),
-                                  ],
+                                child: Text(
+                                  dev.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: theme.text,
+                                  ),
                                 ),
                               ),
+                              if (dev.isPaired) ...[
+                                Icon(
+                                  Icons.link_rounded,
+                                  size: 14,
+                                  color: theme.textSecondary,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
                               BouncyTap(
                                 onTap: connecting
                                     ? null
@@ -4474,9 +4589,20 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                             key: const ValueKey('ir_api_save_btn'),
                             onTap: () async {
                               final navigator = Navigator.of(ctx);
+                              final bool noLocalHardware =
+                                  !(_hwStatus.hasIrEmitter && _hwStatus.synced) &&
+                                      !_backendConfig.hasActiveWifiDevice &&
+                                      !(_btStatus.isConnected ||
+                                          _backendConfig
+                                              .hasActiveBluetoothDevice);
+                              final trimmedUrl = urlCtrl.text.trim();
                               final finalCfg = draft.copyWith(
-                                customApiUrl: urlCtrl.text.trim(),
+                                customApiUrl: trimmedUrl,
                                 customApiKey: keyCtrl.text.trim(),
+                                controlTransport: (trimmedUrl.isNotEmpty &&
+                                        noLocalHardware)
+                                    ? IrControlTransport.api
+                                    : draft.controlTransport,
                               );
                               await _service.saveBackendConfig(finalCfg);
                               if (!mounted) return;
@@ -4741,10 +4867,20 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                     scale: active ? 1.18 : 1.0,
                     duration: const Duration(milliseconds: 110),
                     curve: Curves.easeOutBack,
-                    child: Icon(
-                      displayIcon,
-                      size: compact ? 16 : 19,
-                      color: fg,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 140),
+                      transitionBuilder: (child, anim) => ScaleTransition(
+                        scale: anim,
+                        child: FadeTransition(opacity: anim, child: child),
+                      ),
+                      child: Icon(
+                        displayIcon,
+                        key: ValueKey<String>(
+                          '${keyId}_${displayIcon.codePoint}',
+                        ),
+                        size: compact ? 16 : 19,
+                        color: fg,
+                      ),
                     ),
                   ),
                   if (active)
@@ -4765,6 +4901,13 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                 ],
               ),
               if (!compact) const SizedBox(width: 6),
+            ] else if (active) ...[
+              Icon(
+                Icons.bolt_rounded,
+                size: 12.5,
+                color: (fill && enabled) ? Colors.white : effectiveAccent,
+              ),
+              const SizedBox(width: 2),
             ],
             if (displayIcon == null || !compact)
               Flexible(
@@ -4795,7 +4938,9 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     required IrSignalButton? upBtn,
     required IrSignalButton? downBtn,
     required IconData upIcon,
+    IconData? upPressedIcon,
     required IconData downIcon,
+    IconData? downPressedIcon,
   }) {
     final bool upLit = _lastPressedKeyId == upId;
     final bool downLit = _lastPressedKeyId == downId;
@@ -4833,35 +4978,43 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                   ? () => _startRepeatableHold(upBtn, upId)
                   : null,
               onLongPressEnd: _stopRepeatableHold,
-              builder: (active) => AnimatedSlide(
-                offset: active ? const Offset(0, -0.14) : Offset.zero,
-                duration: const Duration(milliseconds: 110),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AnimatedScale(
-                      scale: active ? 1.2 : 1.0,
-                      duration: const Duration(milliseconds: 110),
-                      child: Icon(
-                        upIcon,
-                        size: 24,
-                        color: upBtn == null
-                            ? theme.textSecondary.withValues(alpha: 0.4)
-                            : (active ? theme.primary : theme.text),
-                      ),
-                    ),
-                    if (active)
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: theme.primary,
-                          shape: BoxShape.circle,
+              builder: (active) {
+                final shownUp =
+                    (active && upPressedIcon != null) ? upPressedIcon : upIcon;
+                return AnimatedSlide(
+                  offset: active ? const Offset(0, -0.14) : Offset.zero,
+                  duration: const Duration(milliseconds: 110),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedScale(
+                        scale: active ? 1.2 : 1.0,
+                        duration: const Duration(milliseconds: 110),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 130),
+                          child: Icon(
+                            shownUp,
+                            key: ValueKey<int>(shownUp.codePoint),
+                            size: 24,
+                            color: upBtn == null
+                                ? theme.textSecondary.withValues(alpha: 0.4)
+                                : (active ? theme.primary : theme.text),
+                          ),
                         ),
                       ),
-                  ],
-                ),
-              ),
+                      if (active)
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: theme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
           Container(
@@ -4895,35 +5048,44 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                   ? () => _startRepeatableHold(downBtn, downId)
                   : null,
               onLongPressEnd: _stopRepeatableHold,
-              builder: (active) => AnimatedSlide(
-                offset: active ? const Offset(0, 0.14) : Offset.zero,
-                duration: const Duration(milliseconds: 110),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (active)
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: theme.primary,
-                          shape: BoxShape.circle,
+              builder: (active) {
+                final shownDown = (active && downPressedIcon != null)
+                    ? downPressedIcon
+                    : downIcon;
+                return AnimatedSlide(
+                  offset: active ? const Offset(0, 0.14) : Offset.zero,
+                  duration: const Duration(milliseconds: 110),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (active)
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: theme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      AnimatedScale(
+                        scale: active ? 1.2 : 1.0,
+                        duration: const Duration(milliseconds: 110),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 130),
+                          child: Icon(
+                            shownDown,
+                            key: ValueKey<int>(shownDown.codePoint),
+                            size: 24,
+                            color: downBtn == null
+                                ? theme.textSecondary.withValues(alpha: 0.4)
+                                : (active ? theme.primary : theme.text),
+                          ),
                         ),
                       ),
-                    AnimatedScale(
-                      scale: active ? 1.2 : 1.0,
-                      duration: const Duration(milliseconds: 110),
-                      child: Icon(
-                        downIcon,
-                        size: 24,
-                        color: downBtn == null
-                            ? theme.textSecondary.withValues(alpha: 0.4)
-                            : (active ? theme.primary : theme.text),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -4965,6 +5127,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
               up,
               'dpad_up',
               Icons.keyboard_arrow_up_rounded,
+              Icons.keyboard_double_arrow_up_rounded,
               const Offset(0, -0.18),
             ),
           ),
@@ -4975,6 +5138,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
               down,
               'dpad_down',
               Icons.keyboard_arrow_down_rounded,
+              Icons.keyboard_double_arrow_down_rounded,
               const Offset(0, 0.18),
             ),
           ),
@@ -4985,6 +5149,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
               left,
               'dpad_left',
               Icons.keyboard_arrow_left_rounded,
+              Icons.keyboard_double_arrow_left_rounded,
               const Offset(-0.18, 0),
             ),
           ),
@@ -4995,6 +5160,7 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
               right,
               'dpad_right',
               Icons.keyboard_arrow_right_rounded,
+              Icons.keyboard_double_arrow_right_rounded,
               const Offset(0.18, 0),
             ),
           ),
@@ -5014,13 +5180,26 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
             builder: (active) => Stack(
               alignment: Alignment.center,
               children: [
-                Text(
-                  ok?.label ?? 'OK',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                    color: ok != null ? Colors.white : theme.textSecondary,
-                  ),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 130),
+                  child: active
+                      ? const Icon(
+                          Icons.check_rounded,
+                          key: ValueKey('ok_check'),
+                          size: 22,
+                          color: Colors.white,
+                        )
+                      : Text(
+                          ok?.label ?? 'OK',
+                          key: const ValueKey('ok_label'),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            color: ok != null
+                                ? Colors.white
+                                : theme.textSecondary,
+                          ),
+                        ),
                 ),
                 if (active)
                   Container(
@@ -5047,10 +5226,12 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
     IrSignalButton? btn,
     String keyId,
     IconData icon,
+    IconData pressedIcon,
     Offset nudge,
   ) {
     final bool lit = _lastPressedKeyId == keyId;
     return _IrTactileKey(
+      key: ValueKey('ir_btn_$keyId'),
       enabled: btn != null,
       isHighlighted: lit,
       accent: theme.primary,
@@ -5066,12 +5247,16 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
         child: AnimatedScale(
           scale: active ? 1.24 : 1.0,
           duration: const Duration(milliseconds: 110),
-          child: Icon(
-            icon,
-            size: 27,
-            color: btn == null
-                ? theme.textSecondary.withValues(alpha: 0.35)
-                : (active ? theme.primary : theme.text),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 130),
+            child: Icon(
+              active ? pressedIcon : icon,
+              key: ValueKey<bool>(active),
+              size: 27,
+              color: btn == null
+                  ? theme.textSecondary.withValues(alpha: 0.35)
+                  : (active ? theme.primary : theme.text),
+            ),
           ),
         ),
       ),

@@ -261,6 +261,17 @@ data: 9000 4500 560 560 560 1690 560
     expect(txCalls.last['buttonLabel'], 'Power');
     expect(find.text('Sent "Power" via IR Sensor'), findsOneWidget);
 
+    // Rocker VOL+ and D-Pad OK show pressed icon morph feedback on click
+    await tester.tap(find.byKey(const ValueKey('ir_btn_vol_up')));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byIcon(Icons.volume_up_rounded), findsAtLeastNWidgets(1));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ir_btn_ok')));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byIcon(Icons.check_rounded), findsAtLeastNWidgets(1));
+    await tester.pumpAndSettle();
+
     // Save remote
     await tester.tap(find.byKey(const ValueKey('ir_save_active_btn')));
     await tester.pumpAndSettle();
@@ -364,12 +375,13 @@ data: 9000 4500 560 560 560 1690 560
     );
     await tester.pumpAndSettle();
 
-    // Upgraded warning shown + USB OTG Dongle + Wi-Fi + Bluetooth + Continue button
+    // Upgraded warning shown + USB OTG Dongle + Wi-Fi + Bluetooth + API + Continue button
     expect(find.byKey(const ValueKey('ir_warning_view')), findsOneWidget);
     expect(find.text('No IR Sensor Found'), findsOneWidget);
     expect(find.text('USB-C IR Blaster'), findsOneWidget);
     expect(find.byKey(const ValueKey('ir_warning_wifi_btn')), findsOneWidget);
     expect(find.byKey(const ValueKey('ir_warning_bt_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ir_warning_api_btn')), findsOneWidget);
     expect(find.byKey(const ValueKey('ir_warning_continue_btn')), findsOneWidget);
 
     // Connect OTG dongle -> transitions directly into main IR Remote options
