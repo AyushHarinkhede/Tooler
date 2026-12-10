@@ -52,7 +52,7 @@ class AppUpdateService extends ChangeNotifier {
   bool _isSavingToFiles = false;
   String _lastSavedFilesLocation = '';
   String _commitSha = '';
-  String _sourceLabel = 'main/Tooler.apk';
+  String _sourceLabel = 'Official Build';
   bool _hasCheckedRemote = false;
   bool _isCheckingRemote = false;
   bool _updateAvailable = false;
@@ -118,7 +118,7 @@ class AppUpdateService extends ChangeNotifier {
     }
     _speedBytesPerSec = (event['speedBytesPerSec'] as num?)?.toInt() ?? 0;
     _etaSeconds = (event['etaSeconds'] as num?)?.toInt() ?? -1;
-    _message = (event['message'] as String?) ?? '';
+    _message = _sanitizeUiMessage((event['message'] as String?) ?? '');
     _apkPath = (event['apkPath'] as String?) ?? _apkPath;
 
     final curName = event['currentVersionName'] as String?;
@@ -312,7 +312,7 @@ class AppUpdateService extends ChangeNotifier {
     _receivedBytes = 0;
     _speedBytesPerSec = 0;
     _etaSeconds = -1;
-    _message = 'Connecting to GitHub repository...';
+    _message = 'Checking for latest update...';
     notifyListeners();
 
     try {
@@ -327,7 +327,7 @@ class AppUpdateService extends ChangeNotifier {
     } catch (e) {
       _status = AppUpdateStatus.error;
       _progress = 0.0;
-      _message = 'Failed to start update: $e';
+      _message = _sanitizeUiMessage('Failed to start update: $e');
       notifyListeners();
       return false;
     }
@@ -479,6 +479,26 @@ class AppUpdateService extends ChangeNotifier {
     return speedStr.isNotEmpty ? speedStr : etaStr;
   }
 
+  static String _sanitizeUiMessage(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('github') ||
+        lower.contains('githubusercontent') ||
+        lower.contains('ayushharinkhede') ||
+        lower.contains('http://') ||
+        lower.contains('https://')) {
+      if (lower.contains('host') ||
+          lower.contains('connect') ||
+          lower.contains('timeout') ||
+          lower.contains('reach')) {
+        return 'Update server unreachable. Check your internet and try again.';
+      }
+      return 'Unable to fetch update package. Please retry.';
+    }
+    return trimmed;
+  }
+
   @visibleForTesting
   void resetForTest() {
     _eventSub?.cancel();
@@ -503,7 +523,7 @@ class AppUpdateService extends ChangeNotifier {
     _isSavingToFiles = false;
     _lastSavedFilesLocation = '';
     _commitSha = '';
-    _sourceLabel = 'main/Tooler.apk';
+    _sourceLabel = 'Official Build';
     _hasCheckedRemote = false;
     _isCheckingRemote = false;
     _updateAvailable = false;

@@ -30,12 +30,15 @@ import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -87,7 +90,8 @@ class ToolerAppUpdater(
         val versionName: String,
         val versionCode: Long,
         val commitSha: String,
-        val sourceLabel: String
+        val sourceLabel: String,
+        val candidateUrls: List<String> = emptyList()
     )
 
     private var activityRef: WeakReference<Activity>? = activity?.let { WeakReference(it) }
@@ -105,6 +109,9 @@ class ToolerAppUpdater(
 
     @Volatile
     private var cachedSource: ApkSource? = null
+
+    @Volatile
+    private var lastSourceResolvedAtMs: Long = 0L
 
     @Volatile
     var progressSink: EventChannel.EventSink? = null
@@ -353,8 +360,8 @@ class ToolerAppUpdater(
             "remoteVersionName" to (source?.versionName ?: ""),
             "remoteVersionCode" to (source?.versionCode ?: 0L),
             "commitSha" to (source?.commitSha ?: ""),
-            "sourceLabel" to (source?.sourceLabel ?: "main/Tooler.apk"),
-            "message" to message,
+            "sourceLabel" to (source?.sourceLabel ?: "Official Build"),
+            "message" to sanitizeUserError(message, message),
             "apkPath" to apkPath
         )
         mainHandler.post {
@@ -668,6 +675,7 @@ class ToolerAppUpdater(
                 val src = resolveLatestApkSource()
                 if (src != null) {
                     cachedSource = src
+                    lastSourceResolvedAtMs = System.currentTimeMillis()
                 }
                 val (curName, curCode) = currentPkgVersion()
                 val res = buildMetaMap(
@@ -675,7 +683,7 @@ class ToolerAppUpdater(
                     curName = curName,
                     curCode = curCode,
                     ok = src != null,
-                    error = if (src == null) "Could not locate Tooler.apk on GitHub" else ""
+                    error = if (src == null) "Could not locate latest update package" else ""
                 )
                 mainHandler.post { onComplete(res) }
             } catch (e: Exception) {
@@ -685,13 +693,35 @@ class ToolerAppUpdater(
                     curName = curName,
                     curCode = curCode,
                     ok = false,
-                    error = e.message ?: "Unable to reach GitHub"
+                    error = sanitizeUserError(e.message, "Unable to check for updates")
                 )
                 mainHandler.post { onComplete(res) }
             } finally {
                 isCheckingMeta.set(false)
             }
         }
+    }
+
+    private fun sanitizeUserError(raw: String?, fallback: String): String {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return fallback
+        val lower = text.lowercase(Locale.ROOT)
+        if (lower.contains("github") ||
+            lower.contains("githubusercontent") ||
+            lower.contains("ayushharinkhede") ||
+            lower.contains("http://") ||
+            lower.contains("https://")
+        ) {
+            return when {
+                lower.contains("unable to resolve host") ||
+                    lower.contains("unknownhost") ||
+                    lower.contains("failed to connect") ||
+                    lower.contains("timeout") ->
+                    "Network connection unavailable. Check internet and try again."
+                else -> fallback
+            }
+        }
+        return text
     }
 
     private fun buildMetaMap(
@@ -717,7 +747,7 @@ class ToolerAppUpdater(
             "localApkBytes" to localBytes,
             "localApkSource" to localSource,
             "commitSha" to (src?.commitSha ?: ""),
-            "sourceLabel" to (src?.sourceLabel ?: "main/Tooler.apk"),
+            "sourceLabel" to (src?.sourceLabel ?: "Official Build"),
             "updateAvailable" to updateAvailable,
             "error" to error
         )
@@ -741,15 +771,22 @@ class ToolerAppUpdater(
         thread(name = "ToolerAppUpdater", isDaemon = true) {
             var tempFile: File? = null
             try {
-                emitState(
-                    status = "checking",
-                    progress = 0.0,
-                    message = "Checking GitHub repo ($REPO_OWNER/$REPO_NAME)..."
-                )
+                val recentCached = cachedSource
+                val useFreshCache = recentCached != null &&
+                    (System.currentTimeMillis() - lastSourceResolvedAtMs) in 0L..35_000L
 
-                val resolvedSource = resolveLatestApkSource()
-                if (resolvedSource != null) {
-                    cachedSource = resolvedSource
+                val resolvedSource = if (useFreshCache) {
+                    recentCached
+                } else {
+                    emitState(
+                        status = "checking",
+                        progress = 0.0,
+                        message = "Checking latest update..."
+                    )
+                    resolveLatestApkSource()?.also {
+                        cachedSource = it
+                        lastSourceResolvedAtMs = System.currentTimeMillis()
+                    }
                 }
 
                 if (cancelRequested.get()) {
@@ -773,7 +810,7 @@ class ToolerAppUpdater(
                         versionName = localUpgrade.versionName.ifBlank { resolvedSource?.versionName ?: "" },
                         versionCode = localUpgrade.versionCode,
                         commitSha = resolvedSource?.commitSha ?: "",
-                        sourceLabel = localUpgrade.label
+                        sourceLabel = "Device Cache"
                     )
                     cachedSource = src
                     pendingInstallApkPath = staged.absolutePath
@@ -782,7 +819,7 @@ class ToolerAppUpdater(
                         progress = 1.0,
                         receivedBytes = staged.length(),
                         totalBytes = staged.length(),
-                        message = "Synced ${localUpgrade.label} • Launching Installer...",
+                        message = "Package verified • Launching Installer...",
                         apkPath = staged.absolutePath,
                         source = src
                     )
@@ -794,7 +831,7 @@ class ToolerAppUpdater(
 
                 val source = resolvedSource
                     ?: throw IllegalStateException(
-                        "Tooler.apk was not found in github.com/$REPO_OWNER/$REPO_NAME or device Files."
+                        "Update package is unavailable right now. Please check internet and retry."
                     )
 
                 val totalExpected = source.totalBytes
@@ -803,7 +840,7 @@ class ToolerAppUpdater(
                     progress = 0.0,
                     receivedBytes = 0L,
                     totalBytes = totalExpected,
-                    message = "Starting download from ${source.sourceLabel}...",
+                    message = "Starting package download...",
                     source = source
                 )
 
@@ -811,47 +848,182 @@ class ToolerAppUpdater(
                 tempFile = File(updatesDir, "Tooler.apk.part")
                 if (tempFile.exists()) tempFile.delete()
 
-                val bustedUrl = appendCacheBuster(source.url)
-                val conn = openWithRedirects(bustedUrl, "GET")
-                activeConnection = conn
+                val urlsToTry = (listOf(source.url) + source.candidateUrls)
+                    .filter { it.isNotBlank() }
+                    .distinct()
 
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    conn.disconnect()
-                    throw IllegalStateException("GitHub download returned HTTP $code")
-                }
-
-                val mime = conn.contentType?.lowercase(Locale.ROOT) ?: ""
-                if (mime.contains("text/html")) {
-                    conn.disconnect()
-                    throw IllegalStateException("GitHub returned a web page instead of Tooler.apk")
-                }
-
-                val streamLength = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    conn.contentLengthLong
-                } else {
-                    conn.contentLength.toLong()
-                }
-                val totalBytes = if (streamLength > 0L) streamLength else totalExpected
-
-                emitState(
-                    status = "downloading",
-                    progress = 0.0,
-                    receivedBytes = 0L,
-                    totalBytes = totalBytes,
-                    message = "Downloading Tooler.apk from GitHub...",
+                val (received, totalBytes) = downloadWithResumeAndFallback(
+                    urls = urlsToTry,
+                    tempFile = tempFile,
+                    expectedTotalBytes = totalExpected,
                     source = source
                 )
 
-                var received = 0L
-                var lastEmitNs = System.nanoTime()
-                var lastEmitBytes = 0L
-                var smoothedSpeedBps = 0.0
+                if (cancelRequested.get()) {
+                    throw InterruptedException("Canceled by user")
+                }
 
+                val finalExpectedBytes = if (totalBytes > 0L) totalBytes else received
+                if (totalBytes > 0L && received != totalBytes) {
+                    throw IllegalStateException(
+                        "Incomplete download ($received / $totalBytes bytes). Check internet and retry."
+                    )
+                }
+
+                emitState(
+                    status = "verifying",
+                    progress = 1.0,
+                    receivedBytes = received,
+                    totalBytes = finalExpectedBytes,
+                    message = "Verifying APK integrity...",
+                    source = source
+                )
+
+                val verifiedMeta = verifyDownloadedApk(tempFile)
+                val updatedSource = source.copy(
+                    totalBytes = received,
+                    versionName = verifiedMeta.first ?: source.versionName,
+                    versionCode = verifiedMeta.second ?: source.versionCode
+                )
+                cachedSource = updatedSource
+
+                emitState(
+                    status = "replacing",
+                    progress = 1.0,
+                    receivedBytes = received,
+                    totalBytes = received,
+                    message = "Replacing previous package file...",
+                    source = updatedSource
+                )
+
+                deleteOldApkFiles(updatesDir, excludeFile = tempFile)
+
+                val finalApk = File(updatesDir, APK_FILE_NAME)
+                if (finalApk.exists()) finalApk.delete()
+                if (!tempFile.renameTo(finalApk)) {
+                    BufferedInputStream(FileInputStream(tempFile), 131072).use { inp ->
+                        FileOutputStream(finalApk).use { out ->
+                            val copyBuf = ByteArray(131072)
+                            var r: Int
+                            while (inp.read(copyBuf).also { r = it } != -1) {
+                                out.write(copyBuf, 0, r)
+                            }
+                            out.flush()
+                        }
+                    }
+                    tempFile.delete()
+                }
+
+                pendingInstallApkPath = finalApk.absolutePath
+
+                emitState(
+                    status = "ready",
+                    progress = 1.0,
+                    receivedBytes = received,
+                    totalBytes = received,
+                    message = "Verified v${updatedSource.versionName} • Launching Installer...",
+                    apkPath = finalApk.absolutePath,
+                    source = updatedSource
+                )
+
+                mainHandler.post {
+                    triggerSystemInstallInternal(finalApk, received, updatedSource)
+                }
+            } catch (_: InterruptedException) {
+                if (tempFile != null && tempFile.exists()) {
+                    try { tempFile.delete() } catch (_: Exception) {}
+                }
+                emitState(
+                    status = "idle",
+                    progress = 0.0,
+                    receivedBytes = 0L,
+                    message = "Download canceled."
+                )
+            } catch (e: Exception) {
+                if (tempFile != null && tempFile.exists()) {
+                    try { tempFile.delete() } catch (_: Exception) {}
+                }
+                emitState(
+                    status = "error",
+                    progress = 0.0,
+                    message = sanitizeUserError(e.message, "Update failed. Check connection and retry.")
+                )
+            } finally {
+                activeConnection = null
+                isBusy.set(false)
+            }
+        }
+    }
+
+    private fun downloadWithResumeAndFallback(
+        urls: List<String>,
+        tempFile: File,
+        expectedTotalBytes: Long,
+        source: ApkSource
+    ): Pair<Long, Long> {
+        var totalBytes = expectedTotalBytes
+        var received = 0L
+        var lastError: Exception? = null
+        var lastEmitNs = System.nanoTime()
+        var lastEmitBytes = 0L
+        var smoothedSpeedBps = 0.0
+
+        val activeList = urls.ifEmpty { MAIN_BRANCH_RAW_URLS }
+        for (urlIdx in activeList.indices) {
+            val baseUrl = activeList[urlIdx]
+            var retriesOnUrl = 0
+            while (retriesOnUrl < 2) {
+                if (cancelRequested.get()) {
+                    throw InterruptedException("Canceled by user")
+                }
+                val tryResume = retriesOnUrl > 0 && received > 0L
+                val bustedUrl = appendCacheBuster(baseUrl)
+                var conn: HttpURLConnection? = null
                 try {
-                    BufferedInputStream(conn.inputStream, 65536).use { input ->
-                        FileOutputStream(tempFile).use { output ->
-                            val buf = ByteArray(32768)
+                    conn = openWithRedirects(
+                        startUrl = bustedUrl,
+                        method = "GET",
+                        rangeHeader = if (tryResume) "bytes=$received-" else null,
+                        timeoutMs = 15000
+                    )
+                    activeConnection = conn
+
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        throw IllegalStateException("Update download returned HTTP $code")
+                    }
+
+                    val mime = conn.contentType?.lowercase(Locale.ROOT) ?: ""
+                    if (mime.contains("text/html")) {
+                        throw IllegalStateException("Invalid update response received.")
+                    }
+
+                    val isPartial = tryResume && code == HttpURLConnection.HTTP_PARTIAL
+                    if (!isPartial) {
+                        received = 0L
+                        lastEmitBytes = 0L
+                        val streamLength = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                            conn.contentLengthLong
+                        } else {
+                            conn.contentLength.toLong()
+                        }
+                        if (streamLength > 0L) {
+                            totalBytes = streamLength
+                        }
+                    }
+
+                    emitState(
+                        status = "downloading",
+                        progress = if (totalBytes > 0L) (received.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0) else 0.0,
+                        receivedBytes = received,
+                        totalBytes = totalBytes,
+                        message = "Downloading update package...",
+                        source = source
+                    )
+
+                    BufferedInputStream(conn.inputStream, 262144).use { input ->
+                        FileOutputStream(tempFile, isPartial).use { output ->
+                            val buf = ByteArray(131072)
                             var n: Int
                             while (input.read(buf).also { n = it } != -1) {
                                 if (cancelRequested.get()) {
@@ -862,7 +1034,7 @@ class ToolerAppUpdater(
 
                                 val nowNs = System.nanoTime()
                                 val deltaNs = nowNs - lastEmitNs
-                                if (deltaNs >= 100_000_000L) {
+                                if (deltaNs >= 90_000_000L) {
                                     val secs = deltaNs / 1_000_000_000.0
                                     val instantBps = if (secs > 0.0) {
                                         (received - lastEmitBytes) / secs
@@ -897,110 +1069,38 @@ class ToolerAppUpdater(
                                         totalBytes = totalBytes,
                                         speedBytesPerSec = speedLong,
                                         etaSeconds = eta,
-                                        message = "Downloading Tooler.apk...",
+                                        message = "Downloading update package...",
                                         source = source
                                     )
                                 }
                             }
                             output.flush()
+                            try { output.fd.sync() } catch (_: Exception) {}
                         }
                     }
+
+                    if (totalBytes <= 0L || received == totalBytes) {
+                        return received to totalBytes
+                    }
+                    throw IOException("Interrupted at $received / $totalBytes bytes")
+                } catch (ie: InterruptedException) {
+                    throw ie
+                } catch (e: Exception) {
+                    lastError = e
+                    retriesOnUrl++
+                    if (retriesOnUrl >= 2 && urlIdx + 1 < activeList.size) {
+                        // Clean partial file before switching mirror URL
+                        received = 0L
+                        lastEmitBytes = 0L
+                        if (tempFile.exists()) tempFile.delete()
+                    }
                 } finally {
-                    try { conn.disconnect() } catch (_: Exception) {}
+                    try { conn?.disconnect() } catch (_: Exception) {}
                     activeConnection = null
                 }
-
-                if (cancelRequested.get()) {
-                    throw InterruptedException("Canceled by user")
-                }
-
-                val finalExpectedBytes = if (totalBytes > 0L) totalBytes else received
-                if (totalBytes > 0L && received != totalBytes) {
-                    throw IllegalStateException(
-                        "Incomplete download ($received / $totalBytes bytes). Check internet and retry."
-                    )
-                }
-
-                emitState(
-                    status = "verifying",
-                    progress = 1.0,
-                    receivedBytes = received,
-                    totalBytes = finalExpectedBytes,
-                    message = "Verifying APK signature & package manifest...",
-                    source = source
-                )
-
-                val verifiedMeta = verifyDownloadedApk(tempFile)
-                val updatedSource = source.copy(
-                    totalBytes = received,
-                    versionName = verifiedMeta.first ?: source.versionName,
-                    versionCode = verifiedMeta.second ?: source.versionCode
-                )
-                cachedSource = updatedSource
-
-                emitState(
-                    status = "replacing",
-                    progress = 1.0,
-                    receivedBytes = received,
-                    totalBytes = received,
-                    message = "Preparing clean installation package...",
-                    source = updatedSource
-                )
-
-                deleteOldApkFiles(updatesDir, excludeFile = tempFile)
-
-                val finalApk = File(updatesDir, APK_FILE_NAME)
-                if (finalApk.exists()) finalApk.delete()
-                if (!tempFile.renameTo(finalApk)) {
-                    tempFile.copyTo(finalApk, overwrite = true)
-                    tempFile.delete()
-                }
-
-                val mirroredLoc = mirrorToDownloadsFolder(finalApk, updatedSource.versionName)
-
-                pendingInstallApkPath = finalApk.absolutePath
-
-                emitState(
-                    status = "ready",
-                    progress = 1.0,
-                    receivedBytes = received,
-                    totalBytes = received,
-                    message = if (mirroredLoc.isNotEmpty()) {
-                        "Verified v${updatedSource.versionName} • Saved to $mirroredLoc • Launching Installer..."
-                    } else {
-                        "Verified v${updatedSource.versionName} • Launching Android Installer..."
-                    },
-                    apkPath = finalApk.absolutePath,
-                    source = updatedSource
-                )
-
-                mainHandler.post {
-                    triggerSystemInstallInternal(finalApk, received, updatedSource)
-                }
-            } catch (_: InterruptedException) {
-                if (tempFile != null && tempFile.exists()) {
-                    try { tempFile.delete() } catch (_: Exception) {}
-                }
-                emitState(
-                    status = "idle",
-                    progress = 0.0,
-                    receivedBytes = 0L,
-                    message = "Download canceled."
-                )
-            } catch (e: Exception) {
-                if (tempFile != null && tempFile.exists()) {
-                    try { tempFile.delete() } catch (_: Exception) {}
-                }
-                emitState(
-                    status = "error",
-                    progress = 0.0,
-                    message = e.message ?: "Update failed"
-                )
-            } finally {
-                activeConnection = null
-                isBusy.set(false)
             }
         }
+        throw (lastError ?: IllegalStateException("Update download failed. Please retry."))
     }
 
     fun launchPendingInstall(): Boolean {
@@ -1101,8 +1201,8 @@ class ToolerAppUpdater(
             val sessionId = installer.createSession(params)
             installer.openSession(sessionId).use { session ->
                 session.openWrite("tooler_base.apk", 0L, sizeBytes).use { out ->
-                    FileInputStream(apkFile).use { input ->
-                        val buffer = ByteArray(65536)
+                    BufferedInputStream(FileInputStream(apkFile), 262144).use { input ->
+                        val buffer = ByteArray(131072)
                         var read: Int
                         while (input.read(buffer).also { read = it } != -1) {
                             out.write(buffer, 0, read)
@@ -1208,56 +1308,13 @@ class ToolerAppUpdater(
         return false
     }
 
-    private fun resolveLatestApkSource(): ApkSource? {
-        val (fullSha, shortShaFromMain) = fetchLatestMainCommitSha()
-        val (pubName, pubCode) = fetchRemotePubspecVersion(fullSha)
-        val treeBlobSize = fetchTreeBlobSize(fullSha)
-        val contentsSize = fetchContentsApkSize(fullSha)
-        val authoritativeGitHubSize = when {
-            contentsSize > 65536L -> contentsSize
-            treeBlobSize > 65536L -> treeBlobSize
-            else -> -1L
-        }
-        val commitSha = if (shortShaFromMain.isNotBlank()) {
-            shortShaFromMain
-        } else {
-            fetchTreeOrCommitSha()
-        }
-
-        val candidates = buildList {
-            if (fullSha.isNotBlank()) {
-                add("https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$fullSha/$APK_FILE_NAME")
-            }
-            addAll(MAIN_BRANCH_RAW_URLS)
-        }
-
-        // 1. Probe commit-locked raw URL first (zero branch CDN lag) then branch fallbacks
-        for (candidate in candidates) {
-            val probedSize = probeApkUrlSize(appendCacheBuster(candidate))
-            if (probedSize != null) {
-                val exactSize = if (authoritativeGitHubSize > 65536L) {
-                    authoritativeGitHubSize
-                } else {
-                    probedSize
-                }
-                return ApkSource(
-                    url = candidate,
-                    totalBytes = exactSize,
-                    versionName = pubName,
-                    versionCode = pubCode,
-                    commitSha = commitSha,
-                    sourceLabel = "main/Tooler.apk"
-                )
-            }
-        }
-
-        // 2. Fallback to GitHub Releases API for Tooler.apk or any .apk asset
+    private fun fetchLatestReleaseApkSource(pubName: String, pubCode: Long): ApkSource? {
         try {
             val apiConn = openWithRedirects(
                 LATEST_RELEASE_API,
                 "GET",
                 accept = "application/vnd.github+json",
-                timeoutMs = 10000
+                timeoutMs = 7000
             )
             try {
                 if (apiConn.responseCode in 200..299) {
@@ -1280,7 +1337,8 @@ class ToolerAppUpdater(
                                     versionName = if (tag.isNotBlank()) tag else pubName,
                                     versionCode = pubCode,
                                     commitSha = "",
-                                    sourceLabel = "GitHub Release"
+                                    sourceLabel = "Release Channel",
+                                    candidateUrls = listOf(dlUrl, RELEASE_DIRECT_FALLBACK_URL)
                                 )
                             }
                             if (name.endsWith(".apk", ignoreCase = true) && dlUrl.isNotBlank() && fallbackUrl == null) {
@@ -1295,7 +1353,8 @@ class ToolerAppUpdater(
                                 versionName = if (tag.isNotBlank()) tag else pubName,
                                 versionCode = pubCode,
                                 commitSha = "",
-                                sourceLabel = "GitHub Release"
+                                sourceLabel = "Release Channel",
+                                candidateUrls = listOf(fallbackUrl, RELEASE_DIRECT_FALLBACK_URL)
                             )
                         }
                     }
@@ -1305,8 +1364,132 @@ class ToolerAppUpdater(
             }
         } catch (_: Exception) {
         }
+        return null
+    }
 
-        // 3. Final fallback release redirect URL
+    private fun resolveLatestApkSource(): ApkSource? {
+        // Phase 1 (Parallel): Fetch main commit SHA + check GitHub Releases concurrently
+        var fullSha = ""
+        var shortShaFromMain = ""
+        var releaseCandidate: ApkSource? = null
+        val phase1 = CountDownLatch(2)
+
+        thread(name = "ToolerCheckCommit", isDaemon = true) {
+            try {
+                val pair = fetchLatestMainCommitSha()
+                fullSha = pair.first
+                shortShaFromMain = pair.second
+            } finally {
+                phase1.countDown()
+            }
+        }
+        thread(name = "ToolerCheckRelease", isDaemon = true) {
+            try {
+                releaseCandidate = fetchLatestReleaseApkSource("", 0L)
+            } finally {
+                phase1.countDown()
+            }
+        }
+        try { phase1.await(8, TimeUnit.SECONDS) } catch (_: Exception) {}
+
+        // Phase 2 (Parallel): Fetch commit-locked pubspec version + tree APK size + probe commit-locked binary
+        var pubName = ""
+        var pubCode = 0L
+        var treeBlobSize = -1L
+        var contentsSize = -1L
+        var probedMainUrl: String? = null
+        var probedMainSize: Long? = null
+
+        val commitRawUrl = if (fullSha.isNotBlank()) {
+            "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$fullSha/$APK_FILE_NAME"
+        } else {
+            null
+        }
+        val orderedMainCandidates = buildList {
+            if (commitRawUrl != null) add(commitRawUrl)
+            addAll(MAIN_BRANCH_RAW_URLS)
+        }
+
+        val phase2 = CountDownLatch(3)
+        thread(name = "ToolerCheckPubspec", isDaemon = true) {
+            try {
+                val ver = fetchRemotePubspecVersion(fullSha)
+                pubName = ver.first
+                pubCode = ver.second
+            } finally {
+                phase2.countDown()
+            }
+        }
+        thread(name = "ToolerCheckTree", isDaemon = true) {
+            try {
+                treeBlobSize = fetchTreeBlobSize(fullSha)
+                if (treeBlobSize <= 65536L) {
+                    contentsSize = fetchContentsApkSize(fullSha)
+                }
+            } finally {
+                phase2.countDown()
+            }
+        }
+        thread(name = "ToolerProbeRaw", isDaemon = true) {
+            try {
+                for (candidate in orderedMainCandidates) {
+                    val sz = probeApkUrlSize(appendCacheBuster(candidate))
+                    if (sz != null) {
+                        probedMainUrl = candidate
+                        probedMainSize = sz
+                        break
+                    }
+                }
+            } finally {
+                phase2.countDown()
+            }
+        }
+        try { phase2.await(10, TimeUnit.SECONDS) } catch (_: Exception) {}
+
+        val authoritativeSize = when {
+            treeBlobSize > 65536L -> treeBlobSize
+            contentsSize > 65536L -> contentsSize
+            else -> -1L
+        }
+        val commitSha = if (shortShaFromMain.isNotBlank()) {
+            shortShaFromMain
+        } else {
+            fetchTreeOrCommitSha()
+        }
+
+        val mainUrl = probedMainUrl
+        if (mainUrl != null) {
+            val exactSize = if (authoritativeSize > 65536L) {
+                authoritativeSize
+            } else {
+                probedMainSize ?: -1L
+            }
+            val fallbackList = buildList {
+                add(mainUrl)
+                orderedMainCandidates.forEach { if (it != mainUrl) add(it) }
+                releaseCandidate?.url?.let { if (it.isNotBlank()) add(it) }
+            }
+            return ApkSource(
+                url = mainUrl,
+                totalBytes = exactSize,
+                versionName = pubName,
+                versionCode = pubCode,
+                commitSha = commitSha,
+                sourceLabel = "Official Build",
+                candidateUrls = fallbackList
+            )
+        }
+
+        // Fallback to Release API result enriched with pubspec versionCode if resolved
+        val rel = releaseCandidate
+        if (rel != null) {
+            return rel.copy(
+                versionName = rel.versionName.ifBlank { pubName },
+                versionCode = if (pubCode > 0L) pubCode else rel.versionCode
+            )
+        }
+
+        // Final fallback release redirect URL
         val releaseSize = probeApkUrlSize(appendCacheBuster(RELEASE_DIRECT_FALLBACK_URL))
         if (releaseSize != null) {
             return ApkSource(
@@ -1315,7 +1498,8 @@ class ToolerAppUpdater(
                 versionName = pubName,
                 versionCode = pubCode,
                 commitSha = "",
-                sourceLabel = "GitHub Release"
+                sourceLabel = "Release Channel",
+                candidateUrls = listOf(RELEASE_DIRECT_FALLBACK_URL)
             )
         }
         return null
@@ -1622,7 +1806,7 @@ class ToolerAppUpdater(
                 return conn
             }
         }
-        throw IllegalStateException("Too many redirects while contacting GitHub")
+        throw IllegalStateException("Too many redirects while fetching update")
     }
 
     private fun getUpdatesDirectory(): File {

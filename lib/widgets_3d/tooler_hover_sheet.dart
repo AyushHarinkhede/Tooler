@@ -31,6 +31,7 @@ class ToolerHoverSheet extends StatefulWidget {
   final bool isDirectHomeOverlay;
   final Animation<double>? sheetAnimation;
   final bool enableDockGlow;
+  final double? maxHoverHeightFraction;
 
   const ToolerHoverSheet({
     super.key,
@@ -43,6 +44,7 @@ class ToolerHoverSheet extends StatefulWidget {
     this.isDirectHomeOverlay = false,
     this.sheetAnimation,
     this.enableDockGlow = true,
+    this.maxHoverHeightFraction,
   });
 
   static Future<T?> show<T>({
@@ -295,169 +297,191 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
     final screenHeight = mq.size.height;
     final anim = widget.sheetAnimation;
 
+    final bool isCompactHover =
+        !_isFullScreen && !_isImmersive && widget.maxHoverHeightFraction != null;
+    final double compactMaxHeight = isCompactHover
+        ? math.max(
+            360.0,
+            screenHeight * widget.maxHoverHeightFraction!.clamp(0.40, 0.88),
+          )
+        : screenHeight;
+
+    final Widget backdropArea = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        SoundService().playClick();
+        _dismissSheet();
+      },
+      onVerticalDragEnd: (details) {
+        if ((details.primaryVelocity ?? 0) > 100) {
+          SoundService().playClick();
+          HapticFeedback.mediumImpact();
+          _dismissSheet();
+        }
+      },
+      child: Container(color: Colors.transparent),
+    );
+
+    final sheetContainer = Transform.translate(
+      offset: Offset(0, _dragOffsetY > 0 ? _dragOffsetY : _dragOffsetY * 0.4),
+      child: AnimatedContainer(
+        duration: _isDragging ? Duration.zero : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        width: double.infinity,
+        constraints: isCompactHover
+            ? BoxConstraints(maxHeight: compactMaxHeight)
+            : BoxConstraints(maxHeight: screenHeight),
+        decoration: BoxDecoration(
+          color: _isImmersive ? const Color(0xFFF9F1DC) : theme.bg,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular((_isFullScreen || _isImmersive) ? 0 : 32),
+          ),
+          border: Border.all(
+            color: (_isFullScreen || _isImmersive) ? Colors.transparent : theme.border,
+            width: (_isFullScreen || _isImmersive) ? 0 : 1.2,
+          ),
+          boxShadow: (_isImmersive || !widget.enableDockGlow)
+              ? null
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                    blurRadius: 28,
+                    offset: const Offset(0, -6),
+                  ),
+                ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular((_isFullScreen || _isImmersive) ? 0 : 32),
+          ),
+          child: Column(
+            mainAxisSize: isCompactHover ? MainAxisSize.min : MainAxisSize.max,
+            children: [
+              // 2.1 System Notch / Status Bar / Control Centre Clearance
+              if (!_isImmersive)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  height: _isFullScreen ? (topInset > 0 ? topInset + 6 : 28) : 4,
+                ),
+
+              // 2.2 Interactive Drag Handle Dock Bar
+              if (!_isImmersive) _buildDockBar(theme, isDark),
+
+              // 2.3 Unified Header Row: [Back Button] [Centered Title] [Balanced Spacer]
+              if (!_isImmersive)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Row(
+                    children: [
+                      // Left: Back Button (<)
+                      BouncyTap(
+                        onTap: () {
+                          SoundService().playClick();
+                          _dismissSheet();
+                        },
+                        scaleFraction: 0.90,
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: theme.cardBg,
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(color: theme.border, width: 1.2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 18,
+                              color: theme.text,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // Center: Tool Title (also supports vertical slide for Fullscreen / Hover)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onVerticalDragStart: _handleDockDragStart,
+                          onVerticalDragUpdate: _handleDockDragUpdate,
+                          onVerticalDragEnd: _handleDockDragEnd,
+                          onVerticalDragCancel: _handleDockDragCancel,
+                          child: SizedBox(
+                            height: 44,
+                            child: Center(
+                              child: Text(
+                                widget.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.4,
+                                  color: theme.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // Right spacer balancing Back Button so title sits dead-center
+                      const SizedBox(width: 44, height: 44),
+                    ],
+                  ),
+                ),
+
+              if (!_isImmersive) ...[
+                const SizedBox(height: 6),
+                Divider(color: theme.border.withValues(alpha: 0.8), height: 1),
+              ],
+
+              // 2.4 Tool's interactive content
+              if (isCompactHover)
+                Flexible(child: widget.child)
+              else
+                Expanded(child: widget.child),
+            ],
+          ),
+        ),
+      ),
+    );
+
     final sheetColumn = SafeArea(
       bottom: false,
       top: false, // Explicitly managed with topInset so full-screen edge background stays seamless
       child: Column(
         children: [
-          // Top Empty Space in Hover Mode (~topInset + 54px):
+          // Top Empty Space in Hover Mode:
           // Allows user to see live home screen and taps/swipes dismiss smoothly.
           // Collapses to 0 in full-screen or immersive mode.
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            height: (_isFullScreen || _isImmersive) ? 0 : (topInset > 0 ? topInset + 50 : 64),
-            width: double.infinity,
-            child: (_isFullScreen || _isImmersive)
-                ? const SizedBox.shrink()
-                : GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      SoundService().playClick();
-                      _dismissSheet();
-                    },
-                    onVerticalDragEnd: (details) {
-                      if ((details.primaryVelocity ?? 0) > 100) {
-                        SoundService().playClick();
-                        HapticFeedback.mediumImpact();
-                        _dismissSheet();
-                      }
-                    },
-                    child: Container(color: Colors.transparent),
-                  ),
-          ),
+          if (isCompactHover)
+            Expanded(child: backdropArea)
+          else
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              height: (_isFullScreen || _isImmersive) ? 0 : (topInset > 0 ? topInset + 50 : 64),
+              width: double.infinity,
+              child: (_isFullScreen || _isImmersive)
+                  ? const SizedBox.shrink()
+                  : backdropArea,
+            ),
 
           // Main Themed Sheet Container (100% solid opaque — zero fade blend)
-          Expanded(
-            child: Transform.translate(
-              offset: Offset(0, _dragOffsetY > 0 ? _dragOffsetY : _dragOffsetY * 0.4),
-              child: AnimatedContainer(
-                duration: _isDragging ? Duration.zero : const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: _isImmersive ? const Color(0xFFF9F1DC) : theme.bg,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular((_isFullScreen || _isImmersive) ? 0 : 32),
-                  ),
-                  border: Border.all(
-                    color: (_isFullScreen || _isImmersive) ? Colors.transparent : theme.border,
-                    width: (_isFullScreen || _isImmersive) ? 0 : 1.2,
-                  ),
-                  boxShadow: (_isImmersive || !widget.enableDockGlow)
-                      ? null
-                      : [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
-                            blurRadius: 28,
-                            offset: const Offset(0, -6),
-                          ),
-                        ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular((_isFullScreen || _isImmersive) ? 0 : 32),
-                  ),
-                  child: Column(
-                    children: [
-                      // 2.1 System Notch / Status Bar / Control Centre Clearance
-                      if (!_isImmersive)
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          height: _isFullScreen ? (topInset > 0 ? topInset + 6 : 28) : 4,
-                        ),
-
-                      // 2.2 Interactive Drag Handle Dock Bar
-                      if (!_isImmersive) _buildDockBar(theme, isDark),
-
-                      // 2.3 Unified Header Row: [Back Button] [Centered Title] [Balanced Spacer]
-                      if (!_isImmersive)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                          child: Row(
-                            children: [
-                              // Left: Back Button (<)
-                              BouncyTap(
-                                onTap: () {
-                                  SoundService().playClick();
-                                  _dismissSheet();
-                                },
-                                scaleFraction: 0.90,
-                                child: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: theme.cardBg,
-                                    borderRadius: BorderRadius.circular(13),
-                                    border: Border.all(color: theme.border, width: 1.2),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
-                                        blurRadius: 6,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Center(
-                                    child: Icon(
-                                      Icons.arrow_back_ios_new_rounded,
-                                      size: 18,
-                                      color: theme.text,
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              // Center: Tool Title (also supports vertical slide for Fullscreen / Hover)
-                              Expanded(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onVerticalDragStart: _handleDockDragStart,
-                                  onVerticalDragUpdate: _handleDockDragUpdate,
-                                  onVerticalDragEnd: _handleDockDragEnd,
-                                  onVerticalDragCancel: _handleDockDragCancel,
-                                  child: SizedBox(
-                                    height: 44,
-                                    child: Center(
-                                      child: Text(
-                                        widget.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 19,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.4,
-                                          color: theme.text,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              // Right spacer balancing Back Button so title sits dead-center
-                              const SizedBox(width: 44, height: 44),
-                            ],
-                          ),
-                        ),
-
-                      if (!_isImmersive) ...[
-                        const SizedBox(height: 6),
-                        Divider(color: theme.border.withValues(alpha: 0.8), height: 1),
-                      ],
-
-                      // 2.4 Tool's interactive content
-                      Expanded(
-                        child: widget.child,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+          if (isCompactHover)
+            sheetContainer
+          else
+            Expanded(child: sheetContainer),
         ],
       ),
     );
