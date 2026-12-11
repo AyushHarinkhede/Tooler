@@ -333,9 +333,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.61") to code
+            (pkgInfo.versionName ?: "1.0.62") to code
         } catch (_: Exception) {
-            "1.0.61" to 40014L
+            "1.0.62" to 43001L
         }
     }
 
@@ -747,6 +747,9 @@ class ToolerAppUpdater(
         error: String
     ): Map<String, Any> {
         val (localBytes, localSource) = resolveLocalApkSizeAndLabel()
+        val savedLoc = lastSavedFilesLocation.ifBlank {
+            if (localSource.startsWith("Downloads")) localSource else ""
+        }
         val updateAvailable = src != null && when {
             src.versionCode in 1 until curCode -> false
             src.versionCode > curCode -> true
@@ -761,6 +764,7 @@ class ToolerAppUpdater(
             "totalBytes" to (src?.totalBytes ?: -1L),
             "localApkBytes" to localBytes,
             "localApkSource" to localSource,
+            "savedFilesLocation" to savedLoc,
             "commitSha" to (src?.commitSha ?: ""),
             "sourceLabel" to (src?.sourceLabel ?: "Official Build"),
             "updateAvailable" to updateAvailable,

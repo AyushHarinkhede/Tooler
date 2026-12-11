@@ -42,8 +42,8 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.61';
-  int _currentVersionCode = 40014;
+  String _currentVersionName = '1.0.62';
+  int _currentVersionCode = 43001;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
   int _localApkBytes = -1;
@@ -241,6 +241,12 @@ class AppUpdateService extends ChangeNotifier {
         if (localBytes > 0) _localApkBytes = localBytes;
         final localSrc = meta['localApkSource'] as String? ?? '';
         if (localSrc.isNotEmpty) _localApkSource = localSrc;
+        final savedLoc = meta['savedFilesLocation'] as String? ?? '';
+        if (savedLoc.isNotEmpty) {
+          _lastSavedFilesLocation = savedLoc;
+        } else if (localSrc.startsWith('Downloads')) {
+          _lastSavedFilesLocation = localSrc;
+        }
         _commitSha = (meta['commitSha'] as String?) ?? _commitSha;
         _sourceLabel = (meta['sourceLabel'] as String?) ?? _sourceLabel;
         if (_remoteVersionCode > 0 && _remoteVersionCode < _currentVersionCode) {
@@ -523,8 +529,8 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.61';
-    _currentVersionCode = 40014;
+    _currentVersionName = '1.0.62';
+    _currentVersionCode = 43001;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
     _localApkBytes = -1;

@@ -9,7 +9,7 @@
   [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
   [![Android](https://img.shields.io/badge/Platform-Android%20%7C%20Web-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler)
   [![License](https://img.shields.io/badge/License-Proprietary-8B5CF6?style=for-the-badge)](LICENSE)
-  [![Version](https://img.shields.io/badge/Release-v1.0.61-10B981?style=for-the-badge)](Tooler.apk)
+  [![Version](https://img.shields.io/badge/Release-v1.0.62-10B981?style=for-the-badge)](Tooler.apk)
   [![Author](https://img.shields.io/badge/Developer-Ayush%20Harinkhede-F59E0B?style=for-the-badge)](https://github.com/AyushHarinkhede)
 
   <p align="center">
@@ -123,8 +123,8 @@ cd Tooler
 # Install dependencies
 flutter pub get
 
-# Build standalone split-ABI release APKs
-flutter build apk --release --split-per-abi --no-tree-shake-icons
+# Build standalone arm64 release APK (keeps versionCode aligned with pubspec.yaml)
+flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
 ```
 The compiled binaries are generated in `build/app/outputs/flutter-apk/`.
 
