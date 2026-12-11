@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
-import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -67,22 +66,6 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val WEATHER_CACHE_KEY = "flutter.tooler_cached_weather_telemetry_v2"
-
-        private fun getSafePrefInt(prefs: SharedPreferences, key: String, defVal: Int = 0): Int {
-            return try {
-                prefs.getInt(key, defVal)
-            } catch (_: Exception) {
-                try {
-                    prefs.getLong(key, defVal.toLong()).toInt()
-                } catch (_: Exception) {
-                    try {
-                        prefs.getString(key, null)?.toIntOrNull() ?: defVal
-                    } catch (_: Exception) {
-                        defVal
-                    }
-                }
-            }
-        }
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -244,10 +227,12 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                     if (showSteps) View.VISIBLE else View.GONE
                 )
                 if (showSteps) {
+                    ToolerStepService.loadPersistedIntoMemory(context)
+                    ToolerStepService.checkDayRolloverStatic(context)
                     val steps = if (ToolerStepService.liveTodaySteps > 0) {
                         ToolerStepService.liveTodaySteps
                     } else {
-                        getSafePrefInt(flutterPrefs, "flutter.tooler_steps_today_count_v2", 0)
+                        ToolerStepService.readPrefInt(flutterPrefs, ToolerStepService.KEY_TODAY_STEPS, 0)
                     }
                     val distKm = if (ToolerStepService.liveDistanceKm > 0) {
                         ToolerStepService.liveDistanceKm

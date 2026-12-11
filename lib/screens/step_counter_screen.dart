@@ -31,9 +31,11 @@ class StepCounterScreen extends StatefulWidget {
   State<StepCounterScreen> createState() => _StepCounterScreenState();
 }
 
-class _StepCounterScreenState extends State<StepCounterScreen> {
+class _StepCounterScreenState extends State<StepCounterScreen>
+    with WidgetsBindingObserver {
   final PedometerSensorService _pedometer = PedometerSensorService();
   StreamSubscription<int>? _stepSub;
+  bool _hasRequestedPermOnce = false;
 
   // Selected history range: '7D', '1M', '3M', '6M', '1Y'
   String _activeRange = '7D';
@@ -42,15 +44,37 @@ class _StepCounterScreenState extends State<StepCounterScreen> {
   @override
   void initState() {
     super.initState();
-    _pedometer.initialize();
-
+    WidgetsBinding.instance.addObserver(this);
     _stepSub = _pedometer.stepStream.listen((_) {
       if (mounted) setState(() {});
     });
+    _bootstrapStepTracking();
+  }
+
+  Future<void> _bootstrapStepTracking() async {
+    await _pedometer.initialize();
+    if (!mounted) return;
+    if (!_pedometer.hasPermission &&
+        _pedometer.hasStepSensor &&
+        !_hasRequestedPermOnce) {
+      _hasRequestedPermOnce = true;
+      await _pedometer.requestPermissions();
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _pedometer.refreshLiveTelemetry().then((_) {
+        if (mounted) setState(() {});
+      });
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stepSub?.cancel();
     super.dispose();
   }
@@ -141,6 +165,54 @@ class _StepCounterScreenState extends State<StepCounterScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (!_pedometer.hasPermission && _pedometer.hasStepSensor) ...[
+            BouncyTap(
+              onTap: () async {
+                SoundService().playClick();
+                await _pedometer.requestPermissions();
+                if (mounted) setState(() {});
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
+                    width: 1.2,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.directions_run_rounded,
+                      size: 18,
+                      color: Color(0xFFF59E0B),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        'Physical activity permission required to count steps — tap to grant',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: theme.text,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: Color(0xFFF59E0B),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+
           // 1. TOP GOAL CHIP (Independent on hover page)
           Align(
             alignment: Alignment.centerRight,

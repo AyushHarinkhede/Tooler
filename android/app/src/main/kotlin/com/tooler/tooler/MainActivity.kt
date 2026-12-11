@@ -105,6 +105,7 @@ open class MainActivity : FlutterActivity() {
     private var mousePointerManager: ToolerMousePointerManager? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingBtPermResult: MethodChannel.Result? = null
+    private var pendingStepPermResult: MethodChannel.Result? = null
     private var pendingNfcLaunchUri: String? = null
 
     // Home Screen Widget deep-link routing state
@@ -246,15 +247,22 @@ open class MainActivity : FlutterActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 9030) {
-            val hasGranted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
-            if (hasGranted) {
+            val activityGranted = ToolerStepService.hasActivityPermission(this)
+            val cb = pendingStepPermResult
+            pendingStepPermResult = null
+            if (activityGranted) {
+                ToolerStepSyncJobService.schedule(this)
                 try {
                     val intent = Intent(this, ToolerStepService::class.java).apply {
                         action = ToolerStepService.ACTION_START_TRACKING
                     }
                     startService(intent)
                 } catch (_: Throwable) {}
+                ToolerStepService.syncHardwareSnapshotOnce(this) {
+                    ToolerStepService.pushLiveTelemetry(force = true)
+                }
             }
+            cb?.success(activityGranted)
         } else if (requestCode == 9035) {
             val hasGranted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
             if (hasGranted) {
@@ -420,8 +428,10 @@ open class MainActivity : FlutterActivity() {
                 } catch (_: Throwable) {}
             }
         }, 280L)
-        if (ToolerStepService.hasActivityPermission(this)) {
-            ToolerStepSyncJobService.schedule(this)
+        if (ToolerStepService.hasActivityPermission(this) || !ToolerStepService.hasHardwareStepSensors(this)) {
+            if (ToolerStepService.hasActivityPermission(this)) {
+                ToolerStepSyncJobService.schedule(this)
+            }
             try {
                 val stepIntent = Intent(this, ToolerStepService::class.java).apply {
                     action = ToolerStepService.ACTION_START_TRACKING
@@ -1797,15 +1807,20 @@ open class MainActivity : FlutterActivity() {
                             }
                         }
                         if (permsToRequest.isNotEmpty()) {
+                            pendingStepPermResult?.success(false)
+                            pendingStepPermResult = result
                             requestPermissions(permsToRequest.toTypedArray(), 9030)
-                            result.success(false)
                         } else {
+                            ToolerStepSyncJobService.schedule(this)
                             try {
                                 val intent = Intent(this, ToolerStepService::class.java).apply {
                                     action = ToolerStepService.ACTION_START_TRACKING
                                 }
                                 startService(intent)
                             } catch (_: Throwable) {}
+                            ToolerStepService.syncHardwareSnapshotOnce(this) {
+                                ToolerStepService.pushLiveTelemetry(force = true)
+                            }
                             result.success(true)
                         }
                     } catch (t: Throwable) {
@@ -1818,6 +1833,11 @@ open class MainActivity : FlutterActivity() {
                             action = ToolerStepService.ACTION_START_TRACKING
                         }
                         startService(intent)
+                        if (ToolerStepService.hasActivityPermission(this)) {
+                            ToolerStepService.syncHardwareSnapshotOnce(this) {
+                                ToolerStepService.pushLiveTelemetry(force = true)
+                            }
+                        }
                         result.success(true)
                     } catch (_: Throwable) {
                         result.success(false)
@@ -1836,10 +1856,27 @@ open class MainActivity : FlutterActivity() {
                 }
                 "getLiveStepData" -> {
                     try {
+                        ToolerStepService.loadPersistedIntoMemory(this)
+                        ToolerStepService.checkDayRolloverStatic(this)
                         val prefs = getSharedPreferences(ToolerStepService.PREFS_NAME, Context.MODE_PRIVATE)
-                        val steps = prefs.getInt(ToolerStepService.KEY_TODAY_STEPS, ToolerStepService.liveTodaySteps)
-                        val secs = prefs.getInt(ToolerStepService.KEY_ACTIVE_SECONDS, ToolerStepService.liveActiveSeconds)
-                        val distKm = String.format(java.util.Locale.US, "%.2f", (steps * 0.762) / 1000.0).toDoubleOrNull() ?: 0.0
+                        val persistedSteps = ToolerStepService.readPrefInt(
+                            prefs,
+                            ToolerStepService.KEY_TODAY_STEPS,
+                            ToolerStepService.liveTodaySteps
+                        )
+                        val steps = maxOf(ToolerStepService.liveTodaySteps, persistedSteps)
+                        val persistedSecs = ToolerStepService.readPrefInt(
+                            prefs,
+                            ToolerStepService.KEY_ACTIVE_SECONDS,
+                            ToolerStepService.liveActiveSeconds
+                        )
+                        val secs = maxOf(ToolerStepService.liveActiveSeconds, persistedSecs)
+                        val distKm = ToolerStepService.formatDistanceKm(steps)
+                        if (ToolerStepService.hasActivityPermission(this)) {
+                            ToolerStepService.syncHardwareSnapshotOnce(this) {
+                                ToolerStepService.pushLiveTelemetry(force = true)
+                            }
+                        }
 
                         result.success(
                             mapOf(
@@ -1847,7 +1884,7 @@ open class MainActivity : FlutterActivity() {
                                 "activeSeconds" to secs,
                                 "distanceKm" to distKm,
                                 "avgSpeedKmh" to ToolerStepService.liveSpeedKmh,
-                                "isHardwareSynced" to ToolerStepService.isHardwareSynced,
+                                "isHardwareSynced" to (ToolerStepService.isHardwareSynced || ToolerStepService.hasActivityPermission(this)),
                                 "isWalking" to ToolerStepService.isWalkingNow,
                                 "isVehicle" to ToolerStepService.isVehicleMode,
                                 "activity" to ToolerStepService.currentActivity,
@@ -1878,17 +1915,11 @@ open class MainActivity : FlutterActivity() {
                 }
                 "clearAllFakeData" -> {
                     try {
+                        ToolerStepService.resetPersistedAndMemory(this)
                         val intent = Intent(this, ToolerStepService::class.java).apply {
                             action = ToolerStepService.ACTION_RESET_DATA
                         }
                         startService(intent)
-                        val prefs = getSharedPreferences(ToolerStepService.PREFS_NAME, Context.MODE_PRIVATE)
-                        prefs.edit()
-                            .putInt(ToolerStepService.KEY_TODAY_STEPS, 0)
-                            .putInt(ToolerStepService.KEY_ACTIVE_SECONDS, 0)
-                            .putString(ToolerStepService.KEY_TRAIL_POINTS, "[]")
-                            .putString(ToolerStepService.KEY_HISTORY, "[]")
-                            .apply()
                         result.success(true)
                     } catch (t: Throwable) {
                         result.error("RESET_ERROR", t.message, null)
@@ -2099,7 +2130,24 @@ open class MainActivity : FlutterActivity() {
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
                     ToolerStepService.eventSink = events
+                    ToolerStepService.loadPersistedIntoMemory(this@MainActivity)
+                    ToolerStepService.checkDayRolloverStatic(this@MainActivity)
                     ToolerStepService.pushLiveTelemetry(force = true)
+                    if (ToolerStepService.hasActivityPermission(this@MainActivity) ||
+                        !ToolerStepService.hasHardwareStepSensors(this@MainActivity)
+                    ) {
+                        try {
+                            val stepIntent = Intent(this@MainActivity, ToolerStepService::class.java).apply {
+                                action = ToolerStepService.ACTION_START_TRACKING
+                            }
+                            startService(stepIntent)
+                        } catch (_: Throwable) {}
+                        if (ToolerStepService.hasActivityPermission(this@MainActivity)) {
+                            ToolerStepService.syncHardwareSnapshotOnce(this@MainActivity) {
+                                ToolerStepService.pushLiveTelemetry(force = true)
+                            }
+                        }
+                    }
                 }
 
                 override fun onCancel(arguments: Any?) {

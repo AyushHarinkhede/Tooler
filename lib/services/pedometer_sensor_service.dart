@@ -123,12 +123,16 @@ class PedometerSensorService {
 
   StreamSubscription? _nativeEventSub;
   Timer? _activeWalkTimer;
+  Future<void>? _initFuture;
+  bool _initialized = false;
 
   // Real-time zero initial state (NO fake defaults!)
   int _todaySteps = 0;
   int _dailyGoal = 10000;
   int _activeSeconds = 0;
   final double _strideLengthM = kDefaultStrideLengthMeters;
+  bool _hasPermission = true;
+  bool _hasStepSensor = true;
   bool _isHardwareSynced = true;
   bool _isWalkingNow = false;
   bool _isVehicleMode = false;
@@ -139,7 +143,6 @@ class PedometerSensorService {
   double _lastLat = 0.0;
   double _lastLon = 0.0;
   DateTime? _installDate;
-  DateTime _lastStepTime = DateTime.now();
 
   // Trail polyline coordinates for today (Strictly Real Data)
   List<StepTrailPoint> _todayTrail = [];
@@ -158,6 +161,8 @@ class PedometerSensorService {
   int get todaySteps => _todaySteps;
   int get dailyGoal => _dailyGoal <= 0 ? 10000 : _dailyGoal;
   int get activeSeconds => _activeSeconds;
+  bool get hasPermission => _hasPermission;
+  bool get hasStepSensor => _hasStepSensor;
   bool get isHardwareSynced => _isHardwareSynced;
   bool get isWalkingNow => _isWalkingNow;
   bool get isVehicleMode => _isVehicleMode;
@@ -193,18 +198,72 @@ class PedometerSensorService {
     return (_todaySteps * kCaloriesPerStep).round();
   }
 
-  Future<void> initialize() async {
-    await _loadPersistedState();
-    _checkDayRollover();
-    _connectNativeService();
+  /// Zero-padded YYYY-MM-DD key shared identically with Kotlin ToolerStepService.
+  static String formatDateKey(DateTime dt) {
+    return DateFormat('yyyy-MM-dd').format(dt);
   }
 
-  Future<void> requestPermissions() async {
+  /// Normalizes legacy unpadded "yyyy-M-d" or ISO timestamps to "yyyy-MM-dd".
+  static String? normalizeDateKey(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final clean = raw.trim().split('T').first;
+    final parts = clean.split('-');
+    if (parts.length != 3) return raw.trim();
+    final y = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final d = int.tryParse(parts[2]);
+    if (y == null || m == null || d == null) return raw.trim();
+    final mm = m.toString().padLeft(2, '0');
+    final dd = d.toString().padLeft(2, '0');
+    final yyyy = y.toString().padLeft(4, '0');
+    return '$yyyy-$mm-$dd';
+  }
+
+  Future<void> initialize() async {
+    if (_initFuture != null) {
+      await _initFuture;
+      await checkDayRollover();
+      await refreshLiveTelemetry();
+      return;
+    }
+
+    if (_initialized) {
+      await checkDayRollover();
+      await _connectNativeService();
+      return;
+    }
+
+    final future = () async {
+      await _loadPersistedState();
+      await checkDayRollover();
+      await _connectNativeService();
+      _initialized = true;
+    }();
+    _initFuture = future;
+    try {
+      await future;
+    } finally {
+      _initFuture = null;
+    }
+  }
+
+  Future<bool> requestPermissions() async {
     if (!kIsWeb && Platform.isAndroid) {
       try {
-        await _stepChannel.invokeMethod('requestStepPermissions');
+        final granted =
+            await _stepChannel.invokeMethod<bool>('requestStepPermissions');
+        _hasPermission = granted == true;
+        if (_hasPermission) {
+          await _stepChannel.invokeMethod('startTracking').catchError((_) {});
+        }
+        await refreshLiveTelemetry();
+        if (!_stepStreamController.isClosed) {
+          _stepStreamController.add(_todaySteps);
+        }
+        return _hasPermission;
       } catch (_) {}
     }
+    return _hasPermission;
   }
 
   /// Request runtime location permission for map route display
@@ -362,7 +421,12 @@ class PedometerSensorService {
 
   void setDailyGoal(int goal) {
     _dailyGoal = goal.clamp(1000, 50000);
-    _persistState();
+    SharedPreferences.getInstance().then((prefs) async {
+      await prefs.setInt(_prefDailyGoalKey, _dailyGoal);
+    }).catchError((_) {});
+    if (!_stepStreamController.isClosed) {
+      _stepStreamController.add(_todaySteps);
+    }
   }
 
   /// Reset & purge any old mock/fake data from previous versions
@@ -397,111 +461,174 @@ class PedometerSensorService {
     }
   }
 
-  void _connectNativeService() {
+  /// Pulls hardware-synced step state & permission flags immediately from Android.
+  Future<void> refreshLiveTelemetry() async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    try {
+      final status =
+          await _stepChannel.invokeMethod<Map>('getHardwareStepStatus');
+      if (status != null) {
+        _hasStepSensor = status['hasStepSensor'] != false;
+        _hasPermission = status['hasPermission'] != false;
+      }
+
+      final live = await _stepChannel.invokeMethod<Map>('getLiveStepData');
+      if (live != null) {
+        applyNativeTelemetry(live);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _connectNativeService() async {
     if (!kIsWeb && Platform.isAndroid) {
-      // 1. Check hardware sensors status
-      _stepChannel.invokeMethod<Map>('getHardwareStepStatus').then((res) {
-        if (res != null) {
-          _isHardwareSynced = res['hasStepSensor'] == true;
-        }
-      }).catchError((_) {});
-
-      // 2. Start Android Hardware Service safely
-      _stepChannel.invokeMethod('startTracking').catchError((_) {});
-
-      // 3. Listen to Native Live Step Telemetry stream
+      // 1. Query hardware sensors & runtime permission status
       try {
-        _nativeEventSub?.cancel();
-        _nativeEventSub = _stepEventChannel.receiveBroadcastStream().listen(
-          (dynamic event) {
-            if (event is Map) {
-              final steps = (event['todaySteps'] as num?)?.toInt();
-              final secs = (event['activeSeconds'] as num?)?.toInt();
-              final speed = (event['avgSpeedKmh'] as num?)?.toDouble();
-              final hw = event['isHardwareSynced'] == true;
-              final walking = event['isWalking'] == true;
-              final vehicle = event['isVehicle'] == true;
-              final act = (event['activity'] as String?) ?? 'Walking';
-              final lat = (event['latitude'] as num?)?.toDouble() ?? 0.0;
-              final lon = (event['longitude'] as num?)?.toDouble() ?? 0.0;
+        final res =
+            await _stepChannel.invokeMethod<Map>('getHardwareStepStatus');
+        if (res != null) {
+          _hasStepSensor = res['hasStepSensor'] != false;
+          _hasPermission = res['hasPermission'] != false;
+          _isHardwareSynced = _hasStepSensor && _hasPermission;
+        }
+      } catch (_) {}
 
-              bool changed = false;
-              if (steps != null && steps >= 0 && steps != _todaySteps) {
-                _todaySteps = steps;
-                _lastStepTime = DateTime.now();
-                changed = true;
+      // 2. Listen to Native Live Step Telemetry stream before triggering start/flush
+      if (_nativeEventSub == null) {
+        try {
+          _nativeEventSub = _stepEventChannel.receiveBroadcastStream().listen(
+            (dynamic event) {
+              if (event is Map) {
+                applyNativeTelemetry(event);
               }
-              if (secs != null && secs >= 0) _activeSeconds = secs;
-              if (speed != null) _currentSpeedKmh = speed;
-              _isHardwareSynced = hw;
-              _isWalkingNow = walking;
-              _isVehicleMode = vehicle;
-              _currentActivity = act;
-              if (lat != 0.0 && lon != 0.0) {
-                _lastLat = lat;
-                _lastLon = lon;
-              }
+            },
+            onError: (_) {},
+          );
+        } catch (_) {}
+      }
 
-              if (changed && !_stepStreamController.isClosed) {
-                _stepStreamController.add(_todaySteps);
-                unawaited(_checkStepNotifications());
-                unawaited(WidgetService().syncStepsToNative());
-              }
-            }
-          },
-          onError: (_) {},
-        );
+      // 3. Start Android Hardware Service & immediately hydrate snapshot
+      if (_hasPermission || !_hasStepSensor) {
+        await _stepChannel.invokeMethod('startTracking').catchError((_) {});
+      }
+      try {
+        final live = await _stepChannel.invokeMethod<Map>('getLiveStepData');
+        if (live != null) {
+          applyNativeTelemetry(live);
+        }
       } catch (_) {}
     }
+  }
 
-    // Active walking timeout checker
+  void _scheduleWalkingTimeout() {
     _activeWalkTimer?.cancel();
-    _activeWalkTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      final now = DateTime.now();
-      if (_isWalkingNow &&
-          now.difference(_lastStepTime).inMilliseconds > 4000) {
+    _activeWalkTimer = Timer(const Duration(milliseconds: 4500), () {
+      if (_isWalkingNow) {
         _isWalkingNow = false;
         if (!_isVehicleMode) _currentActivity = 'Stationary';
+        if (!_stepStreamController.isClosed) {
+          _stepStreamController.add(_todaySteps);
+        }
       }
     });
   }
 
-  void _checkDayRollover() {
-    final now = DateTime.now();
-    final todayStr = '${now.year}-${now.month}-${now.day}';
-    final prefs = SharedPreferences.getInstance();
-    prefs.then((p) {
-      final lastDateStr = p.getString(_prefLastDateKey);
-      if (lastDateStr != null && lastDateStr != todayStr) {
-        // Roll over: Save yesterday's summary into history
-        if (_todaySteps > 0) {
-          final yesterday = DateTime.tryParse(lastDateStr) ??
-              now.subtract(const Duration(days: 1));
-          final record = DailyStepRecord(
-            date: yesterday,
-            steps: _todaySteps,
-            distanceKm: distanceKm,
-            avgSpeedKmh: avgSpeedKmh > 0 ? avgSpeedKmh : 4.5,
-            caloriesKcal: caloriesKcal,
-            activeMinutes: (_activeSeconds / 60).round(),
-          );
-          _historyRecords.insert(0, record);
-          if (_historyRecords.length > 365) {
-            _historyRecords = _historyRecords.take(365).toList();
-          }
+  /// Applies a telemetry payload from either EventChannel or getLiveStepData.
+  void applyNativeTelemetry(Map<dynamic, dynamic> event) {
+    final steps = (event['todaySteps'] as num?)?.toInt();
+    final secs = (event['activeSeconds'] as num?)?.toInt();
+    final speed = (event['avgSpeedKmh'] as num?)?.toDouble();
+    final hw = event['isHardwareSynced'] == true;
+    final walking = event['isWalking'] == true;
+    final vehicle = event['isVehicle'] == true;
+    final act = (event['activity'] as String?) ?? _currentActivity;
+    final lat = (event['latitude'] as num?)?.toDouble() ?? 0.0;
+    final lon = (event['longitude'] as num?)?.toDouble() ?? 0.0;
+
+    bool stepsChanged = false;
+    bool statusChanged = false;
+
+    if (steps != null && steps >= 0 && steps != _todaySteps) {
+      _todaySteps = steps;
+      stepsChanged = true;
+    }
+    if (secs != null && secs >= 0 && secs != _activeSeconds) {
+      _activeSeconds = secs;
+      statusChanged = true;
+    }
+    if (speed != null && speed != _currentSpeedKmh) {
+      _currentSpeedKmh = speed;
+      statusChanged = true;
+    }
+    if (_isHardwareSynced != hw ||
+        _isWalkingNow != walking ||
+        _isVehicleMode != vehicle ||
+        _currentActivity != act) {
+      statusChanged = true;
+    }
+    _isHardwareSynced = hw;
+    _isWalkingNow = walking;
+    _isVehicleMode = vehicle;
+    _currentActivity = act;
+    if (walking) {
+      _scheduleWalkingTimeout();
+    } else {
+      _activeWalkTimer?.cancel();
+      _activeWalkTimer = null;
+    }
+    if (lat != 0.0 && lon != 0.0) {
+      _lastLat = lat;
+      _lastLon = lon;
+    }
+
+    if ((stepsChanged || statusChanged) && !_stepStreamController.isClosed) {
+      _stepStreamController.add(_todaySteps);
+    }
+    if (stepsChanged) {
+      unawaited(_checkStepNotifications());
+      unawaited(WidgetService().syncStepsToNative());
+    }
+  }
+
+  Future<void> checkDayRollover({DateTime? nowOverride}) async {
+    final now = nowOverride ?? DateTime.now();
+    final todayStr = formatDateKey(now);
+    final prefs = await SharedPreferences.getInstance();
+    final rawLastDateStr = prefs.getString(_prefLastDateKey);
+    final lastDateStr = normalizeDateKey(rawLastDateStr);
+
+    if (lastDateStr != null && lastDateStr != todayStr) {
+      // Roll over: Save yesterday's summary into history
+      if (_todaySteps > 0) {
+        final yesterday = DateTime.tryParse(lastDateStr) ??
+            now.subtract(const Duration(days: 1));
+        final record = DailyStepRecord(
+          date: yesterday,
+          steps: _todaySteps,
+          distanceKm: distanceKm,
+          avgSpeedKmh: avgSpeedKmh > 0 ? avgSpeedKmh : 4.5,
+          caloriesKcal: caloriesKcal,
+          activeMinutes: (_activeSeconds / 60).round(),
+        );
+        _historyRecords.insert(0, record);
+        if (_historyRecords.length > 365) {
+          _historyRecords = _historyRecords.take(365).toList();
         }
-        // Reset for today
-        _todaySteps = 0;
-        _activeSeconds = 0;
-        _todayTrail = [];
-        p.setString(_prefLastDateKey, todayStr);
-        p.setInt('tooler_last_step_milestone_notified', 0);
-        p.remove('tooler_step_goal_notif_date');
-        _persistState();
-      } else if (lastDateStr == null) {
-        p.setString(_prefLastDateKey, todayStr);
       }
-    });
+      // Reset for today
+      _todaySteps = 0;
+      _activeSeconds = 0;
+      _todayTrail = [];
+      await prefs.setString(_prefLastDateKey, todayStr);
+      await prefs.setInt('tooler_last_step_milestone_notified', 0);
+      await prefs.remove('tooler_step_goal_notif_date');
+      await _persistState();
+      if (!_stepStreamController.isClosed) {
+        _stepStreamController.add(0);
+      }
+    } else if (rawLastDateStr == null || rawLastDateStr != todayStr) {
+      // First run or upgrading legacy unpadded "yyyy-M-d" for today -> preserve steps!
+      await prefs.setString(_prefLastDateKey, todayStr);
+    }
   }
 
   Future<void> _checkStepNotifications() async {
@@ -558,10 +685,16 @@ class PedometerSensorService {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Zero-default clean loading (Strictly Real Data)
-      _todaySteps = prefs.getInt(_prefTodayStepsKey) ?? 0;
+      // Zero-default clean loading (do not clobber newer live steps downward)
+      final persistedSteps = prefs.getInt(_prefTodayStepsKey) ?? 0;
+      if (persistedSteps > _todaySteps) {
+        _todaySteps = persistedSteps;
+      }
       _dailyGoal = prefs.getInt(_prefDailyGoalKey) ?? 10000;
-      _activeSeconds = prefs.getInt(_prefActiveSecsKey) ?? 0;
+      final persistedSecs = prefs.getInt(_prefActiveSecsKey) ?? 0;
+      if (persistedSecs > _activeSeconds) {
+        _activeSeconds = persistedSecs;
+      }
 
       final installRaw = prefs.getString(_prefInstallTimeKey);
       if (installRaw != null) {
@@ -596,9 +729,12 @@ class PedometerSensorService {
             .toList();
       }
 
-      if (_historyRecords.length > 300) {
-        _historyRecords.clear();
-        await prefs.setString(_prefHistoryKey, '[]');
+      if (_historyRecords.length > 365) {
+        _historyRecords = _historyRecords.take(365).toList();
+        await prefs.setString(
+          _prefHistoryKey,
+          jsonEncode(_historyRecords.map((e) => e.toJson()).toList()),
+        );
       }
     } catch (_) {}
   }
@@ -618,6 +754,35 @@ class PedometerSensorService {
         jsonEncode(_historyRecords.take(365).map((e) => e.toJson()).toList()),
       );
     } catch (_) {}
+  }
+
+  @visibleForTesting
+  void resetForTest({
+    int todaySteps = 0,
+    int dailyGoal = 10000,
+    int activeSeconds = 0,
+    bool hasPermission = true,
+    bool hasStepSensor = true,
+    bool isHardwareSynced = true,
+  }) {
+    _nativeEventSub?.cancel();
+    _nativeEventSub = null;
+    _activeWalkTimer?.cancel();
+    _activeWalkTimer = null;
+    _initialized = false;
+    _initFuture = null;
+    _todaySteps = todaySteps;
+    _dailyGoal = dailyGoal;
+    _activeSeconds = activeSeconds;
+    _hasPermission = hasPermission;
+    _hasStepSensor = hasStepSensor;
+    _isHardwareSynced = isHardwareSynced;
+    _isWalkingNow = false;
+    _isVehicleMode = false;
+    _currentActivity = 'Stationary';
+    _currentSpeedKmh = 0.0;
+    _todayTrail = [];
+    _historyRecords = [];
   }
 
   void dispose() {

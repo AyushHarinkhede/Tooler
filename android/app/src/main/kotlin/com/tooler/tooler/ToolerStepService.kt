@@ -74,9 +74,77 @@ class ToolerStepService : Service(), SensorEventListener {
         @Volatile var lastLatitude: Double = 0.0
         @Volatile var lastLongitude: Double = 0.0
 
+        private val stepLock = Any()
         var eventSink: EventChannel.EventSink? = null
         private val mainHandler = Handler(Looper.getMainLooper())
         private var lastPushTimestamp = 0L
+
+        @Volatile var confirmedHwSteps: Int = 0
+        @Volatile var pendingDetectorSteps: Int = 0
+        @Volatile var hasReceivedCounterEvent: Boolean = false
+
+        private val inactivityResetRunnable = Runnable {
+            synchronized(stepLock) {
+                isWalkingNow = false
+                recalculateSpeedStatic()
+                currentActivity = if (isVehicleMode) "Driving" else "Stationary"
+                pushLiveTelemetry(force = true)
+            }
+        }
+
+        private fun scheduleInactivityResetStatic() {
+            mainHandler.removeCallbacks(inactivityResetRunnable)
+            mainHandler.postDelayed(inactivityResetRunnable, 4500L)
+        }
+
+        fun formatDistanceKm(steps: Int): Double {
+            return String.format(Locale.US, "%.2f", (steps * 0.762) / 1000.0).toDoubleOrNull() ?: 0.0
+        }
+
+        private fun activityLabelForSpeed(speedKmh: Double): String {
+            return when {
+                isVehicleMode -> "Driving"
+                speedKmh > 7.0 -> "Running"
+                speedKmh > 4.5 -> "Brisk Walk"
+                else -> "Walking"
+            }
+        }
+
+        /** Safely reads an integer preference regardless of whether Flutter stored it as Long, Int, or String. */
+        fun readPrefInt(p: SharedPreferences, key: String, defaultVal: Int = 0): Int {
+            val raw = try { p.all[key] } catch (_: Throwable) { null } ?: return defaultVal
+            return when (raw) {
+                is Int -> raw
+                is Long -> raw.toInt()
+                is Number -> raw.toInt()
+                is String -> raw.toIntOrNull() ?: defaultVal
+                else -> defaultVal
+            }
+        }
+
+        /** Safely reads a long preference stored by either Kotlin or Flutter SharedPreferences. */
+        fun readPrefLong(p: SharedPreferences, key: String, defaultVal: Long = 0L): Long {
+            val raw = try { p.all[key] } catch (_: Throwable) { null } ?: return defaultVal
+            return when (raw) {
+                is Long -> raw
+                is Int -> raw.toLong()
+                is Number -> raw.toLong()
+                is String -> raw.toLongOrNull() ?: defaultVal
+                else -> defaultVal
+            }
+        }
+
+        /** Normalizes legacy unpadded "yyyy-M-d" or ISO strings to zero-padded "yyyy-MM-dd". */
+        fun normalizeDateKey(raw: String?): String? {
+            if (raw.isNullOrBlank()) return null
+            val clean = raw.trim().substringBefore('T')
+            val parts = clean.split('-')
+            if (parts.size != 3) return raw
+            val y = parts[0].toIntOrNull() ?: return raw
+            val m = parts[1].toIntOrNull() ?: return raw
+            val d = parts[2].toIntOrNull() ?: return raw
+            return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+        }
 
         fun pushLiveTelemetry(force: Boolean = false) {
             val now = System.currentTimeMillis()
@@ -115,14 +183,35 @@ class ToolerStepService : Service(), SensorEventListener {
             } else true
         }
 
+        fun hasHardwareStepSensors(context: Context): Boolean {
+            return try {
+                val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
+                sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null ||
+                    sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
         fun loadPersistedIntoMemory(context: Context) {
-            try {
-                val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                liveTodaySteps = p.getInt(KEY_TODAY_STEPS, 0)
-                liveActiveSeconds = p.getInt(KEY_ACTIVE_SECONDS, 0)
-                liveDistanceKm = String.format(Locale.US, "%.2f", (liveTodaySteps * 0.762) / 1000.0).toDoubleOrNull() ?: 0.0
-                recalculateSpeedStatic()
-            } catch (_: Throwable) {}
+            synchronized(stepLock) {
+                try {
+                    val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val persistedSteps = readPrefInt(p, KEY_TODAY_STEPS, 0).coerceAtLeast(0)
+                    val persistedSecs = readPrefInt(p, KEY_ACTIVE_SECONDS, 0).coerceAtLeast(0)
+                    if (persistedSteps > liveTodaySteps) {
+                        liveTodaySteps = persistedSteps
+                    }
+                    if (persistedSteps > confirmedHwSteps && pendingDetectorSteps == 0) {
+                        confirmedHwSteps = persistedSteps
+                    }
+                    if (persistedSecs > liveActiveSeconds) {
+                        liveActiveSeconds = persistedSecs
+                    }
+                    liveDistanceKm = formatDistanceKm(liveTodaySteps)
+                    recalculateSpeedStatic()
+                } catch (_: Throwable) {}
+            }
         }
 
         private fun recalculateSpeedStatic() {
@@ -138,99 +227,160 @@ class ToolerStepService : Service(), SensorEventListener {
         }
 
         fun checkDayRolloverStatic(context: Context) {
-            val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-            val lastDateStr = p.getString(KEY_LAST_DATE, null)
+            synchronized(stepLock) {
+                val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                val rawLastDateStr = p.getString(KEY_LAST_DATE, null)
+                val lastDateStr = normalizeDateKey(rawLastDateStr)
 
-            if (lastDateStr != null && lastDateStr != todayStr) {
-                if (liveTodaySteps > 0) {
-                    try {
-                        val rawHist = p.getString(KEY_HISTORY, "[]") ?: "[]"
-                        val histArray = JSONArray(rawHist)
+                if (lastDateStr != null && lastDateStr != todayStr) {
+                    val stepsToArchive = maxOf(liveTodaySteps, readPrefInt(p, KEY_TODAY_STEPS, 0))
+                    val secsToArchive = maxOf(liveActiveSeconds, readPrefInt(p, KEY_ACTIVE_SECONDS, 0))
+                    if (stepsToArchive > 0) {
+                        try {
+                            val rawHist = p.getString(KEY_HISTORY, "[]") ?: "[]"
+                            val histArray = JSONArray(rawHist)
+                            val archiveDistKm = formatDistanceKm(stepsToArchive)
 
-                        val yesterdayObj = JSONObject().apply {
-                            put("date", "${lastDateStr}T00:00:00.000Z")
-                            put("steps", liveTodaySteps)
-                            put("distanceKm", liveDistanceKm)
-                            put("avgSpeedKmh", if (liveSpeedKmh > 0) liveSpeedKmh else 4.5)
-                            put("caloriesKcal", (liveTodaySteps * 0.042).toInt())
-                            put("activeMinutes", (liveActiveSeconds / 60))
-                        }
+                            val yesterdayObj = JSONObject().apply {
+                                put("date", "${lastDateStr}T00:00:00.000Z")
+                                put("steps", stepsToArchive)
+                                put("distanceKm", archiveDistKm)
+                                put("avgSpeedKmh", if (liveSpeedKmh > 0) liveSpeedKmh else 4.5)
+                                put("caloriesKcal", (stepsToArchive * 0.042).toInt())
+                                put("activeMinutes", (secsToArchive / 60))
+                            }
 
-                        val updatedArray = JSONArray()
-                        updatedArray.put(yesterdayObj)
-                        for (i in 0 until histArray.length()) {
-                            if (i < 365) updatedArray.put(histArray.getJSONObject(i))
-                        }
-                        p.edit().putString(KEY_HISTORY, updatedArray.toString()).apply()
-                    } catch (_: Throwable) {}
+                            val updatedArray = JSONArray()
+                            updatedArray.put(yesterdayObj)
+                            for (i in 0 until histArray.length()) {
+                                if (i < 365) updatedArray.put(histArray.getJSONObject(i))
+                            }
+                            p.edit().putString(KEY_HISTORY, updatedArray.toString()).apply()
+                        } catch (_: Throwable) {}
+                    }
+
+                    liveTodaySteps = 0
+                    confirmedHwSteps = 0
+                    pendingDetectorSteps = 0
+                    liveActiveSeconds = 0
+                    liveDistanceKm = 0.0
+                    isWalkingNow = false
+                    currentActivity = if (isVehicleMode) "Driving" else "Stationary"
+                    recalculateSpeedStatic()
+                    p.edit()
+                        .putInt(KEY_TODAY_STEPS, 0)
+                        .putInt(KEY_ACTIVE_SECONDS, 0)
+                        .putString(KEY_TRAIL_POINTS, "[]")
+                        .putString(KEY_LAST_DATE, todayStr)
+                        .remove(KEY_HARDWARE_BASELINE)
+                        .putBoolean(KEY_HAS_BASELINE, false)
+                        .remove("flutter.tooler_step_goal_notif_date")
+                        .putInt("flutter.tooler_last_step_milestone_notified", 0)
+                        .commit()
+
+                    pushLiveTelemetry(force = true)
+                } else if (rawLastDateStr == null || rawLastDateStr != todayStr) {
+                    // Preserve steps when initializing or normalizing legacy unpadded date key
+                    p.edit().putString(KEY_LAST_DATE, todayStr).apply()
                 }
-
-                liveTodaySteps = 0
-                liveActiveSeconds = 0
-                liveDistanceKm = 0.0
-                p.edit()
-                    .putInt(KEY_TODAY_STEPS, 0)
-                    .putInt(KEY_ACTIVE_SECONDS, 0)
-                    .putString(KEY_TRAIL_POINTS, "[]")
-                    .putString(KEY_LAST_DATE, todayStr)
-                    .remove(KEY_HARDWARE_BASELINE)
-                    .putBoolean(KEY_HAS_BASELINE, false)
-                    .remove("flutter.tooler_step_goal_notif_date")
-                    .putInt("flutter.tooler_last_step_milestone_notified", 0)
-                    .apply()
-
-                pushLiveTelemetry(force = true)
-            } else if (lastDateStr == null) {
-                p.edit().putString(KEY_LAST_DATE, todayStr).apply()
             }
         }
 
         fun processHardwareStepValue(context: Context, currentHwVal: Int) {
-            loadPersistedIntoMemory(context)
-            checkDayRolloverStatic(context)
+            synchronized(stepLock) {
+                loadPersistedIntoMemory(context)
+                checkDayRolloverStatic(context)
 
-            val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val hasBaseline = p.getBoolean(KEY_HAS_BASELINE, false) || p.contains(KEY_HARDWARE_BASELINE)
-            val savedBaseline = p.getInt(KEY_HARDWARE_BASELINE, 0)
-            val lastHwVal = p.getInt(KEY_LAST_HARDWARE_VALUE, currentHwVal)
+                val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val hasBaseline = p.getBoolean(KEY_HAS_BASELINE, false) || p.contains(KEY_HARDWARE_BASELINE)
+                val savedBaseline = readPrefInt(p, KEY_HARDWARE_BASELINE, 0)
+                val lastHwVal = readPrefInt(p, KEY_LAST_HARDWARE_VALUE, currentHwVal)
 
-            val newBaseline: Int
-            if (!hasBaseline || currentHwVal < lastHwVal) {
-                // Initial setup or post-reboot reset: preserve today's steps even if negative baseline is needed
-                newBaseline = currentHwVal - liveTodaySteps
-                p.edit()
-                    .putInt(KEY_HARDWARE_BASELINE, newBaseline)
-                    .putBoolean(KEY_HAS_BASELINE, true)
-                    .putInt(KEY_LAST_HARDWARE_VALUE, currentHwVal)
-                    .apply()
-            } else {
-                newBaseline = savedBaseline
+                val baseSeed = maxOf(liveTodaySteps, confirmedHwSteps)
+                val newBaseline: Int
+                if (!hasBaseline || currentHwVal < lastHwVal) {
+                    // Initial setup or post-reboot reset: preserve today's steps
+                    newBaseline = currentHwVal - baseSeed
+                    p.edit()
+                        .putInt(KEY_HARDWARE_BASELINE, newBaseline)
+                        .putBoolean(KEY_HAS_BASELINE, true)
+                        .putInt(KEY_LAST_HARDWARE_VALUE, currentHwVal)
+                        .apply()
+                } else {
+                    newBaseline = savedBaseline
+                }
+
+                val computedHwSteps = (currentHwVal - newBaseline).coerceAtLeast(0)
+                val prevLive = liveTodaySteps
+                val isFirstSync = !hasReceivedCounterEvent
+                hasReceivedCounterEvent = true
+
+                if (computedHwSteps > confirmedHwSteps) {
+                    confirmedHwSteps = computedHwSteps
+                    pendingDetectorSteps = 0
+                } else if (computedHwSteps == confirmedHwSteps && currentHwVal > lastHwVal) {
+                    pendingDetectorSteps = 0
+                }
+
+                val targetSteps = maxOf(confirmedHwSteps, liveTodaySteps)
+                if (targetSteps > prevLive || currentHwVal != lastHwVal || isFirstSync) {
+                    val addedSteps = (targetSteps - prevLive).coerceAtLeast(0)
+                    liveTodaySteps = targetSteps
+                    if (addedSteps > 0) {
+                        liveActiveSeconds += (addedSteps * 0.7).toInt().coerceAtLeast(1)
+                        liveDistanceKm = formatDistanceKm(liveTodaySteps)
+                        isWalkingNow = true
+                        recalculateSpeedStatic()
+                        currentActivity = activityLabelForSpeed(liveSpeedKmh)
+                        scheduleInactivityResetStatic()
+                    }
+
+                    p.edit()
+                        .putInt(KEY_TODAY_STEPS, liveTodaySteps)
+                        .putInt(KEY_ACTIVE_SECONDS, liveActiveSeconds)
+                        .putInt(KEY_LAST_HARDWARE_VALUE, currentHwVal)
+                        .apply()
+
+                    if (addedSteps > 0) {
+                        checkBackgroundStepMilestonesStatic(context, p)
+                        ToolerStepWidgetProvider.updateAllWidgets(context)
+                        ToolerClockWidgetProvider.updateAllWidgets(context)
+                    }
+                    pushLiveTelemetry(force = addedSteps > 0 || isFirstSync)
+                }
             }
+        }
 
-            val computedSteps = (currentHwVal - newBaseline).coerceAtLeast(0)
-            if (computedSteps > liveTodaySteps) {
-                val delta = computedSteps - liveTodaySteps
-                liveTodaySteps = computedSteps
-                liveActiveSeconds += (delta * 0.7).toInt().coerceAtLeast(1)
-                liveDistanceKm = String.format(Locale.US, "%.2f", (liveTodaySteps * 0.762) / 1000.0).toDoubleOrNull() ?: 0.0
-
-                isWalkingNow = true
-                recalculateSpeedStatic()
-                currentActivity = if (liveSpeedKmh > 7.0) "Running" else (if (liveSpeedKmh > 4.5) "Brisk Walk" else "Walking")
-
+        fun resetPersistedAndMemory(context: Context) {
+            synchronized(stepLock) {
+                mainHandler.removeCallbacks(inactivityResetRunnable)
+                val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                liveTodaySteps = 0
+                confirmedHwSteps = 0
+                pendingDetectorSteps = 0
+                liveActiveSeconds = 0
+                liveDistanceKm = 0.0
+                liveSpeedKmh = 0.0
+                isWalkingNow = false
+                currentActivity = if (isVehicleMode) "Driving" else "Stationary"
+                hasReceivedCounterEvent = false
+                val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 p.edit()
-                    .putInt(KEY_TODAY_STEPS, liveTodaySteps)
-                    .putInt(KEY_ACTIVE_SECONDS, liveActiveSeconds)
-                    .putInt(KEY_LAST_HARDWARE_VALUE, currentHwVal)
-                    .apply()
-
-                checkBackgroundStepMilestonesStatic(context, p)
+                    .putInt(KEY_TODAY_STEPS, 0)
+                    .putInt(KEY_ACTIVE_SECONDS, 0)
+                    .putString(KEY_TRAIL_POINTS, "[]")
+                    .putString(KEY_HISTORY, "[]")
+                    .putString(KEY_LAST_DATE, todayStr)
+                    .remove(KEY_HARDWARE_BASELINE)
+                    .putBoolean(KEY_HAS_BASELINE, false)
+                    .remove(KEY_LAST_HARDWARE_VALUE)
+                    .remove("flutter.tooler_step_goal_notif_date")
+                    .putInt("flutter.tooler_last_step_milestone_notified", 0)
+                    .commit()
                 ToolerStepWidgetProvider.updateAllWidgets(context)
                 ToolerClockWidgetProvider.updateAllWidgets(context)
-                pushLiveTelemetry()
-            } else if (currentHwVal != lastHwVal) {
-                p.edit().putInt(KEY_LAST_HARDWARE_VALUE, currentHwVal).apply()
+                pushLiveTelemetry(force = true)
             }
         }
 
@@ -279,12 +429,13 @@ class ToolerStepService : Service(), SensorEventListener {
             }
 
             try {
-                val registered = sm.registerListener(listener, stepSensor, SensorManager.SENSOR_DELAY_NORMAL, 0)
+                val registered = sm.registerListener(listener, stepSensor, SensorManager.SENSOR_DELAY_UI, 0)
                 if (!registered) {
                     onComplete?.invoke()
                     return
                 }
-                mainHandler.postDelayed(timeoutRunnable, 1200L)
+                try { sm.flush(listener) } catch (_: Throwable) {}
+                mainHandler.postDelayed(timeoutRunnable, 1500L)
             } catch (_: Throwable) {
                 try { sm.unregisterListener(listener) } catch (_: Throwable) {}
                 onComplete?.invoke()
@@ -294,7 +445,7 @@ class ToolerStepService : Service(), SensorEventListener {
         private fun checkBackgroundStepMilestonesStatic(context: Context, p: SharedPreferences) {
             try {
                 val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                val goal = p.getInt(KEY_DAILY_GOAL, 10000)
+                val goal = readPrefInt(p, KEY_DAILY_GOAL, 10000)
 
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
@@ -343,7 +494,7 @@ class ToolerStepService : Service(), SensorEventListener {
                 }
 
                 // 2. 1,000 Step Milestone Check
-                val lastMilestone = p.getInt("flutter.tooler_last_step_milestone_notified", 0)
+                val lastMilestone = readPrefInt(p, "flutter.tooler_last_step_milestone_notified", 0)
                 if (liveTodaySteps >= lastMilestone + 1000 && liveTodaySteps >= 1000) {
                     val currentMilestone = (liveTodaySteps / 1000) * 1000
                     if (currentMilestone > lastMilestone) {
@@ -368,7 +519,7 @@ class ToolerStepService : Service(), SensorEventListener {
 
                 // 3. Every 6 Hours Periodic Check (8:00 AM to 10:00 PM)
                 val nowMs = System.currentTimeMillis()
-                val last6HrMs = p.getLong("flutter.tooler_last_step_6hr_notif_time", 0L)
+                val last6HrMs = readPrefLong(p, "flutter.tooler_last_step_6hr_notif_time", 0L)
                 val cal = java.util.Calendar.getInstance()
                 val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
                 if ((nowMs - last6HrMs >= 6 * 3600 * 1000L) && hour in 8..22 && liveTodaySteps > 0) {
@@ -403,13 +554,14 @@ class ToolerStepService : Service(), SensorEventListener {
 
     private val detectorTimestamps = ArrayList<Long>()
     private var isDetectorCadenceActive = false
-    private val REQUIRED_COMMIT_STEPS = 5
-    private val MIN_STEP_INTERVAL_MS = 250L
-    private val MAX_STEP_INTERVAL_MS = 1400L
-    private val CADENCE_TIMEOUT_MS = 2200L
+    private val REQUIRED_COMMIT_STEPS = 2
+    private val MIN_STEP_INTERVAL_MS = 220L
+    private val MAX_STEP_INTERVAL_MS = 2500L
 
     private var lastAccelStepMs = 0L
+    private var gravityMagEma = 9.81
     private var isAccelPeakRising = false
+    private val accelStepTimes = ArrayList<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -469,6 +621,7 @@ class ToolerStepService : Service(), SensorEventListener {
 
     private fun stopTracking() {
         isServiceRunning = false
+        mainHandler.removeCallbacks(inactivityResetRunnable)
         try {
             sensorManager?.unregisterListener(this)
         } catch (_: Throwable) {}
@@ -477,36 +630,38 @@ class ToolerStepService : Service(), SensorEventListener {
     private fun registerSensors() {
         val sm = sensorManager ?: return
         try {
-            if (!hasActivityPermission(this)) {
-                isHardwareSynced = false
+            sm.unregisterListener(this)
+        } catch (_: Throwable) {}
+        stepCounterSensor = null
+        stepDetectorSensor = null
+        accelSensor = null
+
+        try {
+            if (hasActivityPermission(this)) {
+                // 1. Hardware Step Counter (authoritative across background/doze; flush immediately for low latency)
+                val counter = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+                if (counter != null && sm.registerListener(this, counter, SensorManager.SENSOR_DELAY_UI, 0)) {
+                    stepCounterSensor = counter
+                    try { sm.flush(this) } catch (_: Throwable) {}
+                }
+
+                // 2. Hardware Step Detector (instant per-step UI cadence between counter batch flushes)
+                val detector = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+                if (detector != null && sm.registerListener(this, detector, SensorManager.SENSOR_DELAY_UI, 0)) {
+                    stepDetectorSensor = detector
+                }
+            }
+
+            if (stepCounterSensor != null || stepDetectorSensor != null) {
+                isHardwareSynced = true
                 return
             }
 
-            // 1. Hardware Step Counter (Priority #1 — runs in hardware co-processor)
-            stepCounterSensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-            if (stepCounterSensor != null) {
-                val registered = sm.registerListener(this, stepCounterSensor, SensorManager.SENSOR_DELAY_NORMAL)
-                if (registered) {
-                    isHardwareSynced = true
-                    return
-                }
-            }
-
-            // 2. Hardware Step Detector (Priority #2)
-            stepDetectorSensor = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
-            if (stepDetectorSensor != null) {
-                val registered = sm.registerListener(this, stepDetectorSensor, SensorManager.SENSOR_DELAY_NORMAL)
-                if (registered) {
-                    isHardwareSynced = true
-                    return
-                }
-            }
-
-            // 3. Accelerometer (Fallback only while UI is open in foreground)
-            accelSensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-            if (accelSensor != null) {
-                val registered = sm.registerListener(this, accelSensor, SensorManager.SENSOR_DELAY_NORMAL)
-                isHardwareSynced = registered
+            // 3. Accelerometer fallback when hardware step sensors are absent or denied on older OEMs
+            val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            if (accel != null && sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME, 0)) {
+                accelSensor = accel
+                isHardwareSynced = true
             } else {
                 isHardwareSynced = false
             }
@@ -526,10 +681,12 @@ class ToolerStepService : Service(), SensorEventListener {
                 Sensor.TYPE_STEP_COUNTER -> {
                     val currentHwVal = event.values[0].toInt()
                     lastStepTimestamp = now
+                    isHardwareSynced = true
                     processHardwareStepValue(this, currentHwVal)
                 }
                 Sensor.TYPE_STEP_DETECTOR -> {
                     if (event.values[0] == 1.0f) {
+                        isHardwareSynced = true
                         handleStepDetectorEvent(now)
                     }
                 }
@@ -545,11 +702,6 @@ class ToolerStepService : Service(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     private fun handleStepDetectorEvent(now: Long) {
-        if (detectorTimestamps.isNotEmpty() && (now - detectorTimestamps.last()) > CADENCE_TIMEOUT_MS) {
-            detectorTimestamps.clear()
-            isDetectorCadenceActive = false
-        }
-
         if (detectorTimestamps.isNotEmpty()) {
             val delta = now - detectorTimestamps.last()
             if (delta < MIN_STEP_INTERVAL_MS) return
@@ -564,70 +716,71 @@ class ToolerStepService : Service(), SensorEventListener {
         if (!isDetectorCadenceActive) {
             if (detectorTimestamps.size >= REQUIRED_COMMIT_STEPS) {
                 isDetectorCadenceActive = true
-                commitBatchSteps(REQUIRED_COMMIT_STEPS)
+                commitDetectorOrAccelSteps(REQUIRED_COMMIT_STEPS, fromDetector = true)
             }
         } else {
-            commitBatchSteps(1)
+            commitDetectorOrAccelSteps(1, fromDetector = true)
         }
     }
 
     private fun handleAccelerometerFallback(x: Float, y: Float, z: Float, now: Long) {
         val mag = sqrt((x * x + y * y + z * z).toDouble())
-        val minMag = 11.2
-        val minInterval = 280L
-        val maxInterval = 1400L
+        gravityMagEma = (0.9 * gravityMagEma) + (0.1 * mag)
+        val linearImpulse = mag - gravityMagEma
 
-        if (mag > minMag && !isAccelPeakRising && (now - lastAccelStepMs > minInterval)) {
-            val delta = now - lastAccelStepMs
+        if (linearImpulse > 1.15 && !isAccelPeakRising && (now - lastAccelStepMs >= 260L)) {
             isAccelPeakRising = true
             lastAccelStepMs = now
-
-            if (delta >= minInterval && delta <= maxInterval) {
-                commitBatchSteps(1)
+            if (accelStepTimes.isNotEmpty() && (now - accelStepTimes.last()) > 2200L) {
+                accelStepTimes.clear()
             }
-        } else if (mag < 9.6) {
+            accelStepTimes.add(now)
+            if (accelStepTimes.size == 2) {
+                commitDetectorOrAccelSteps(2, fromDetector = false)
+            } else if (accelStepTimes.size > 2) {
+                commitDetectorOrAccelSteps(1, fromDetector = false)
+            }
+        } else if (linearImpulse < 0.35) {
             isAccelPeakRising = false
         }
     }
 
-    private fun commitBatchSteps(count: Int) {
-        liveTodaySteps += count
-        liveActiveSeconds += count
-        liveDistanceKm = String.format(Locale.US, "%.2f", (liveTodaySteps * 0.762) / 1000.0).toDoubleOrNull() ?: 0.0
-        isWalkingNow = true
-        recalculateSpeedStatic()
-        currentActivity = if (liveSpeedKmh > 7.0) "Running" else (if (liveSpeedKmh > 4.5) "Brisk Walk" else "Walking")
-        lastStepTimestamp = System.currentTimeMillis()
+    private fun commitDetectorOrAccelSteps(count: Int, fromDetector: Boolean) {
+        if (count <= 0) return
+        synchronized(stepLock) {
+            checkDayRolloverStatic(this)
+            if (fromDetector) {
+                pendingDetectorSteps += count
+            }
+            liveTodaySteps += count
+            liveActiveSeconds += (count * 0.7).toInt().coerceAtLeast(1)
+            liveDistanceKm = formatDistanceKm(liveTodaySteps)
+            isWalkingNow = true
+            recalculateSpeedStatic()
+            currentActivity = activityLabelForSpeed(liveSpeedKmh)
+            lastStepTimestamp = System.currentTimeMillis()
+            scheduleInactivityResetStatic()
 
-        val p = prefs ?: getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        p.edit()
-            .putInt(KEY_TODAY_STEPS, liveTodaySteps)
-            .putInt(KEY_ACTIVE_SECONDS, liveActiveSeconds)
-            .apply()
+            val p = prefs ?: getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            p.edit()
+                .putInt(KEY_TODAY_STEPS, liveTodaySteps)
+                .putInt(KEY_ACTIVE_SECONDS, liveActiveSeconds)
+                .apply()
 
-        if (liveTodaySteps % 5 == 0 || count > 1) {
-            checkBackgroundStepMilestonesStatic(this, p)
-            ToolerStepWidgetProvider.updateAllWidgets(this)
-            ToolerClockWidgetProvider.updateAllWidgets(this)
+            if (liveTodaySteps % 5 == 0 || count > 1) {
+                checkBackgroundStepMilestonesStatic(this, p)
+                ToolerStepWidgetProvider.updateAllWidgets(this)
+                ToolerClockWidgetProvider.updateAllWidgets(this)
+            }
+            pushLiveTelemetry(force = true)
         }
-        pushLiveTelemetry()
     }
 
     private fun resetAllData() {
-        val p = prefs ?: getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        liveTodaySteps = 0
-        liveActiveSeconds = 0
-        liveDistanceKm = 0.0
-        p.edit()
-            .putInt(KEY_TODAY_STEPS, 0)
-            .putInt(KEY_ACTIVE_SECONDS, 0)
-            .putString(KEY_TRAIL_POINTS, "[]")
-            .putString(KEY_HISTORY, "[]")
-            .remove(KEY_HARDWARE_BASELINE)
-            .putBoolean(KEY_HAS_BASELINE, false)
-            .remove(KEY_LAST_HARDWARE_VALUE)
-            .apply()
-        pushLiveTelemetry(force = true)
+        detectorTimestamps.clear()
+        isDetectorCadenceActive = false
+        accelStepTimes.clear()
+        resetPersistedAndMemory(this)
     }
 
     override fun onDestroy() {
