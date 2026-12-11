@@ -335,6 +335,47 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 ],
               ),
 
+              if (_service.lastSavedFilesLocation.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  key: const ValueKey<String>('update_saved_files_pill'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.cardBg,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.folder_copy_rounded,
+                        size: 14,
+                        color: Color(0xFF10B981),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          'Saved: ${_service.lastSavedFilesLocation}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               if (isError && _service.message.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Container(
@@ -630,6 +671,8 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
             ),
           ),
           const SizedBox(width: 8),
+          _buildExportFilesIconBtn(theme),
+          const SizedBox(width: 8),
           BouncyTap(
             onTap: () {
               SoundService().playClick();
@@ -685,7 +728,9 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
+        _buildExportFilesIconBtn(theme),
+        const SizedBox(width: 8),
         Expanded(
           flex: 5,
           child: BouncyTap(
@@ -731,6 +776,52 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildExportFilesIconBtn(StationeryTheme theme) {
+    final bool saving = _service.isSavingToFiles;
+    final bool hasSaved = _service.lastSavedFilesLocation.isNotEmpty;
+    return Tooltip(
+      message: 'Export APK to Downloads',
+      child: BouncyTap(
+        key: const ValueKey<String>('update_export_files_btn'),
+        onTap: saving
+            ? null
+            : () {
+                SoundService().playClick();
+                _service.saveApkToFiles();
+              },
+        child: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            color: theme.cardBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: hasSaved
+                  ? const Color(0xFF10B981).withValues(alpha: 0.65)
+                  : theme.border,
+              width: 1.2,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: saving
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.0,
+                    color: theme.primary,
+                  ),
+                )
+              : Icon(
+                  hasSaved ? Icons.folder_copy_rounded : Icons.save_alt_rounded,
+                  size: 19,
+                  color: hasSaved ? const Color(0xFF10B981) : theme.text,
+                ),
+        ),
+      ),
     );
   }
 }

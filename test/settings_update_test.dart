@@ -470,4 +470,103 @@ void main() {
     });
     expect(service.updateAvailable, isFalse);
   });
+
+  testWidgets(
+      'Update hover sheet exports APK to Downloads and surfaces saved Files path on export or ready event',
+      (WidgetTester tester) async {
+    bool saveToFilesCalled = false;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'getCurrentVersionInfo':
+          return {
+            'versionName': '1.0.59',
+            'versionCode': 40012,
+            'localApkBytes': 53626334,
+            'localApkSource': 'App Cache (Tooler.apk)',
+            'canInstallPackages': true,
+          };
+        case 'checkForUpdate':
+          return {
+            'ok': true,
+            'currentVersionName': '1.0.59',
+            'currentVersionCode': 40012,
+            'remoteVersionName': '1.0.59',
+            'remoteVersionCode': 40012,
+            'totalBytes': 53626334,
+            'localApkBytes': 53626334,
+            'localApkSource': 'App Cache (Tooler.apk)',
+            'commitSha': '4c6f639',
+            'sourceLabel': 'Official Build',
+            'updateAvailable': false,
+          };
+        case 'saveApkToFiles':
+          saveToFilesCalled = true;
+          return {
+            'ok': true,
+            'savedLocation': 'Downloads/Tooler_v1.0.59.apk',
+            'localApkBytes': 53626334,
+            'localApkSource': 'Downloads/Tooler_v1.0.59.apk',
+          };
+        default:
+          return null;
+      }
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () =>
+                    AppUpdateHoverModal.show(ctx, theme: darkTheme),
+                child: const Text('OpenUpdater'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('OpenUpdater'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    final exportBtn =
+        find.byKey(const ValueKey<String>('update_export_files_btn'));
+    expect(exportBtn, findsOneWidget);
+    await tester.ensureVisible(exportBtn);
+    await tester.tap(exportBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(saveToFilesCalled, isTrue);
+    expect(
+      find.byKey(const ValueKey<String>('update_saved_files_pill')),
+      findsOneWidget,
+    );
+    expect(find.text('Saved: Downloads/Tooler_v1.0.59.apk'), findsOneWidget);
+
+    await emitUpdaterEvent(tester, {
+      'status': 'ready',
+      'progress': 1.0,
+      'receivedBytes': 53680000,
+      'totalBytes': 53680000,
+      'remoteVersionName': '1.0.60',
+      'remoteVersionCode': 40013,
+      'savedFilesLocation': 'Downloads/Tooler_v1.0.60.apk',
+      'message': 'Saved to Downloads/Tooler_v1.0.60.apk',
+    });
+    expect(find.text('Saved: Downloads/Tooler_v1.0.60.apk'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

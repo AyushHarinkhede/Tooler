@@ -47,11 +47,16 @@ object ToolerHardwareSpecsHelper {
         kernelCycles: Int,
         isDualCell: Boolean = false,
         voltageMv: Int = 4150,
+        preResolvedDesignSource: String = "OEM Design Rated (Kernel Restricted)",
+        preResolvedSysfsFullMah: Int? = null,
+        preResolvedChargeCounterMah: Int? = null,
         outData: MutableMap<String, Any>
     ) {
         val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         val pct = if (level >= 0 && scale > 0) ((level * 100f) / scale).roundToInt() else -1
+        val batteryDirs = ToolerPowerTelemetryEngine.discoverBatterySysfsDirs()
+        val isDualPack = isDualCell || voltageMv > 5800
 
         // 1. Extra Android 14+ / OEM cycle count check (accepting >= 0 so new devices report 0)
         var cycles = if (kernelCycles >= 0) kernelCycles else -1
@@ -66,26 +71,16 @@ object ToolerHardwareSpecsHelper {
             } catch (_: Exception) {}
         }
         if (cycles < 0) {
-            val cyclePaths = listOf(
-                "/sys/class/power_supply/battery/cycle_count",
-                "/sys/class/power_supply/battery/batt_cycle",
-                "/sys/class/power_supply/bms/cycle_count",
-                "/sys/class/power_supply/maxfg/cycle_count",
-                "/sys/class/power_supply/bq27xxx-0/cycle_count",
-                "/sys/class/power_supply/oplus_chg/cycle_count",
-                "/sys/class/power_supply/qg_battery/cycle_count",
-                "/sys/class/power_supply/sc27xx-fgu/cycle_count",
-                "/sys/class/power_supply/mt6375-gauge/cycle_count",
-                "/sys/class/power_supply/mt6379-gauge/cycle_count",
-                "/sys/class/power_supply/sec-battery/batt_cycle"
-            )
-            for (path in cyclePaths) {
-                val v = readSysfsLong(path)
-                if (v != null && v >= 0 && v <= 10_000L) {
-                    cycles = v.toInt()
-                    cycleSource = "Kernel BMS Sysfs"
-                    break
+            for (dir in batteryDirs) {
+                for (name in listOf("cycle_count", "batt_cycle", "battery_cc", "cycle_counts")) {
+                    val v = readSysfsLong(File(dir, name).path)
+                    if (v != null && v in 0L..10_000L) {
+                        cycles = v.toInt()
+                        cycleSource = "Kernel BMS Sysfs"
+                        break
+                    }
                 }
+                if (cycles >= 0) break
             }
         }
 
@@ -101,32 +96,33 @@ object ToolerHardwareSpecsHelper {
 
         // 3. Measure Remaining Full-Charge Capacity (mAh)
         var currentFullMah = -1
-        var capacitySource = "OEM Design Rated (Kernel Restricted)"
+        var capacitySource = preResolvedDesignSource
 
-        val fullPaths = listOf(
-            "/sys/class/power_supply/battery/charge_full",
-            "/sys/class/power_supply/bms/charge_full",
-            "/sys/class/power_supply/maxfg/charge_full",
-            "/sys/class/power_supply/fg/charge_full",
-            "/sys/class/power_supply/bq27xxx-0/charge_full",
-            "/sys/class/power_supply/oplus_chg/charge_full",
-            "/sys/class/power_supply/qg_battery/charge_full",
-            "/sys/class/power_supply/sc27xx-fgu/charge_full",
-            "/sys/class/power_supply/mt6375-gauge/charge_full",
-            "/sys/class/power_supply/mt6379-gauge/charge_full"
-        )
-        for (path in fullPaths) {
-            val raw = readSysfsLong(path) ?: continue
-            val mah = normalizeToMah(raw, designMah, isDualCell)
-            if (mah != null) {
-                currentFullMah = mah
-                capacitySource = "Kernel BMS Fuel Gauge"
-                break
+        if (preResolvedSysfsFullMah != null) {
+            val matched = matchPlausibleMah(preResolvedSysfsFullMah, designMah, isDualPack)
+            if (matched != null) {
+                currentFullMah = matched.first
+                capacitySource = if (matched.second) "Kernel BMS Fuel Gauge (Dual-Cell)" else "Kernel BMS Fuel Gauge"
+            }
+        }
+
+        if (currentFullMah <= 0) {
+            for (dir in batteryDirs) {
+                for (name in listOf("charge_full", "battery_fcc", "batt_fcc", "fg_fullcap", "fullcap")) {
+                    val raw = readSysfsLong(File(dir, name).path) ?: continue
+                    val mah = normalizeToMah(raw, designMah, isDualPack)
+                    if (mah != null) {
+                        currentFullMah = mah
+                        capacitySource = "Kernel BMS Fuel Gauge"
+                        break
+                    }
+                }
+                if (currentFullMah > 0) break
             }
         }
 
         // 3b. State of Health (SoH %) direct hardware property or sysfs check
-        if (currentFullMah <= 0 && Build.VERSION.SDK_INT >= 36) {
+        if (currentFullMah <= 0 && Build.VERSION.SDK_INT >= 34) {
             try {
                 val osSoh = bm.getIntProperty(10) // BATTERY_PROPERTY_STATE_OF_HEALTH
                 if (osSoh in 45..100) {
@@ -136,30 +132,44 @@ object ToolerHardwareSpecsHelper {
             } catch (_: Exception) {}
         }
         if (currentFullMah <= 0) {
-            val sohPaths = listOf(
-                "/sys/class/power_supply/battery/soh",
-                "/sys/class/power_supply/bms/soh",
-                "/sys/class/power_supply/battery/battery_soh",
-                "/sys/class/power_supply/battery/fg_soh",
-                "/sys/class/power_supply/sec-battery/soh"
-            )
-            for (path in sohPaths) {
-                val soh = readSysfsLong(path)
-                if (soh != null && soh in 45L..100L) {
-                    currentFullMah = (designMah * (soh / 100.0)).roundToInt()
-                    capacitySource = "Kernel BMS State of Health"
-                    break
+            for (dir in batteryDirs) {
+                for (name in listOf("soh", "battery_soh", "fg_soh", "batt_soh")) {
+                    val soh = readSysfsLong(File(dir, name).path)
+                    if (soh != null && soh in 45L..100L) {
+                        currentFullMah = (designMah * (soh / 100.0)).roundToInt()
+                        capacitySource = "Kernel BMS State of Health"
+                        break
+                    }
                 }
+                if (currentFullMah > 0) break
             }
         }
 
         // 3c. Android ChargeCounter calibration (supports single-cell & dual-cell series packs)
+        if (currentFullMah <= 0 && preResolvedChargeCounterMah != null) {
+            val matched = matchPlausibleMah(preResolvedChargeCounterMah, designMah, isDualPack)
+            if (matched != null) {
+                currentFullMah = matched.first
+                capacitySource = if (matched.second) {
+                    "Dual-Cell ChargeCounter"
+                } else if (preResolvedDesignSource.contains("ChargeCounter")) {
+                    preResolvedDesignSource
+                } else {
+                    "Android ChargeCounter Calibration"
+                }
+            }
+        }
         if (currentFullMah <= 0 && pct in 15..100) {
             try {
                 val ccUah = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
-                if (ccUah != Int.MIN_VALUE && ccUah > 100_000) {
-                    val estRaw = ((ccUah / 1000.0) / (pct / 100.0)).roundToInt()
-                    val matched = matchPlausibleMah(estRaw, designMah, isDualCell)
+                val remMah = when {
+                    ccUah != Int.MIN_VALUE && ccUah > 100_000 -> ccUah / 1000.0
+                    ccUah in 500..25_000 -> ccUah.toDouble()
+                    else -> 0.0
+                }
+                if (remMah > 0.0) {
+                    val estRaw = (remMah / (pct / 100.0)).roundToInt()
+                    val matched = matchPlausibleMah(estRaw, designMah, isDualPack)
                     if (matched != null) {
                         currentFullMah = matched.first
                         capacitySource = if (matched.second) {
@@ -177,9 +187,9 @@ object ToolerHardwareSpecsHelper {
             try {
                 val energyNwh = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER)
                 if (energyNwh != Long.MIN_VALUE && energyNwh > 1_000_000_000L) {
-                    val vNom = if (voltageMv in 3000..9500) voltageMv / 1000.0 else 3.87
+                    val vNom = if (voltageMv in 3000..9500) voltageMv / 1000.0 else if (isDualPack) 7.74 else 3.87
                     val estEnergyMah = ((energyNwh / 1_000_000.0) / vNom / (pct / 100.0)).roundToInt()
-                    val matched = matchPlausibleMah(estEnergyMah, designMah, isDualCell)
+                    val matched = matchPlausibleMah(estEnergyMah, designMah, isDualPack)
                     if (matched != null) {
                         currentFullMah = matched.first
                         capacitySource = "EnergyCounter Telemetry"
@@ -251,9 +261,16 @@ object ToolerHardwareSpecsHelper {
         if (estMah in minSingle..maxSingle) {
             return estMah to false
         }
-        if (isDualCell || designMah >= 4400) {
-            val doubled = estMah * 2
+        val doubled = estMah * 2
+        if (isDualCell) {
             val minDual = (designMah * 0.60).roundToInt()
+            val maxDual = (designMah * 1.05).roundToInt()
+            if (doubled in minDual..maxDual) {
+                return doubled to true
+            }
+        } else if (designMah >= 4400) {
+            // Only double an unrecognized pack if estMah is genuinely ~half of designMah (0.38..0.525x)
+            val minDual = (designMah * 0.76).roundToInt()
             val maxDual = (designMah * 1.05).roundToInt()
             if (doubled in minDual..maxDual) {
                 return doubled to true
@@ -274,10 +291,12 @@ object ToolerHardwareSpecsHelper {
         val isKnownSiC =
             (techClean.contains("si", ignoreCase = true) &&
                 (techClean.contains("carb", ignoreCase = true) || techClean.contains("si/c", ignoreCase = true))) ||
-                (designMah >= 5450 && br in listOf("HONOR", "ONEPLUS", "REALME", "XIAOMI", "REDMI", "POCO", "VIVO", "IQOO", "OPPO", "HUAWEI", "MOTOROLA", "NOTHING")) ||
-                mdl.contains("GT 7") || mdl.contains("X200") || mdl.contains("FIND X8") ||
-                mdl.contains("MAGIC") || mdl.contains("ONEPLUS 13") || mdl.contains("ACE 5") ||
-                mdl.contains("IQOO 13")
+                (designMah >= 5450 && br in listOf("HONOR", "ONEPLUS", "REALME", "XIAOMI", "REDMI", "POCO", "VIVO", "IQOO", "OPPO", "HUAWEI")) ||
+                (designMah >= 6200 && br in listOf("MOTOROLA", "NOTHING")) ||
+                mdl.contains("GT 7") || mdl.contains("NEO 7") || mdl.contains("X200") ||
+                mdl.contains("FIND X8") || mdl.contains("MAGIC") || mdl.contains("ONEPLUS 13") ||
+                mdl.contains("ACE 5") || mdl.contains("IQOO 13") || mdl.contains("Z10") ||
+                mdl.contains("TURBO 4")
         if (isKnownSiC) {
             return "Silicon-Carbon (Si/C)"
         }
@@ -300,17 +319,13 @@ object ToolerHardwareSpecsHelper {
             br == "SAMSUNG" && (mdl.contains("S24") || mdl.contains("S25") || mdl.contains("FOLD 6") || mdl.contains("FLIP 6")) -> 1200
             br == "APPLE" && (mdl.contains("15") || mdl.contains("16")) -> 1000
             br == "GOOGLE" && (mdl.contains("PIXEL 8") || mdl.contains("PIXEL 9")) -> 1000
-            br in listOf("XIAOMI", "REDMI", "POCO", "VIVO", "IQOO") -> 1000
+            br in listOf("XIAOMI", "REDMI", "POCO", "VIVO", "IQOO", "HONOR") -> 1000
             else -> 800
         }
     }
 
     private fun normalizeToMah(raw: Long, designMah: Int, isDualCell: Boolean = false): Int? {
-        val mah = when {
-            raw in 100_000L..20_000_000L -> (raw / 1000.0).roundToInt()
-            raw in 1_000L..20_000L -> raw.toInt()
-            else -> return null
-        }
+        val mah = ToolerPowerTelemetryEngine.normalizeRawCapacityToMah(raw) ?: return null
         return matchPlausibleMah(mah, designMah, isDualCell)?.first
     }
 

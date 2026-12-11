@@ -45,7 +45,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   // Hardware Telemetry State
   String _brand = 'ANDROID';
   String _model = 'DEVICE';
-  int _percentage = 80;
+  int _percentage = 50;
   bool _isCharging = false;
   bool _isFull = false;
   String _plugType = 'UNPLUGGED';
@@ -53,10 +53,10 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   double _temperatureC = 33.5;
   String _health = 'Good';
   String _technology = 'Li-poly';
-  int _capacityMah = 5000;
-  int _currentCapacityMah = 5000;
+  int _capacityMah = 0;
+  int _currentCapacityMah = 0;
   int _capacityLossMah = 0;
-  String _capacitySource = 'OEM Design Rated (Kernel Restricted)';
+  String _capacitySource = 'Detecting Hardware...';
   String _batteryChemistry = 'Li-Polymer (Li-poly)';
   int _batteryHealthPercent = 100;
   int _cycleCount = -1;
@@ -64,19 +64,24 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
   bool _cyclesEstimated = false;
   int _claimedCycles = 800;
   int _cyclesRemaining = -1;
-  double _currentMa = 3200.0;
-  double _deliveredWatts = 28.5;
+  double _currentMa = 0.0;
+  double _averageCurrentMa = 0.0;
+  double _deliveredWatts = 0.0;
+  double _inputWatts = 0.0;
+  double _efficiencyPercent = -1.0;
+  bool _isCurrentEstimated = false;
+  bool _onlineBatteryLookupDone = false;
   int _nativeChargeTimeMs = -1;
-  int _maxSupportedWatts = 68;
-  String _fastChargeProtocol = 'TurboPower 68W';
+  int _maxSupportedWatts = 0;
+  String _fastChargeProtocol = 'Standard Charge';
   bool _isDualCell = false;
   bool _userOverrodeChargerRating = false;
 
   // Real-time Charger Hardware & Protocol Identification State
-  String _chargerBrand = 'Motorola';
-  String _chargerProtocol = 'TurboPower 68W';
-  String _chargerTechnology = 'TurboPower 68W (OEM)';
-  int _cableRatedWatts = 100;
+  String _chargerBrand = 'None';
+  String _chargerProtocol = 'Discharging';
+  String _chargerTechnology = 'Battery Discharge';
+  int _cableRatedWatts = 60;
   String _brickSource = 'Unplugged';
 
   // Temperature unit preference (tap to toggle °C / °F)
@@ -113,15 +118,15 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
       final res = await _powerChannel.invokeMethod<Map<dynamic, dynamic>>('getPowerTelemetry');
       if (res != null && mounted) {
         final newIsCharging = res['isCharging'] as bool? ?? false;
-        final newPct = (res['percentage'] as num?)?.toInt() ?? 80;
-        final newWatts = (res['deliveredWatts'] as num?)?.toDouble() ?? 25.0;
-        final nativeMaxWatts = (res['maxSupportedWatts'] as num?)?.toInt() ?? 68;
-        final nativeFastCharge = res['fastChargeProtocol'] as String? ?? 'TurboPower 68W';
+        final newPct = (res['percentage'] as num?)?.toInt() ?? 50;
+        final newWatts = (res['deliveredWatts'] as num?)?.toDouble() ?? 0.0;
+        final nativeMaxWatts = (res['maxSupportedWatts'] as num?)?.toInt() ?? 0;
+        final nativeFastCharge = res['fastChargeProtocol'] as String? ?? 'Standard Charge';
         final isDualCell = res['isDualCell'] as bool? ?? false;
 
-        final chargerBrand = res['chargerBrand'] as String? ?? (newIsCharging ? 'Motorola' : 'None');
-        final chargerProtocol = res['chargerProtocol'] as String? ?? nativeFastCharge;
-        final chargerTech = res['chargerTechnology'] as String? ?? nativeFastCharge;
+        final chargerBrand = res['chargerBrand'] as String? ?? (newIsCharging ? 'Adapter' : 'None');
+        final chargerProtocol = res['chargerProtocol'] as String? ?? (newIsCharging ? nativeFastCharge : 'Discharging');
+        final chargerTech = res['chargerTechnology'] as String? ?? (newIsCharging ? nativeFastCharge : 'Battery Discharge');
         final cableWatts = (res['cableMaxWatts'] as num?)?.toInt() ?? (nativeMaxWatts >= 65 ? 100 : 60);
         final negotiatedWatts = (res['negotiatedChargerWatts'] as num?)?.toInt() ?? 0;
         final brickSource = res['brickSource'] as String? ?? (newIsCharging ? 'Hardware + Software' : 'Unplugged');
@@ -162,9 +167,23 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
           SoundService().playTap();
         }
 
+        final resolvedBrand = (res['brand'] as String? ?? 'ANDROID').toUpperCase();
+        final resolvedModel = (res['model'] as String? ?? 'DEVICE').toUpperCase();
+        final resolvedMarketName = res['marketName'] as String?;
+        final resolvedDeviceCode = res['device'] as String?;
+        final rawCapMah = (res['capacityMah'] as num?)?.toInt() ??
+            (res['designCapacityMah'] as num?)?.toInt() ??
+            0;
+        final resolvedCapMah = rawCapMah > 0 ? rawCapMah : 5000;
+        final resolvedCurrentCapMah = (res['currentCapacityMah'] as num?)?.toInt() ?? resolvedCapMah;
+        final resolvedCapSource = res['capacitySource'] as String? ??
+            'OEM Design Rated (Kernel Restricted)';
+        final resolvedCurrentMa = (res['currentMa'] as num?)?.toDouble() ?? 0.0;
+        final resolvedAvgMa = (res['averageCurrentMa'] as num?)?.toDouble() ?? resolvedCurrentMa;
+
         setState(() {
-          _brand = (res['brand'] as String? ?? 'ANDROID').toUpperCase();
-          _model = (res['model'] as String? ?? 'DEVICE').toUpperCase();
+          _brand = resolvedBrand;
+          _model = resolvedModel;
           _percentage = newPct.clamp(0, 100);
           _isCharging = newIsCharging;
           _isFull = res['isFull'] as bool? ?? false;
@@ -173,12 +192,11 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
           _temperatureC = (res['temperatureC'] as num?)?.toDouble() ?? 33.5;
           _health = res['health'] as String? ?? 'Good';
           _technology = res['technology'] as String? ?? (isDualCell ? 'Li-poly (Dual-Cell)' : 'Li-poly');
-          _capacityMah = (res['capacityMah'] as num?)?.toInt() ?? 5000;
-          _currentCapacityMah = (res['currentCapacityMah'] as num?)?.toInt() ?? _capacityMah;
+          _capacityMah = resolvedCapMah;
+          _currentCapacityMah = resolvedCurrentCapMah;
           _capacityLossMah = (res['capacityLossMah'] as num?)?.toInt() ??
               (_capacityMah - _currentCapacityMah).clamp(0, _capacityMah);
-          _capacitySource = res['capacitySource'] as String? ??
-              'OEM Design Rated (Kernel Restricted)';
+          _capacitySource = resolvedCapSource;
           _batteryChemistry = res['batteryChemistry'] as String? ?? _technology;
           _batteryHealthPercent = (res['batteryHealthPercent'] as num?)?.toInt() ??
               (_capacityMah > 0
@@ -191,8 +209,12 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
           _claimedCycles = (res['claimedCycles'] as num?)?.toInt() ?? 800;
           _cyclesRemaining = (res['cyclesRemaining'] as num?)?.toInt() ??
               (_cycleCount >= 0 ? (_claimedCycles - _cycleCount).clamp(0, _claimedCycles) : -1);
-          _currentMa = (res['currentMa'] as num?)?.toDouble() ?? 2800.0;
+          _currentMa = resolvedCurrentMa;
+          _averageCurrentMa = resolvedAvgMa;
           _deliveredWatts = newWatts;
+          _inputWatts = (res['inputWatts'] as num?)?.toDouble() ?? 0.0;
+          _efficiencyPercent = (res['efficiencyPercent'] as num?)?.toDouble() ?? -1.0;
+          _isCurrentEstimated = res['isCurrentEstimated'] as bool? ?? false;
           _nativeChargeTimeMs = (res['nativeChargeTimeMs'] as num?)?.toInt() ?? -1;
           _maxSupportedWatts = nativeMaxWatts;
           _fastChargeProtocol = nativeFastCharge;
@@ -207,27 +229,79 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
           }
           _isLoading = false;
         });
+
+        // Final online safety net ONLY when all local hardware capacity probes were locked
+        if (!_onlineBatteryLookupDone &&
+            resolvedCapSource == 'Generic Fallback (Hardware Locked)') {
+          _onlineBatteryLookupDone = true;
+          _tryOnlineBatteryCapacityFallback(
+            resolvedBrand,
+            resolvedModel,
+            marketName: resolvedMarketName,
+            codename: resolvedDeviceCode,
+          );
+        }
       }
     } catch (_) {
       if (mounted) {
         setState(() {
+          if (_capacityMah <= 0) {
+            _capacityMah = 5000;
+            _currentCapacityMah = 5000;
+            _capacitySource = 'Telemetry Unavailable';
+          }
           _isLoading = false;
         });
       }
     }
   }
 
+  Future<void> _tryOnlineBatteryCapacityFallback(
+    String brand,
+    String model, {
+    String? marketName,
+    String? codename,
+  }) async {
+    try {
+      final specs = await DeviceSpecLookupService().fetchOnlineSpecs(
+        brand,
+        model,
+        marketName: marketName,
+        codename: codename,
+      );
+      final batteryStr = specs?.battery;
+      if (batteryStr == null || batteryStr.isEmpty || !mounted) return;
+      final match = RegExp(r'(\d[\d,]{3,4})\s*mAh', caseSensitive: false).firstMatch(batteryStr);
+      if (match == null) return;
+      final parsedMah = int.tryParse(match.group(1)!.replaceAll(',', ''));
+      if (parsedMah == null || parsedMah < 1500 || parsedMah > 25000) return;
+
+      if (mounted && _capacitySource == 'Generic Fallback (Hardware Locked)') {
+        setState(() {
+          _capacityMah = parsedMah;
+          final healthRatio = (_batteryHealthPercent.clamp(50, 100) / 100.0);
+          _currentCapacityMah = (parsedMah * healthRatio).round();
+          _capacityLossMah = (_capacityMah - _currentCapacityMah).clamp(0, _capacityMah);
+          _capacitySource = 'Online Device Datasheet';
+        });
+      }
+    } catch (_) {}
+  }
+
   /// Calculates precise time remaining:
   /// - If charging: Uses Android computeChargeTimeRemaining or high-accuracy CC-CV curve.
-  /// - If discharging: Calculates based on current battery capacity and active discharge rate.
+  /// - If discharging: Calculates based on effective battery capacity and real discharge rate.
   Map<String, String> _calculateAccurateTime() {
+    final effectiveCapMah = _currentCapacityMah > 0
+        ? _currentCapacityMah
+        : (_capacityMah > 0 ? _capacityMah : 5000);
     final remainingPercent = (100 - _percentage).clamp(0, 100);
-    final remainingMah = ((remainingPercent / 100.0) * _capacityMah).round();
+    final remainingMah = ((remainingPercent / 100.0) * effectiveCapMah).round();
 
     if (_isFull || _percentage >= 100) {
       return {
         'headline': 'Battery Fully Charged',
-        'sub': '$_capacityMah mAh Full • BMS Float Trickle • $_chargerTechnology',
+        'sub': '$effectiveCapMah mAh Full • BMS Float Trickle • $_chargerTechnology',
         'time': '100% Full',
         'eta': 'Protected 100%',
       };
@@ -238,13 +312,29 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
       if (_nativeChargeTimeMs > 60000) {
         minutesRemaining = (_nativeChargeTimeMs / 60000).round();
       } else {
-        // High-precision Li-ion CC-CV charging curve
-        final ratedWatts = math.max(15.0, _chargerRatedWatts.toDouble());
-        final estimatedCcCurrentMa = math.min(6500.0, math.max(2500.0, (ratedWatts * 0.72 / 4.2) * 1000.0));
+        // High-precision Li-ion CC-CV charging curve scaled to real brick/live current
+        final ratedWatts = math.max(
+          5.0,
+          _chargerRatedWatts > 0
+              ? _chargerRatedWatts.toDouble()
+              : math.max(_deliveredWatts, 10.0),
+        );
+        final ratedCcMa = (ratedWatts * 0.78 / 4.2) * 1000.0;
+        final double estimatedCcCurrentMa;
+        if (ratedWatts <= 12.0) {
+          estimatedCcCurrentMa = _currentMa >= 150.0 && _percentage < 80
+              ? math.min(2500.0, math.max(250.0, _currentMa))
+              : math.max(450.0, ratedCcMa);
+        } else {
+          final blended = _currentMa >= 400.0 && _percentage < 80
+              ? (_currentMa * 0.55 + ratedCcMa * 0.45)
+              : ratedCcMa;
+          estimatedCcCurrentMa = math.min(12000.0, math.max(900.0, blended));
+        }
 
         if (_percentage < 80) {
-          final ccMah = ((80 - _percentage) / 100.0) * _capacityMah;
-          final cvMah = (20 / 100.0) * _capacityMah;
+          final ccMah = ((80 - _percentage) / 100.0) * effectiveCapMah;
+          final cvMah = (20 / 100.0) * effectiveCapMah;
           final t1Hours = ccMah / estimatedCcCurrentMa;
           final t2Hours = cvMah / (estimatedCcCurrentMa * 0.45);
           minutesRemaining = math.max(2, ((t1Hours + t2Hours) * 60).round());
@@ -274,11 +364,14 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
         'eta': 'Full at ~$etaTimeStr',
       };
     } else {
-      // Discharging Battery Life
-      // Active drain: ~340 mA (typical 120Hz AMOLED + 5G active use)
-      final remainingEnergyMah = (_percentage / 100.0) * _capacityMah;
-      const activeDrainRate = 340.0;
-      final hoursRemaining = remainingEnergyMah / activeDrainRate;
+      // Discharging Battery Life using real hardware average/instant drain rate
+      final remainingEnergyMah = (_percentage / 100.0) * effectiveCapMah;
+      final rawDrainMa = _averageCurrentMa >= 60.0
+          ? _averageCurrentMa
+          : (_currentMa >= 60.0 ? _currentMa : 340.0);
+      final screenOnDrainMa = rawDrainMa.clamp(180.0, 2200.0);
+      final mixedDrainMa = (screenOnDrainMa * 0.76).clamp(150.0, 1400.0);
+      final hoursRemaining = remainingEnergyMah / mixedDrainMa;
       final totalMinutes = (hoursRemaining * 60).round();
 
       final hours = totalMinutes ~/ 60;
@@ -293,7 +386,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
       return {
         'headline': 'Remaining Battery Life',
         'time': timeStr,
-        'sub': 'Mixed daily use: ~${hours}h ${mins}m • Screen-on continuous: ~${(remainingEnergyMah / 420.0).toStringAsFixed(1)}h',
+        'sub': 'Mixed daily use: ~${hours}h ${mins}m • Screen-on continuous: ~${(remainingEnergyMah / screenOnDrainMa).toStringAsFixed(1)}h',
         'eta': 'Until ~$etaTimeStr',
       };
     }
@@ -509,7 +602,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
             const SizedBox(height: 12),
             // Bold mAh Value
             Text(
-              _formatNumber(_capacityMah),
+              _capacityMah > 0 ? _formatNumber(_capacityMah) : '--',
               style: GoogleFonts.jetBrainsMono(
                 fontSize: 22,
                 fontWeight: FontWeight.w900,
@@ -529,7 +622,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
             const SizedBox(height: 4),
             Text(
               _isCharging && !_isFull
-                  ? '~${(((100 - _percentage) / 100.0) * _capacityMah).round()} mAh needed'
+                  ? '~${(((100 - _percentage) / 100.0) * (_currentCapacityMah > 0 ? _currentCapacityMah : _capacityMah)).round()} mAh needed'
                   : 'NOW ${_formatNumber(_currentCapacityMah)} • $_batteryHealthPercent%',
               style: GoogleFonts.jetBrainsMono(
                 fontSize: 9.5,
@@ -619,8 +712,12 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                 _isCharging
                     ? (_isFull
                         ? '$_chargerProtocol (Float)'
-                        : '$_chargerProtocol • ${_chargerRatedWatts}W')
-                    : 'Discharging • 340mA',
+                        : (_chargerRatedWatts > 0
+                            ? '$_chargerProtocol • ${_chargerRatedWatts}W'
+                            : _chargerProtocol))
+                    : (_currentMa >= 1000
+                        ? 'Discharging • ${(_currentMa / 1000.0).toStringAsFixed(2)}A'
+                        : 'Discharging • ${_currentMa.round()}mA${_isCurrentEstimated ? " (Est)" : ""}'),
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -646,7 +743,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
         _isCharging ? const Color(0xFF10B981) : theme.primary;
     final double voltageProgress = (_voltageV <= 5.5
             ? (_voltageV / 5.0)
-            : (_voltageV / 20.0))
+            : (_voltageV <= 10.5 ? (_voltageV / 10.0) : (_voltageV / 20.0)))
         .clamp(0.04, 1.0);
     final bool hasBrickData = _isCharging || _userOverrodeChargerRating;
 
@@ -932,19 +1029,47 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
     final ampsDelivered = _currentMa / 1000.0;
     final wattsDelivered = _isCharging ? _deliveredWatts : (_voltageV * ampsDelivered);
     final chargerDisplay = _isCharging
-        ? '${_chargerRatedWatts}W ($_chargerBrandLabel)'
+        ? '${_chargerRatedWatts > 0 ? "${_chargerRatedWatts}W" : "Active"} ($_chargerBrandLabel)'
         : 'Unplugged';
     final cableDisplay = _isCharging
         ? '${_cableRatedWatts}W • ${wattsDelivered.toStringAsFixed(1)}W'
         : 'Disconnected';
     final phoneIngestDisplay = _isCharging
-        ? '${_maxSupportedWatts}W Max • ${wattsDelivered.toStringAsFixed(1)}W'
+        ? (_maxSupportedWatts > 0
+            ? '${_maxSupportedWatts}W Max • ${wattsDelivered.toStringAsFixed(1)}W'
+            : '${wattsDelivered.toStringAsFixed(1)}W Live')
         : '${ampsDelivered.toStringAsFixed(2)}A Drain';
     final protocolStr = _isCharging
         ? (_isFull || _percentage >= 100 ? 'TRICKLE FLOAT' : _chargerProtocol.toUpperCase())
         : 'BATTERY DISCHARGE';
     final thermalStatus = _temperatureC > 45 ? 'Elevated' : (_temperatureC > 38 ? 'Warm' : 'Optimal');
-    final efficiencyStr = _isCharging ? '96.8% (Sync Buck)' : '98.5% Direct BMS';
+    final efficiencyStr = _isCharging
+        ? (_efficiencyPercent > 0
+            ? '${_efficiencyPercent.toStringAsFixed(1)}% (VBUS→Cell)'
+            : (_isFull ? 'Float Trickle' : 'Sync Buck'))
+        : 'Direct BMS';
+
+    final int chargerSegs = !_isCharging
+        ? 0
+        : (_chargerRatedWatts >= 65
+            ? 5
+            : (_chargerRatedWatts >= 30 ? 4 : (_chargerRatedWatts >= 15 ? 3 : 2)));
+    final int cableSegs = !_isCharging
+        ? 0
+        : (_isFull ? 2 : (wattsDelivered >= 30 ? 5 : (wattsDelivered >= 15 ? 4 : 3)));
+    final int ingestSegs = !_isCharging
+        ? (ampsDelivered * 2.5).ceil().clamp(1, 5)
+        : (_isFull ? 1 : (wattsDelivered >= 25 ? 5 : (wattsDelivered >= 12 ? 4 : 3)));
+    final int protocolSegs = !_isCharging
+        ? 1
+        : (_isFull ? 2 : (_chargerRatedWatts >= 25 ? 5 : 3));
+    final int impedanceSegs = !_isCharging ? 1 : (_isFull ? 3 : 4);
+    final int thermalSegs = _temperatureC > 45 ? 2 : (_temperatureC > 42 ? 3 : 5);
+    final int efficiencySegs = !_isCharging
+        ? 5
+        : (_efficiencyPercent > 0
+            ? (_efficiencyPercent >= 90 ? 5 : (_efficiencyPercent >= 82 ? 4 : 3))
+            : 5);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -976,19 +1101,19 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
             ],
           ),
           const SizedBox(height: 12),
-          _buildSegmentRow('Charger', chargerDisplay, 5, 5, theme),
+          _buildSegmentRow('Charger', chargerDisplay, chargerSegs, 5, theme),
           const SizedBox(height: 8),
-          _buildSegmentRow('Cable Link', cableDisplay, 5, 5, theme),
+          _buildSegmentRow('Cable Link', cableDisplay, cableSegs, 5, theme),
           const SizedBox(height: 8),
-          _buildSegmentRow('Phone Ingest', phoneIngestDisplay, 5, 5, theme),
+          _buildSegmentRow('Phone Ingest', phoneIngestDisplay, ingestSegs, 5, theme),
           const SizedBox(height: 8),
-          _buildSegmentRow('Protocol', protocolStr, 5, 5, theme),
+          _buildSegmentRow('Protocol', protocolStr, protocolSegs, 5, theme),
           const SizedBox(height: 8),
-          _buildSegmentRow('Impedance', '< 110 mΩ', 4, 5, theme),
+          _buildSegmentRow('Path Status', _isCharging ? 'Low-Drop Sync' : 'BMS Standby', impedanceSegs, 5, theme),
           const SizedBox(height: 8),
-          _buildSegmentRow('Thermal', thermalStatus, _temperatureC > 42 ? 3 : 5, 5, theme),
+          _buildSegmentRow('Thermal', thermalStatus, thermalSegs, 5, theme),
           const SizedBox(height: 8),
-          _buildSegmentRow('Efficiency', efficiencyStr, 5, 5, theme),
+          _buildSegmentRow('Efficiency', efficiencyStr, efficiencySegs, 5, theme),
         ],
       ),
     );
@@ -2034,12 +2159,19 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
                       _buildSpecRow('Factory Design', '${_formatNumber(_capacityMah)} mAh • $_batteryChemistry'),
                       _buildSpecRow('Remaining Capacity', '${_formatNumber(_currentCapacityMah)} mAh ($_batteryHealthPercent%)'),
                       _buildSpecRow('Fast Charge Tech', _fastChargeProtocol),
-                      _buildSpecRow('Max Hardware Input', '${_maxSupportedWatts}W Supported'),
+                      _buildSpecRow(
+                        'Max Hardware Input',
+                        _maxSupportedWatts > 0 ? '${_maxSupportedWatts}W Supported' : 'Standard USB Profile',
+                      ),
                       _buildSpecRow('Connected Charger', _isCharging ? '$_chargerBrand • ${_chargerRatedWatts}W' : 'Unplugged'),
                       _buildSpecRow('Brick Detection', _brickSource),
                       _buildSpecRow('Cable Rating', '${_cableRatedWatts}W E-Marker'),
                       _buildSpecRow('Voltage / Current', '${_voltageV.toStringAsFixed(2)} V • ${_currentMa.toStringAsFixed(0)} mA'),
                       _buildSpecRow('Delivered Power', '${_deliveredWatts.toStringAsFixed(1)} W'),
+                      if (_isCharging && _inputWatts > 0)
+                        _buildSpecRow('VBUS Input Power', '${_inputWatts.toStringAsFixed(1)} W'),
+                      if (_isCharging && _efficiencyPercent > 0)
+                        _buildSpecRow('Conversion Eff.', '${_efficiencyPercent.toStringAsFixed(1)}%'),
                       _buildSpecRow('Temperature', '${_temperatureC.toStringAsFixed(1)} °C'),
                       if (_cycleCount > 0)
                         _buildSpecRow('Charge Cycles', '$_cycleCount / $_claimedCycles cycles'),

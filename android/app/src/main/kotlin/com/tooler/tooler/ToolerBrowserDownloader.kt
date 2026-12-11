@@ -22,6 +22,8 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -41,7 +43,8 @@ class ToolerBrowserDownloader(private val context: Context) {
         val stream: OutputStream,
         val displayLocation: String,
         val mediaUri: Uri?,
-        val legacyFile: File?
+        val legacyFile: File?,
+        val relPath: String = Environment.DIRECTORY_DOWNLOADS
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -216,7 +219,8 @@ class ToolerBrowserDownloader(private val context: Context) {
                     target.legacyFile,
                     finalMime,
                     received,
-                    finalName
+                    finalName,
+                    target.relPath
                 )
                 val finalLocation = if (target.mediaUri != null) {
                     val folder = target.displayLocation.substringBeforeLast('/', "Downloads")
@@ -272,7 +276,8 @@ class ToolerBrowserDownloader(private val context: Context) {
                 target.legacyFile,
                 mime,
                 bytes.size.toLong(),
-                finalName
+                finalName,
+                target.relPath
             )
         } catch (e: Exception) {
             target.mediaUri?.let { uri ->
@@ -373,7 +378,8 @@ class ToolerBrowserDownloader(private val context: Context) {
                 target.legacyFile,
                 "video/mp2t",
                 received,
-                finalName
+                finalName,
+                target.relPath
             )
         } catch (e: Exception) {
             target.mediaUri?.let { uri ->
@@ -470,12 +476,42 @@ class ToolerBrowserDownloader(private val context: Context) {
         throw Exception("Too many redirects")
     }
 
+    private fun resolveUniquePublicFile(folder: File, fileName: String): File {
+        val candidate = File(folder, fileName)
+        if (!candidate.exists()) return candidate
+        val stem = fileName.substringBeforeLast('.', fileName)
+        val ext = fileName.substringAfterLast('.', "")
+        val suffix = System.currentTimeMillis() % 10000L
+        val stampedName = if (ext.isNotEmpty() && stem != fileName) {
+            "${stem}_$suffix.$ext"
+        } else {
+            "${fileName}_$suffix"
+        }
+        return File(folder, stampedName)
+    }
+
     private fun openDestinationStream(
         fileName: String,
         mimeType: String,
         mediaType: String
     ): DestinationTarget {
         val isApk = fileName.endsWith(".apk", ignoreCase = true)
+        val canDirectApkWrite = isApk && (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager())
+            )
+        if (canDirectApkWrite) {
+            val baseDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!baseDir.exists()) baseDir.mkdirs()
+            val outFile = resolveUniquePublicFile(baseDir, fileName)
+            return DestinationTarget(
+                stream = FileOutputStream(outFile),
+                displayLocation = "Downloads/${outFile.name}",
+                mediaUri = null,
+                legacyFile = outFile,
+                relPath = Environment.DIRECTORY_DOWNLOADS
+            )
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val (collection, relPath) = when {
@@ -495,14 +531,16 @@ class ToolerBrowserDownloader(private val context: Context) {
             val uri = resolver.insert(collection, values)
                 ?: throw Exception("Unable to create MediaStore entry")
             val stream = try {
-                resolver.openOutputStream(uri, "w") ?: resolver.openOutputStream(uri)
+                resolver.openFileDescriptor(uri, "w")?.let { pfd ->
+                    android.os.ParcelFileDescriptor.AutoCloseOutputStream(pfd)
+                } ?: resolver.openOutputStream(uri, "w") ?: resolver.openOutputStream(uri)
             } catch (_: Exception) {
                 resolver.openOutputStream(uri)
             } ?: run {
                     try { resolver.delete(uri, null, null) } catch (_: Exception) {}
                     throw Exception("Unable to open destination stream")
                 }
-            return DestinationTarget(stream, "$relPath/$fileName", uri, null)
+            return DestinationTarget(stream, "$relPath/$fileName", uri, null, relPath)
         } else {
             val dirType = when (mediaType) {
                 "image" -> Environment.DIRECTORY_PICTURES
@@ -514,7 +552,26 @@ class ToolerBrowserDownloader(private val context: Context) {
             val folder = if (isApk) baseDir else File(baseDir, "Tooler")
             if (!folder.exists()) folder.mkdirs()
             val outFile = File(folder, fileName)
-            return DestinationTarget(FileOutputStream(outFile), outFile.absolutePath, null, outFile)
+            return DestinationTarget(FileOutputStream(outFile), outFile.absolutePath, null, outFile, dirType)
+        }
+    }
+
+    private fun scanPath(path: String, mimeType: String, awaitResult: Boolean) {
+        try {
+            if (!awaitResult) {
+                MediaScannerConnection.scanFile(context, arrayOf(path), arrayOf(mimeType), null)
+                return
+            }
+            val latch = CountDownLatch(1)
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(path),
+                arrayOf(mimeType)
+            ) { _, _ ->
+                latch.countDown()
+            }
+            latch.await(1200L, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
         }
     }
 
@@ -523,8 +580,10 @@ class ToolerBrowserDownloader(private val context: Context) {
         legacyFile: File?,
         mimeType: String,
         sizeBytes: Long = -1L,
-        fallbackName: String = "file"
+        fallbackName: String = "file",
+        relPathHint: String = Environment.DIRECTORY_DOWNLOADS
     ): String {
+        val isApk = fallbackName.endsWith(".apk", ignoreCase = true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && mediaUri != null) {
             try {
                 val done = ContentValues().apply {
@@ -555,29 +614,13 @@ class ToolerBrowserDownloader(private val context: Context) {
                 null
             }
             val scanTarget = resolvedPath?.takeIf { it.isNotBlank() }
-                ?: "/storage/emulated/0/${Environment.DIRECTORY_DOWNLOADS}/${resolvedName ?: fallbackName}"
-            if (resolvedPath != null || fallbackName.endsWith(".apk", ignoreCase = true)) {
-                try {
-                    MediaScannerConnection.scanFile(
-                        context,
-                        arrayOf(scanTarget),
-                        arrayOf(mimeType),
-                        null
-                    )
-                } catch (_: Exception) {
-                }
+                ?: "/storage/emulated/0/$relPathHint/${resolvedName ?: fallbackName}"
+            if (resolvedPath != null || isApk) {
+                scanPath(scanTarget, mimeType, awaitResult = isApk)
             }
             return resolvedName?.takeIf { it.isNotBlank() } ?: fallbackName
         } else if (legacyFile != null) {
-            try {
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(legacyFile.absolutePath),
-                    arrayOf(mimeType),
-                    null
-                )
-            } catch (_: Exception) {
-            }
+            scanPath(legacyFile.absolutePath, mimeType, awaitResult = isApk)
             return legacyFile.name.ifBlank { fallbackName }
         }
         return fallbackName

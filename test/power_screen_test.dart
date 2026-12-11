@@ -265,4 +265,220 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets(
+      'PowerScreen renders 7000 mAh Silicon-Carbon hardware capacity, real discharge mA, and unplugged Cable & Link state',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(powerChannel, (MethodCall call) async {
+      if (call.method == 'getPowerTelemetry') {
+        return <String, dynamic>{
+          'brand': 'REALME',
+          'model': 'GT 7',
+          'percentage': 60,
+          'isCharging': false,
+          'isFull': false,
+          'plugType': 'UNPLUGGED',
+          'voltageV': 3.92,
+          'temperatureC': 31.4,
+          'health': 'Good',
+          'technology': 'Li-poly',
+          'capacityMah': 7000,
+          'designCapacityMah': 7000,
+          'currentCapacityMah': 6930,
+          'capacityLossMah': 70,
+          'capacitySource': 'Kernel BMS Design (battery/charge_full_design)',
+          'batteryChemistry': 'Silicon-Carbon (Si/C)',
+          'batteryHealthPercent': 99,
+          'cycleCount': 24,
+          'claimedCycles': 1200,
+          'cyclesRemaining': 1176,
+          'currentMa': 520.0,
+          'averageCurrentMa': 480.0,
+          'deliveredWatts': 2.04,
+          'inputWatts': 0.0,
+          'efficiencyPercent': -1.0,
+          'isCurrentEstimated': false,
+          'nativeChargeTimeMs': -1,
+          'maxSupportedWatts': 120,
+          'fastChargeProtocol': 'SUPERVOOC 120W',
+          'isDualCell': false,
+          'chargerBrand': 'None',
+          'chargerProtocol': 'Discharging',
+          'chargerTechnology': 'Battery Discharge',
+          'negotiatedChargerWatts': 0,
+          'brickSource': 'Unplugged',
+          'cableMaxWatts': 60,
+        };
+      }
+      return null;
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PowerScreen(theme: darkTheme),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('REALME • GT 7'), findsOneWidget);
+    expect(find.text('7,000'), findsOneWidget);
+    expect(find.text('5,000'), findsNothing);
+    expect(find.text('NOW 6,930 • 99%'), findsOneWidget);
+    expect(find.text('60%'), findsOneWidget);
+    expect(find.text('Discharging • 520mA'), findsOneWidget);
+    expect(find.text('Discharging • 340mA'), findsNothing);
+    expect(find.text('-- W'), findsOneWidget);
+    expect(find.text('No Brick'), findsOneWidget);
+    expect(find.text('Unplugged'), findsOneWidget);
+    expect(find.text('Disconnected'), findsOneWidget);
+    expect(find.text('0.52A Drain'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('power_capacity_card')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('7,000 mAh'), findsOneWidget);
+    expect(find.text('6,930 mAh'), findsOneWidget);
+    expect(find.text('24 / 1200 Cycles'), findsOneWidget);
+    expect(find.text('Silicon-Carbon (Si/C)'), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+      'PowerScreen scales 2S dual-cell 8.4V voltage gauge properly and displays VBUS efficiency',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(powerChannel, (MethodCall call) async {
+      if (call.method == 'getPowerTelemetry') {
+        return <String, dynamic>{
+          'brand': 'ONEPLUS',
+          'model': 'ONEPLUS 13',
+          'percentage': 45,
+          'isCharging': true,
+          'isFull': false,
+          'plugType': 'AC',
+          'voltageV': 8.40,
+          'temperatureC': 36.2,
+          'health': 'Good',
+          'technology': 'Li-poly (Dual-Cell)',
+          'capacityMah': 6000,
+          'designCapacityMah': 6000,
+          'currentCapacityMah': 5940,
+          'capacityLossMah': 60,
+          'capacitySource': 'Android PowerProfile',
+          'batteryChemistry': 'Silicon-Carbon (Si/C)',
+          'batteryHealthPercent': 99,
+          'cycleCount': 12,
+          'claimedCycles': 1200,
+          'cyclesRemaining': 1188,
+          'currentMa': 5200.0,
+          'averageCurrentMa': 5100.0,
+          'deliveredWatts': 43.7,
+          'inputWatts': 46.5,
+          'efficiencyPercent': 93.9,
+          'nativeChargeTimeMs': -1,
+          'maxSupportedWatts': 100,
+          'fastChargeProtocol': 'SUPERVOOC 100W',
+          'isDualCell': true,
+          'chargerBrand': 'ONEPLUS',
+          'chargerProtocol': 'SUPERVOOC 100W',
+          'chargerTechnology': 'SUPERVOOC 100W (OEM Authentic)',
+          'negotiatedChargerWatts': 100,
+          'brickSource': 'Hardware V×I Negotiation',
+          'cableMaxWatts': 100,
+        };
+      }
+      return null;
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PowerScreen(theme: darkTheme),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final gauge = tester.widget<SmoothRadialGauge>(find.byType(SmoothRadialGauge));
+    expect(gauge.progress, closeTo(0.84, 1e-4));
+    expect(find.text('6,000'), findsOneWidget);
+    expect(find.text('93.9% (VBUS→Cell)'), findsOneWidget);
+    expect(find.text('100W'), findsOneWidget);
+    expect(find.text('Brick • SuperVOOC'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets(
+      'PowerScreen falls back to OnlineDeviceSpecs battery capacity only when native hardware is completely locked',
+      (WidgetTester tester) async {
+    DeviceSpecLookupService().mockFetcher = (brand, model) async =>
+        const OnlineDeviceSpecs(
+          title: 'Vivo T4 5G',
+          summary: 'Smartphone with 7300 mAh battery.',
+          sourceUrl: 'https://en.wikipedia.org/wiki/Vivo_T4',
+          battery: '7300 mAh Si/C, 90W FlashCharge',
+        );
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(powerChannel, (MethodCall call) async {
+      if (call.method == 'getPowerTelemetry') {
+        return <String, dynamic>{
+          'brand': 'VIVO',
+          'model': 'T4',
+          'percentage': 70,
+          'isCharging': false,
+          'isFull': false,
+          'plugType': 'UNPLUGGED',
+          'voltageV': 3.98,
+          'temperatureC': 32.0,
+          'health': 'Good',
+          'technology': 'Li-poly',
+          'capacityMah': 5000,
+          'currentCapacityMah': 5000,
+          'capacitySource': 'Generic Fallback (Hardware Locked)',
+          'batteryChemistry': 'Li-Polymer (Li-poly)',
+          'batteryHealthPercent': 100,
+          'currentMa': 410.0,
+          'deliveredWatts': 1.63,
+          'maxSupportedWatts': 80,
+          'fastChargeProtocol': 'FlashCharge',
+          'chargerBrand': 'None',
+          'chargerProtocol': 'Discharging',
+          'chargerTechnology': 'Battery Discharge',
+          'negotiatedChargerWatts': 0,
+          'brickSource': 'Unplugged',
+          'cableMaxWatts': 60,
+        };
+      }
+      return null;
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PowerScreen(theme: darkTheme),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('7,300'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

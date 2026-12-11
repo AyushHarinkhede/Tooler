@@ -121,6 +121,9 @@ class ToolerAppUpdater(
     @Volatile
     var pendingInstallApkPath: String? = null
 
+    @Volatile
+    private var lastSavedFilesLocation: String = ""
+
     private val installStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             if (intent == null || intent.action != ACTION_INSTALL_SESSION_STATUS) return
@@ -330,9 +333,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.57") to code
+            (pkgInfo.versionName ?: "1.0.60") to code
         } catch (_: Exception) {
-            "1.0.57" to 40010L
+            "1.0.60" to 40013L
         }
     }
 
@@ -345,7 +348,8 @@ class ToolerAppUpdater(
         etaSeconds: Int = -1,
         message: String = "",
         apkPath: String = "",
-        source: ApkSource? = cachedSource
+        source: ApkSource? = cachedSource,
+        savedFilesLocation: String = lastSavedFilesLocation
     ) {
         val sink = progressSink ?: return
         val (curName, curCode) = currentPkgVersion()
@@ -363,6 +367,7 @@ class ToolerAppUpdater(
             "remoteVersionCode" to (source?.versionCode ?: 0L),
             "commitSha" to (source?.commitSha ?: ""),
             "sourceLabel" to (source?.sourceLabel ?: "Official Build"),
+            "savedFilesLocation" to savedFilesLocation,
             "message" to sanitizeUserError(message, message),
             "apkPath" to apkPath
         )
@@ -379,6 +384,9 @@ class ToolerAppUpdater(
         val cached = cachedSource
         val (localBytes, localSource) = resolveLocalApkSizeAndLabel()
         val readyLocal = findVerifiedLocalUpgradeApk(code)
+        val savedLoc = lastSavedFilesLocation.ifBlank {
+            if (localSource.startsWith("Downloads")) localSource else ""
+        }
         return hashMapOf(
             "versionName" to name,
             "versionCode" to code,
@@ -388,6 +396,7 @@ class ToolerAppUpdater(
             "remoteTotalBytes" to (cached?.totalBytes ?: (readyLocal?.file?.length() ?: -1L)),
             "localApkBytes" to localBytes,
             "localApkSource" to localSource,
+            "savedFilesLocation" to savedLoc,
             "localUpgradeReady" to (readyLocal != null),
             "commitSha" to (cached?.commitSha ?: "")
         )
@@ -414,7 +423,7 @@ class ToolerAppUpdater(
         try {
             val cached = File(getUpdatesDirectory(), APK_FILE_NAME)
             if (cached.exists() && cached.length() > 65536L) {
-                candidateFiles[cached.absolutePath] = cached to "Files ($APK_FILE_NAME)"
+                candidateFiles[cached.absolutePath] = cached to "App Cache ($APK_FILE_NAME)"
             }
         } catch (_: Exception) {
         }
@@ -528,13 +537,15 @@ class ToolerAppUpdater(
                 directBest.file.copyTo(staged, overwrite = true)
             }
             pendingInstallApkPath = staged.absolutePath
+            val savedLoc = ensureDownloadsMirror(staged, directBest.versionName, directBest.label.startsWith("Downloads"))
+            val effectiveLabel = savedLoc.ifBlank { directBest.label }
             val src = ApkSource(
                 url = "",
                 totalBytes = staged.length(),
                 versionName = directBest.versionName,
                 versionCode = directBest.versionCode,
                 commitSha = "",
-                sourceLabel = directBest.label
+                sourceLabel = effectiveLabel
             )
             cachedSource = src
             emitState(
@@ -542,9 +553,10 @@ class ToolerAppUpdater(
                 progress = 1.0,
                 receivedBytes = staged.length(),
                 totalBytes = staged.length(),
-                message = "Synced ${directBest.label} • Launching Installer...",
+                message = "Synced $effectiveLabel • Launching Installer...",
                 apkPath = staged.absolutePath,
-                source = src
+                source = src,
+                savedFilesLocation = lastSavedFilesLocation
             )
             mainHandler.post {
                 triggerSystemInstallInternal(staged, staged.length(), src)
@@ -807,13 +819,15 @@ class ToolerAppUpdater(
                     if (localUpgrade.file.absolutePath != staged.absolutePath) {
                         localUpgrade.file.copyTo(staged, overwrite = true)
                     }
+                    val resolvedVer = localUpgrade.versionName.ifBlank { resolvedSource?.versionName ?: "" }
+                    val savedLoc = ensureDownloadsMirror(staged, resolvedVer, localUpgrade.label.startsWith("Downloads"))
                     val src = ApkSource(
                         url = resolvedSource?.url ?: "",
                         totalBytes = staged.length(),
-                        versionName = localUpgrade.versionName.ifBlank { resolvedSource?.versionName ?: "" },
+                        versionName = resolvedVer,
                         versionCode = localUpgrade.versionCode,
                         commitSha = resolvedSource?.commitSha ?: "",
-                        sourceLabel = "Device Cache"
+                        sourceLabel = savedLoc.ifBlank { localUpgrade.label }
                     )
                     cachedSource = src
                     pendingInstallApkPath = staged.absolutePath
@@ -822,9 +836,14 @@ class ToolerAppUpdater(
                         progress = 1.0,
                         receivedBytes = staged.length(),
                         totalBytes = staged.length(),
-                        message = "Package verified • Launching Installer...",
+                        message = if (savedLoc.isNotBlank()) {
+                            "Saved to $savedLoc • Launching Installer..."
+                        } else {
+                            "Package verified • Launching Installer..."
+                        },
                         apkPath = staged.absolutePath,
-                        source = src
+                        source = src,
+                        savedFilesLocation = lastSavedFilesLocation
                     )
                     mainHandler.post {
                         triggerSystemInstallInternal(staged, staged.length(), src)
@@ -919,21 +938,23 @@ class ToolerAppUpdater(
 
                 pendingInstallApkPath = finalApk.absolutePath
 
-                // Finish exporting & finalizing (IS_PENDING = 0 + MediaScanner) before launching
-                // PackageInstaller so OS process replacement never cuts off an in-flight copy in Files.
-                try {
-                    mirrorToDownloadsFolder(finalApk, updatedSource.versionName)
-                } catch (_: Exception) {
-                }
+                // Finish exporting & finalizing (fd.sync + IS_PENDING = 0 + synchronous MediaScanner) before
+                // launching PackageInstaller so OS process replacement never leaves an unindexed APK in Files.
+                val savedLoc = ensureDownloadsMirror(finalApk, updatedSource.versionName)
 
                 emitState(
                     status = "ready",
                     progress = 1.0,
                     receivedBytes = received,
                     totalBytes = received,
-                    message = "Verified v${updatedSource.versionName} • Launching Installer...",
+                    message = if (savedLoc.isNotBlank()) {
+                        "Saved to $savedLoc • Launching Installer..."
+                    } else {
+                        "Verified v${updatedSource.versionName} • Launching Installer..."
+                    },
                     apkPath = finalApk.absolutePath,
-                    source = updatedSource
+                    source = updatedSource,
+                    savedFilesLocation = lastSavedFilesLocation
                 )
 
                 mainHandler.post {
@@ -1631,37 +1652,32 @@ class ToolerAppUpdater(
     }
 
     private fun resolveLocalApkSizeAndLabel(): Pair<Long, String> {
-        // 1. Pending downloaded update APK
-        try {
-            val cachedFile = File(getUpdatesDirectory(), APK_FILE_NAME)
-            if (cachedFile.exists() && cachedFile.length() > 65536L && isZipApkMagic(cachedFile)) {
-                return cachedFile.length() to "Files ($APK_FILE_NAME)"
-            }
-        } catch (_: Exception) {
-        }
-
-        // 2. Public Downloads / Files APK synced via MediaStore or filesystem
+        // 1. Public Downloads / Files APK synced via MediaStore (excluding pending rows) or filesystem
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val resolver = context.contentResolver
                 val proj = arrayOf(
                     MediaStore.MediaColumns.DISPLAY_NAME,
+                    MediaStore.MediaColumns.RELATIVE_PATH,
                     MediaStore.MediaColumns.SIZE
                 )
                 resolver.query(
                     MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                     proj,
-                    "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0",
                     arrayOf("Tooler%.apk"),
                     "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                        val relIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
                         val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
                         val disp = if (nameIdx >= 0) cursor.getString(nameIdx) else APK_FILE_NAME
+                        val rel = if (relIdx >= 0) (cursor.getString(relIdx) ?: "") else ""
                         val sz = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else -1L
                         if (sz > 65536L) {
-                            return sz to "Files ($disp)"
+                            val prefix = if (rel.contains("/Tooler")) "Downloads/Tooler" else "Downloads"
+                            return sz to "$prefix/$disp"
                         }
                     }
                 }
@@ -1671,13 +1687,30 @@ class ToolerAppUpdater(
 
         try {
             val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            if (dlDir.exists()) {
-                val best = dlDir.listFiles()
-                    ?.filter { it.isFile && it.name.startsWith("Tooler", ignoreCase = true) && it.name.endsWith(".apk", ignoreCase = true) && it.length() > 65536L }
-                    ?.maxByOrNull { it.lastModified() }
-                if (best != null) {
-                    return best.length() to "Files (${best.name})"
+            val toolerDir = File(dlDir, "Tooler")
+            val candidates = listOf(dlDir to "Downloads", toolerDir to "Downloads/Tooler")
+                .flatMap { (dir, prefix) ->
+                    if (dir.exists()) {
+                        dir.listFiles()
+                            ?.filter { it.isFile && it.name.startsWith("Tooler", ignoreCase = true) && it.name.endsWith(".apk", ignoreCase = true) && it.length() > 65536L }
+                            ?.map { it to "$prefix/${it.name}" }
+                            ?: emptyList()
+                    } else {
+                        emptyList()
+                    }
                 }
+            val best = candidates.maxByOrNull { it.first.lastModified() }
+            if (best != null) {
+                return best.first.length() to best.second
+            }
+        } catch (_: Exception) {
+        }
+
+        // 2. Pending downloaded update APK in private app cache
+        try {
+            val cachedFile = File(getUpdatesDirectory(), APK_FILE_NAME)
+            if (cachedFile.exists() && cachedFile.length() > 65536L && isZipApkMagic(cachedFile)) {
+                return cachedFile.length() to "App Cache ($APK_FILE_NAME)"
             }
         } catch (_: Exception) {
         }
@@ -2018,6 +2051,154 @@ class ToolerAppUpdater(
         }
     }
 
+    private fun ensureDownloadsMirror(
+        apkFile: File,
+        versionName: String,
+        alreadyInDownloads: Boolean = false
+    ): String {
+        if (alreadyInDownloads) {
+            val (_, existingLabel) = resolveLocalApkSizeAndLabel()
+            if (existingLabel.startsWith("Downloads")) {
+                lastSavedFilesLocation = existingLabel
+                return existingLabel
+            }
+        }
+        return try {
+            val saved = mirrorToDownloadsFolder(apkFile, versionName)
+            if (saved.isNotBlank()) {
+                lastSavedFilesLocation = saved
+            }
+            saved
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun scanFileAndAwait(path: String, mime: String, timeoutMs: Long = 1500L) {
+        try {
+            val latch = CountDownLatch(1)
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(path),
+                arrayOf(mime)
+            ) { _, _ ->
+                latch.countDown()
+            }
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun pruneStaleDirectDownloads(keepFile: File) {
+        try {
+            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val toolerDir = File(dlDir, "Tooler")
+            listOf(dlDir, toolerDir).forEach { dir ->
+                if (dir.exists() && dir.isDirectory) {
+                    dir.listFiles()
+                        ?.filter {
+                            it.isFile &&
+                                it.absolutePath != keepFile.absolutePath &&
+                                it.name.startsWith("Tooler", ignoreCase = true) &&
+                                it.name.endsWith(".apk", ignoreCase = true)
+                        }
+                        ?.forEach { stale ->
+                            try {
+                                stale.delete()
+                            } catch (_: Exception) {
+                            }
+                        }
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun writeDirectDownloadsApk(
+        apkFile: File,
+        candidates: List<String>,
+        apkMime: String,
+        apkSize: Long
+    ): String {
+        return try {
+            val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!dlDir.exists()) dlDir.mkdirs()
+            for (name in candidates) {
+                val dest = File(dlDir, name)
+                val tmp = File(dlDir, ".$name.part")
+                try {
+                    if (tmp.exists()) tmp.delete()
+                    BufferedInputStream(FileInputStream(apkFile), 262144).use { input ->
+                        FileOutputStream(tmp).use { out ->
+                            val buf = ByteArray(131072)
+                            var read: Int
+                            while (input.read(buf).also { read = it } != -1) {
+                                out.write(buf, 0, read)
+                            }
+                            out.flush()
+                            try { out.fd.sync() } catch (_: Exception) {}
+                        }
+                    }
+                    if (dest.exists()) dest.delete()
+                    if (!tmp.renameTo(dest)) {
+                        tmp.copyTo(dest, overwrite = true)
+                        tmp.delete()
+                    }
+                    if (dest.exists() && dest.length() > 65536L &&
+                        (apkSize <= 0L || dest.length() == apkSize) &&
+                        isZipApkMagic(dest)
+                    ) {
+                        pruneStaleDirectDownloads(dest)
+                        scanFileAndAwait(dest.absolutePath, apkMime)
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                            try {
+                                @Suppress("DEPRECATION")
+                                (context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager)
+                                    ?.addCompletedDownload(
+                                        dest.name,
+                                        "Tooler APK Package",
+                                        true,
+                                        apkMime,
+                                        dest.absolutePath,
+                                        dest.length(),
+                                        false
+                                    )
+                            } catch (_: Exception) {
+                            }
+                        }
+                        return "Downloads/${dest.name}"
+                    }
+                } catch (_: Exception) {
+                    try { if (tmp.exists()) tmp.delete() } catch (_: Exception) {}
+                }
+            }
+            ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun measureWrittenMediaBytes(
+        resolver: ContentResolver,
+        uri: Uri,
+        queriedSize: Long,
+        effectivePath: String
+    ): Long {
+        if (queriedSize > 0L) return queriedSize
+        try {
+            resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                if (afd.length > 0L) return afd.length
+            }
+        } catch (_: Exception) {
+        }
+        try {
+            val f = File(effectivePath)
+            if (f.exists() && f.length() > 0L) return f.length()
+        } catch (_: Exception) {
+        }
+        return -1L
+    }
+
     private fun mirrorToDownloadsFolder(apkFile: File, versionName: String = ""): String {
         val resolver = context.contentResolver
         val apkMime = "application/vnd.android.package-archive"
@@ -2029,25 +2210,29 @@ class ToolerAppUpdater(
         }
         val tsFallbackName = "Tooler_${cleanVer.ifEmpty { "update" }}_${System.currentTimeMillis() / 1000L}.apk"
         val apkSize = apkFile.length().coerceAtLeast(0L)
+        val nameCandidates = listOf(versionedName, APK_FILE_NAME, tsFallbackName).distinct()
 
-        // Direct File path when All Files Access or pre-Android Q allows public Downloads write
+        // Prefer direct public Downloads write when All Files Access or legacy storage is granted so
+        // pre-existing unowned APKs can be replaced cleanly and Files indexes without pending lag.
         val canDirectFileWrite = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager())
+        if (canDirectFileWrite) {
+            val directLoc = writeDirectDownloadsApk(apkFile, nameCandidates, apkMime, apkSize)
+            if (directLoc.isNotBlank()) {
+                lastSavedFilesLocation = directLoc
+                return directLoc
+            }
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val relPaths = listOf(
                 Environment.DIRECTORY_DOWNLOADS,
                 "${Environment.DIRECTORY_DOWNLOADS}/Tooler"
             )
-            val nameCandidates = listOf(
-                versionedName,
-                APK_FILE_NAME,
-                tsFallbackName
-            ).distinct()
 
             for (relPath in relPaths) {
+                removeOwnedMediaStoreApk(versionedName, relPath)
                 for (displayName in nameCandidates) {
-                    removeOwnedMediaStoreApk(displayName, relPath)
                     var uri: Uri? = null
                     try {
                         val values = ContentValues().apply {
@@ -2059,21 +2244,49 @@ class ToolerAppUpdater(
                         uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                             ?: continue
 
-                        val outStream = try {
-                            resolver.openOutputStream(uri, "w") ?: resolver.openOutputStream(uri)
+                        var bytesCopied = 0L
+                        val pfd = try {
+                            resolver.openFileDescriptor(uri, "w")
                         } catch (_: Exception) {
-                            resolver.openOutputStream(uri)
-                        } ?: throw IllegalStateException("Cannot open Downloads stream")
-
-                        outStream.use { out ->
-                            BufferedInputStream(FileInputStream(apkFile), 262144).use { input ->
-                                val buf = ByteArray(131072)
-                                var read: Int
-                                while (input.read(buf).also { read = it } != -1) {
-                                    out.write(buf, 0, read)
+                            null
+                        }
+                        if (pfd != null) {
+                            pfd.use { fd ->
+                                FileOutputStream(fd.fileDescriptor).use { out ->
+                                    BufferedInputStream(FileInputStream(apkFile), 262144).use { input ->
+                                        val buf = ByteArray(131072)
+                                        var read: Int
+                                        while (input.read(buf).also { read = it } != -1) {
+                                            out.write(buf, 0, read)
+                                            bytesCopied += read
+                                        }
+                                        out.flush()
+                                        try { fd.fileDescriptor.sync() } catch (_: Exception) {}
+                                    }
                                 }
-                                out.flush()
                             }
+                        } else {
+                            val outStream = try {
+                                resolver.openOutputStream(uri, "w") ?: resolver.openOutputStream(uri)
+                            } catch (_: Exception) {
+                                resolver.openOutputStream(uri)
+                            } ?: throw IllegalStateException("Cannot open Downloads stream")
+
+                            outStream.use { out ->
+                                BufferedInputStream(FileInputStream(apkFile), 262144).use { input ->
+                                    val buf = ByteArray(131072)
+                                    var read: Int
+                                    while (input.read(buf).also { read = it } != -1) {
+                                        out.write(buf, 0, read)
+                                        bytesCopied += read
+                                    }
+                                    out.flush()
+                                }
+                            }
+                        }
+
+                        if (bytesCopied <= 65536L && apkSize > 65536L) {
+                            throw IllegalStateException("MediaStore copied incomplete APK")
                         }
 
                         val done = ContentValues().apply {
@@ -2082,71 +2295,26 @@ class ToolerAppUpdater(
                         resolver.update(uri, done, null, null)
 
                         val (queriedName, resolvedPath, queriedSize) = resolveInsertedInfo(uri)
-                        if (queriedSize == 0L && apkSize > 0L) {
-                            throw IllegalStateException("MediaStore wrote empty APK")
-                        }
                         val effectivePath = resolvedPath?.takeIf { it.isNotBlank() }
                             ?: "/storage/emulated/0/$relPath/${queriedName ?: displayName}"
+                        val verifiedBytes = measureWrittenMediaBytes(resolver, uri, queriedSize, effectivePath)
+                        if (verifiedBytes == 0L && apkSize > 0L) {
+                            throw IllegalStateException("MediaStore wrote empty APK")
+                        }
+
                         val actualName = queriedName?.takeIf { it.isNotBlank() }
                             ?: File(effectivePath).name.ifBlank { displayName }
-                        MediaScannerConnection.scanFile(
-                            context,
-                            arrayOf(effectivePath),
-                            arrayOf(apkMime),
-                            null
-                        )
+                        scanFileAndAwait(effectivePath, apkMime)
                         val prefix = if (relPath.contains("/Tooler")) "Downloads/Tooler" else "Downloads"
-                        return "$prefix/$actualName"
+                        val loc = "$prefix/$actualName"
+                        lastSavedFilesLocation = loc
+                        return loc
                     } catch (_: Exception) {
                         if (uri != null) {
                             try { resolver.delete(uri, null, null) } catch (_: Exception) {}
                         }
                     }
                 }
-            }
-        }
-
-        if (canDirectFileWrite) {
-            return try {
-                val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                if (!dlDir.exists()) dlDir.mkdirs()
-                val candidates = listOf(versionedName, APK_FILE_NAME, tsFallbackName).distinct()
-                for (name in candidates) {
-                    try {
-                        val dest = File(dlDir, name)
-                        if (dest.exists()) dest.delete()
-                        apkFile.copyTo(dest, overwrite = true)
-                        if (dest.exists() && dest.length() > 65536L) {
-                            MediaScannerConnection.scanFile(
-                                context,
-                                arrayOf(dest.absolutePath),
-                                arrayOf(apkMime),
-                                null
-                            )
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                                try {
-                                    @Suppress("DEPRECATION")
-                                    (context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager)
-                                        ?.addCompletedDownload(
-                                            dest.name,
-                                            "Tooler APK Package",
-                                            true,
-                                            apkMime,
-                                            dest.absolutePath,
-                                            dest.length(),
-                                            false
-                                        )
-                                } catch (_: Exception) {
-                                }
-                            }
-                            return "Downloads/${dest.name}"
-                        }
-                    } catch (_: Exception) {
-                    }
-                }
-                ""
-            } catch (_: Exception) {
-                ""
             }
         }
         return ""

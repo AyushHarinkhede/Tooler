@@ -42,8 +42,8 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.59';
-  int _currentVersionCode = 40012;
+  String _currentVersionName = '1.0.60';
+  int _currentVersionCode = 40013;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
   int _localApkBytes = -1;
@@ -139,6 +139,10 @@ class AppUpdateService extends ChangeNotifier {
     if (sha != null && sha.isNotEmpty) _commitSha = sha;
     final src = event['sourceLabel'] as String?;
     if (src != null && src.isNotEmpty) _sourceLabel = src;
+    final savedLoc = event['savedFilesLocation'] as String?;
+    if (savedLoc != null && savedLoc.isNotEmpty) {
+      _lastSavedFilesLocation = savedLoc;
+    }
 
     if (_remoteVersionCode > 0 || _remoteVersionName.isNotEmpty) {
       if (_remoteVersionCode > 0 && _remoteVersionCode < _currentVersionCode) {
@@ -195,6 +199,12 @@ class AppUpdateService extends ChangeNotifier {
         if (localBytes > 0) _localApkBytes = localBytes;
         final localSrc = info['localApkSource'] as String? ?? '';
         if (localSrc.isNotEmpty) _localApkSource = localSrc;
+        final savedLoc = info['savedFilesLocation'] as String? ?? '';
+        if (savedLoc.isNotEmpty) {
+          _lastSavedFilesLocation = savedLoc;
+        } else if (localSrc.startsWith('Downloads')) {
+          _lastSavedFilesLocation = localSrc;
+        }
         _localUpgradeReady = info['localUpgradeReady'] as bool? ?? false;
         final cachedRemoteName = info['remoteVersionName'] as String? ?? '';
         if (cachedRemoteName.isNotEmpty) {
@@ -513,8 +523,8 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.59';
-    _currentVersionCode = 40012;
+    _currentVersionName = '1.0.60';
+    _currentVersionCode = 40013;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
     _localApkBytes = -1;
