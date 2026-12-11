@@ -43,51 +43,101 @@ class WeatherScreen extends StatefulWidget {
   State<WeatherScreen> createState() => _WeatherScreenState();
 }
 
-class _WeatherScreenState extends State<WeatherScreen> with TickerProviderStateMixin {
+class _WeatherScreenState extends State<WeatherScreen>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final WeatherTelemetryService _telemetry = WeatherTelemetryService();
   bool _useFahrenheit = false;
   bool _activitiesExpanded = true;
   int _forecastTab = 0; // 0: Hourly 24h, 1: 14 Days, 2: Past 7 Days, 3: Next 7 Days
   WeatherSimMode _simMode = WeatherSimMode.live;
   int? _simAqiOverride;
+  bool _isAppResumed = true;
 
   late final AnimationController _animController;
   late final AnimationController _lightningController;
   late final AnimationController _twisterController;
   late final AnimationController _coughController;
 
+  void _syncWeatherControllers() {
+    if (!mounted || !_isAppResumed) {
+      _animController.stop();
+      _lightningController.stop();
+      _twisterController.stop();
+      _coughController.stop();
+      return;
+    }
+
+    if (!_animController.isAnimating) {
+      _animController.repeat();
+    }
+    if (!_coughController.isAnimating) {
+      _coughController.repeat(reverse: true);
+    }
+
+    final effective = _getEffectiveWeather();
+    if (effective.isThunder) {
+      if (!_lightningController.isAnimating) _lightningController.repeat();
+    } else {
+      _lightningController.stop();
+      _lightningController.value = 0.0;
+    }
+
+    if (effective.isTwister) {
+      if (!_twisterController.isAnimating) _twisterController.repeat();
+    } else {
+      _twisterController.stop();
+      _twisterController.value = 0.0;
+    }
+  }
+
+  void _onTelemetryUpdated() {
+    if (mounted) _syncWeatherControllers();
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _telemetry.addListener(_onTelemetryUpdated);
     _telemetry.init();
 
     // Main ambient landscape loop (ultra-gentle slow clouds, sun rotation, breeze, birds)
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 96000),
-    )..repeat();
+    );
 
-    // Lightning flash burst controller
+    // Lightning flash burst controller (active only during thunderstorms)
     _lightningController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3200),
-    )..repeat();
+    );
 
-    // Tornado twister vortex controller
+    // Tornado twister vortex controller (active only during twister mode)
     _twisterController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
-    )..repeat();
+    );
 
     // Character coughing / breathing bobbing controller
     _coughController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
+    );
+
+    _syncWeatherControllers();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppResumed = state == AppLifecycleState.resumed;
+    _syncWeatherControllers();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _telemetry.removeListener(_onTelemetryUpdated);
     _animController.dispose();
     _lightningController.dispose();
     _twisterController.dispose();
@@ -494,6 +544,7 @@ class _WeatherScreenState extends State<WeatherScreen> with TickerProviderStateM
             _simMode = WeatherSimMode.live;
             _simAqiOverride = null;
           });
+          _syncWeatherControllers();
         }
       },
       itemBuilder: (context) => [
@@ -2731,6 +2782,7 @@ class _WeatherScreenState extends State<WeatherScreen> with TickerProviderStateM
         setState(() {
           _simMode = mode;
         });
+        _syncWeatherControllers();
         setSheetState(() {});
       },
     );

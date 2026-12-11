@@ -151,26 +151,37 @@ class _ToolerCharacterState extends State<ToolerCharacter> with SingleTickerProv
   AnimationController? _animController;
   Animation<double>? _hoverAnimation;
 
+  void _syncHoverController() {
+    if (widget.animate) {
+      if (_animController == null) {
+        _animController = AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 2400),
+        )..repeat(reverse: true);
+        _hoverAnimation = Tween<double>(begin: 0.0, end: -4.0).animate(
+          CurvedAnimation(parent: _animController!, curve: Curves.easeInOutSine),
+        );
+      } else if (!_animController!.isAnimating) {
+        _animController!.repeat(reverse: true);
+      }
+    } else {
+      _animController?.stop();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _loadSvg();
-
-    if (widget.animate) {
-      _animController = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 2400),
-      )..repeat(reverse: true);
-
-      _hoverAnimation = Tween<double>(begin: 0.0, end: -4.0).animate(
-        CurvedAnimation(parent: _animController!, curve: Curves.easeInOutSine),
-      );
-    }
+    _syncHoverController();
   }
 
   @override
   void didUpdateWidget(covariant ToolerCharacter oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.animate != widget.animate) {
+      _syncHoverController();
+    }
     if (oldWidget.pose != widget.pose ||
         oldWidget.theme.mode != widget.theme.mode ||
         oldWidget.theme.isDark != widget.theme.isDark ||

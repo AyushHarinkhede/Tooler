@@ -30,6 +30,8 @@ import android.net.wifi.WifiInfo
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -37,6 +39,11 @@ import android.os.VibratorManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.telephony.TelephonyManager
+import android.view.Display
+import android.view.Surface
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import kotlin.math.roundToInt
@@ -140,7 +147,14 @@ open class MainActivity : FlutterActivity() {
     private var pendingCloneImageKind: String = "dp"
 
     private val powerTelemetryExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val backgroundMaintenanceExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val uiMainHandler = Handler(Looper.getMainLooper())
     private var clockBatteryReceiver: android.content.BroadcastReceiver? = null
+    private var thermalStatusListener: Any? = null
+    @Volatile
+    private var lastAppliedRefreshHz: Float = 0f
+    @Volatile
+    private var lastAppliedModeId: Int = -1
 
     private fun calculateTrailDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         if (lat1 == 0.0 || lon1 == 0.0) return 999.0
@@ -190,8 +204,16 @@ open class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         enableTrueFullScreenEdgeToEdge()
+        registerThermalRefreshWatcher()
         enableHighRefreshRate()
         captureWidgetIntent(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableHighRefreshRate()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -390,11 +412,14 @@ open class MainActivity : FlutterActivity() {
         try {
             appUpdater?.onActivityResumed()
         } catch (_: Throwable) {}
-        thread(isDaemon = true) {
-            try {
-                ToolerCloneEngine.dispatchDueAndReschedule(applicationContext)
-            } catch (_: Throwable) {}
-        }
+        uiMainHandler.postDelayed({
+            if (!isAppForeground || isFinishing || isDestroyed) return@postDelayed
+            backgroundMaintenanceExecutor.execute {
+                try {
+                    ToolerCloneEngine.dispatchDueAndReschedule(applicationContext)
+                } catch (_: Throwable) {}
+            }
+        }, 280L)
         if (ToolerStepService.hasActivityPermission(this)) {
             ToolerStepSyncJobService.schedule(this)
             try {
@@ -456,28 +481,121 @@ open class MainActivity : FlutterActivity() {
         } catch (_: Exception) {}
     }
 
-    /// Automatically syncs with device hardware 90Hz / 120Hz display modes
-    /// for buttery-smooth fluid transitions with zero GPU frame degradation.
-    private fun enableHighRefreshRate() {
+    private fun registerThermalRefreshWatcher() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || thermalStatusListener != null) return
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val modes = display?.supportedModes
-                val maxMode = modes?.maxByOrNull { it.refreshRate }
-                if (maxMode != null) {
-                    val params = window.attributes
-                    params.preferredDisplayModeId = maxMode.modeId
-                    window.attributes = params
-                }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                @Suppress("DEPRECATION")
-                val modes = windowManager.defaultDisplay.supportedModes
-                val maxMode = modes?.maxByOrNull { it.refreshRate }
-                if (maxMode != null) {
-                    val params = window.attributes
-                    params.preferredDisplayModeId = maxMode.modeId
-                    window.attributes = params
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            val listener = PowerManager.OnThermalStatusChangedListener { _ ->
+                if (isAppForeground && !isFinishing && !isDestroyed) {
+                    runOnUiThread { enableHighRefreshRate() }
                 }
             }
+            pm.addThermalStatusListener(listener)
+            thermalStatusListener = listener
+        } catch (_: Throwable) {}
+    }
+
+    private fun unregisterThermalRefreshWatcher() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val listener = thermalStatusListener as? PowerManager.OnThermalStatusChangedListener ?: return
+        thermalStatusListener = null
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.removeThermalStatusListener(listener)
+        } catch (_: Throwable) {}
+    }
+
+    private fun findActiveSurfaceViews(root: View?, out: MutableList<SurfaceView>) {
+        if (root == null) return
+        if (root is SurfaceView) {
+            out.add(root)
+            return
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                findActiveSurfaceViews(root.getChildAt(i), out)
+            }
+        }
+    }
+
+    private fun applySurfaceFrameRate(targetHz: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || targetHz <= 0f) return
+        try {
+            val surfaceViews = ArrayList<SurfaceView>(2)
+            findActiveSurfaceViews(window?.decorView, surfaceViews)
+            for (sv in surfaceViews) {
+                val surface = sv.holder?.surface ?: continue
+                if (!surface.isValid) continue
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    surface.setFrameRate(
+                        targetHz,
+                        Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+                        Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS
+                    )
+                } else {
+                    surface.setFrameRate(targetHz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /// Selects a resolution-matched high-refresh-rate display mode cleanly with Android thermal
+    /// & Battery Saver awareness, and synchronizes SurfaceFlinger / LTPO VRR frame pacing.
+    private fun enableHighRefreshRate() {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+            val activeDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
+            val currentMode = activeDisplay?.mode
+            val allModes = activeDisplay?.supportedModes ?: return
+
+            // Keep native resolution identical so multi-resolution displays never glitch or reject modeId.
+            val sameResModes = if (currentMode != null) {
+                allModes.filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }.ifEmpty { allModes.toList() }
+            } else {
+                allModes.toList()
+            }
+
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val isPowerSave = pm?.isPowerSaveMode == true ||
+                ToolerPowerTelemetryEngine.isDevicePowerSaveMode(applicationContext)
+            val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try { pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE } catch (_: Exception) { PowerManager.THERMAL_STATUS_NONE }
+            } else {
+                PowerManager.THERMAL_STATUS_NONE
+            }
+
+            val maxAllowedHz = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> 60f
+                isPowerSave -> 60f
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE -> 90f
+                else -> Float.MAX_VALUE
+            }
+
+            val candidateModes = sameResModes.filter { it.refreshRate <= maxAllowedHz + 0.5f }
+            val chosenMode = (if (candidateModes.isNotEmpty()) candidateModes else sameResModes)
+                .maxByOrNull { it.refreshRate }
+                ?: return
+
+            val targetHz = chosenMode.refreshRate
+            if (chosenMode.modeId != lastAppliedModeId || targetHz != lastAppliedRefreshHz) {
+                val params = window.attributes
+                params.preferredDisplayModeId = chosenMode.modeId
+                params.preferredRefreshRate = targetHz
+                window.attributes = params
+                lastAppliedModeId = chosenMode.modeId
+                lastAppliedRefreshHz = targetHz
+            }
+            applySurfaceFrameRate(targetHz)
         } catch (_: Exception) {}
     }
 
@@ -2522,7 +2640,6 @@ open class MainActivity : FlutterActivity() {
                 .setAudioAttributes(alarmAudioAttributes)
                 .build()
 
-            val loader = FlutterInjector.instance().flutterLoader()
             val soundNames = listOf(
                 "click",
                 "key",
@@ -2544,30 +2661,48 @@ open class MainActivity : FlutterActivity() {
                 persistentDir.mkdirs()
             }
 
-            for (soundName in soundNames) {
-                try {
-                    val assetKey = loader.getLookupKeyForAsset("assets/sounds/$soundName.wav")
-                    val cacheFile = File(soundsDir, "$soundName.wav")
-                    context.assets.open(assetKey).use { input ->
-                        FileOutputStream(cacheFile).use { output ->
-                            input.copyTo(output)
+            val loader = FlutterInjector.instance().flutterLoader()
+            backgroundMaintenanceExecutor.execute {
+                val loadedPairs = ArrayList<Pair<String, File>>(soundNames.size)
+                for (soundName in soundNames) {
+                    try {
+                        val cacheFile = File(soundsDir, "$soundName.wav")
+                        if (!cacheFile.exists() || cacheFile.length() == 0L) {
+                            val assetKey = loader.getLookupKeyForAsset("assets/sounds/$soundName.wav")
+                            applicationContext.assets.open(assetKey).use { input ->
+                                FileOutputStream(cacheFile).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
                         }
+                        val persistentFile = File(persistentDir, "$soundName.wav")
+                        if (!persistentFile.exists() || persistentFile.length() == 0L) {
+                            cacheFile.copyTo(persistentFile, overwrite = true)
+                        }
+                        if (cacheFile.exists() && cacheFile.length() > 0L) {
+                            loadedPairs.add(soundName to cacheFile)
+                        }
+                    } catch (_: Exception) {
                     }
-                    val persistentFile = File(persistentDir, "$soundName.wav")
-                    if (!persistentFile.exists() || persistentFile.length() == 0L) {
-                        cacheFile.copyTo(persistentFile, overwrite = true)
-                    }
-                    if (cacheFile.exists() && cacheFile.length() > 0) {
-                        val soundId = soundPool?.load(cacheFile.absolutePath, 1) ?: 0
+                }
+                if (isDestroyed || isFinishing) return@execute
+                for ((soundName, cacheFile) in loadedPairs) {
+                    try {
+                        val sp = soundPool ?: break
+                        val soundId = sp.load(cacheFile.absolutePath, 1)
                         if (soundId != 0) {
-                            soundMap[soundName] = soundId
+                            synchronized(soundMap) {
+                                soundMap[soundName] = soundId
+                            }
                         }
                         if (soundName == "alarm") {
-                            alarmSoundId = alarmSoundPool?.load(cacheFile.absolutePath, 1) ?: 0
+                            val asp = alarmSoundPool
+                            if (asp != null) {
+                                alarmSoundId = asp.load(cacheFile.absolutePath, 1)
+                            }
                         }
+                    } catch (_: Exception) {
                     }
-                } catch (e: Exception) {
-                    // Fallback synthesis handled gracefully
                 }
             }
         } catch (e: Exception) {
@@ -2577,7 +2712,7 @@ open class MainActivity : FlutterActivity() {
 
     private fun playNativeSound(name: String, volume: Float = 1.0f) {
         if (!isSoundEnabled) return
-        val soundId = soundMap[name]
+        val soundId = synchronized(soundMap) { soundMap[name] }
         if (soundId != null && soundId != 0) {
             soundPool?.play(soundId, volume, volume, 1, 0, 1.0f)
         }
@@ -2628,7 +2763,19 @@ open class MainActivity : FlutterActivity() {
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build()
 
-                val soundsDir = File(cacheDir, "tooler_sounds")
+                val soundNames = listOf(
+                "click",
+                "key",
+                "tap",
+                "success",
+                "alert",
+                "alarm",
+                "alarm_chime",
+                "alarm_radar",
+                "alarm_zen",
+                "alarm_siren"
+            )
+            val soundsDir = File(cacheDir, "tooler_sounds")
                 val cleanKey = soundKey.replace(Regex("""[^\w-]"""), "").ifEmpty { "alarm" }
                 val builtInWav = File(soundsDir, "$cleanKey.wav")
                 val customFile = if (!customPath.isNullOrBlank()) File(customPath) else null
@@ -3013,6 +3160,8 @@ open class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         // Keep ToolerAudioService running in background RAM if recording or audio monitor is active
+        uiMainHandler.removeCallbacksAndMessages(null)
+        unregisterThermalRefreshWatcher()
         unregisterClockBatteryReceiver()
         stopNativeAlarm()
         try {
@@ -3041,6 +3190,7 @@ open class MainActivity : FlutterActivity() {
         } catch (_: Exception) {}
         try {
             powerTelemetryExecutor.shutdownNow()
+            backgroundMaintenanceExecutor.shutdownNow()
         } catch (_: Exception) {}
         super.onDestroy()
     }

@@ -232,7 +232,14 @@ void main() {
         tester.getRect(find.byKey(const ValueKey('tool_card_calc'))).top;
     expect(initialCalcTop, greaterThan(headerRect.bottom));
 
-    // Multi-band progressive blur has multiple feathered BackdropFilter tiers
+    // Multi-band progressive blur uses one shared BackdropGroup + 6 disjoint BackdropFilter strips
+    expect(
+      find.descendant(
+        of: headerFinder,
+        matching: find.byType(BackdropGroup),
+      ),
+      findsOneWidget,
+    );
     final blurCount = tester
         .widgetList<BackdropFilter>(
           find.descendant(
@@ -241,7 +248,7 @@ void main() {
           ),
         )
         .length;
-    expect(blurCount, greaterThanOrEqualTo(6));
+    expect(blurCount, equals(6));
 
     // A tiny initial scroll does NOT immediately hide the header (threshold guard)
     await tester.drag(scrollFinder, const Offset(0, -45));

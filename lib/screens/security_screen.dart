@@ -201,13 +201,26 @@ class _SecurityScreenState extends State<SecurityScreen>
             isFinishActive ? 3.8 : (2.8 + _waveEnergy * 0.9);
         _wavePhase = (_wavePhase + angularSpeed * dt) % (math.pi * 200.0);
         _waveFrameNotifier.value++;
+      } else if (!wavesActive) {
+        _waveTicker?.stop();
       }
-    })..start();
+    });
 
     WidgetsBinding.instance.addObserver(this);
     _subscribeToScanEvents();
     _fetchSystemSecurityData();
     _scanRamApps();
+  }
+
+  void _ensureWaveTickerRunning() {
+    if (!mounted) return;
+    if (_waveEnergy < 0.12) {
+      _waveEnergy = 0.12;
+    }
+    if (_waveTicker != null && !_waveTicker!.isActive) {
+      _lastWaveElapsed = Duration.zero;
+      _waveTicker!.start();
+    }
   }
 
   @override
@@ -228,10 +241,23 @@ class _SecurityScreenState extends State<SecurityScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (!_sweetAnimController.isAnimating) {
+        _sweetAnimController.repeat(reverse: true);
+      }
+      if (_scanState == _ScanState.scanning ||
+          _isMasterCleaning ||
+          _finishWaveController.isAnimating) {
+        _ensureWaveTickerRunning();
+      }
       _fetchSystemSecurityData();
       if (_scanState != _ScanState.scanning) {
         _scanRamApps();
       }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _sweetAnimController.stop();
+      _waveTicker?.stop();
     }
   }
 
@@ -279,6 +305,7 @@ class _SecurityScreenState extends State<SecurityScreen>
               }
             }
           });
+          _ensureWaveTickerRunning();
         } else if (type == 'complete') {
           final sysMap = map['systemInfo'] is Map
               ? Map<String, dynamic>.from(map['systemInfo'] as Map)
@@ -475,6 +502,7 @@ class _SecurityScreenState extends State<SecurityScreen>
       _masterSweepDone = false;
       _protectedFgsRemaining = [];
     });
+    _ensureWaveTickerRunning();
 
     try {
       await _methodChannel.invokeMethod('startDeepScan');
@@ -761,6 +789,7 @@ class _SecurityScreenState extends State<SecurityScreen>
     });
 
     // Trigger Red Finish Border Waves + Image/Frame Purge + Screen Refresh Sweep
+    _ensureWaveTickerRunning();
     _finishWaveController.forward(from: 0.0);
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
@@ -909,6 +938,7 @@ class _SecurityScreenState extends State<SecurityScreen>
       _isTrashCleaning = true;
       _isFinishWaveRed = true;
     });
+    _ensureWaveTickerRunning();
     _finishWaveController.forward(from: 0.0);
     try {
       final res = await _methodChannel.invokeMethod<Map<dynamic, dynamic>>(

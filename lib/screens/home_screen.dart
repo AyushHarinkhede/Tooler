@@ -79,7 +79,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
@@ -136,8 +136,14 @@ class _HomeScreenState extends State<HomeScreen>
 
   Timer? _clockTimer;
   Timer? _autoScrollTimer;
+  Timer? _scrollIdleResumeTimer;
   double _autoScrollVelocity = 0.0;
-  DateTime _now = DateTime.now();
+  final ValueNotifier<DateTime> _clockNotifier = ValueNotifier<DateTime>(DateTime.now());
+  final ValueNotifier<int> _stepTickNotifier = ValueNotifier<int>(0);
+  final ValueNotifier<bool> _heroAnimateNotifier = ValueNotifier<bool>(true);
+  bool _isAppResumed = true;
+  bool _isRouteVisible = true;
+  bool _isScrollingActive = false;
   StreamSubscription<int>? _stepSub;
 
   void _cycleHeroPose() {
@@ -152,9 +158,33 @@ class _HomeScreenState extends State<HomeScreen>
   String? _draggingToolId;
   bool _enableGridSlideAnim = false;
 
+  void _syncHeroAnimation() {
+    final bool shouldAnimate =
+        mounted && _isAppResumed && _isRouteVisible && !_isScrollingActive;
+    if (_heroAnimateNotifier.value != shouldAnimate) {
+      _heroAnimateNotifier.value = shouldAnimate;
+    }
+  }
+
+  void _syncHomeBackgroundActivity() {
+    final bool active = mounted && _isAppResumed && _isRouteVisible;
+    if (active) {
+      _clockNotifier.value = DateTime.now();
+      _clockTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || !_isAppResumed || !_isRouteVisible) return;
+        _clockNotifier.value = DateTime.now();
+      });
+    } else {
+      _clockTimer?.cancel();
+      _clockTimer = null;
+    }
+    _syncHeroAnimation();
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _headerAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 280),
@@ -181,16 +211,10 @@ class _HomeScreenState extends State<HomeScreen>
     SosService().syncOnceIfNeeded();
     _stepSub = PedometerSensorService().stepStream.listen((_) {
       if (mounted) {
-        setState(() {});
+        _stepTickNotifier.value++;
       }
     });
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() {
-          _now = DateTime.now();
-        });
-      }
-    });
+    _syncHomeBackgroundActivity();
     HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _initTools();
     _orderedToolIds = _reconcileToolOrder(_defaultToolOrder);
@@ -214,12 +238,27 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppResumed = state == AppLifecycleState.resumed;
+    _syncHomeBackgroundActivity();
+  }
+
   Future<void> _checkDailyAppUpdate() async {
     final bool hasNewUpdate = await AppUpdateService().syncOncePerDayIfNeeded();
     if (!hasNewUpdate || !mounted) return;
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) return;
-    await AppUpdateHoverModal.show(context, theme: widget.theme);
+    _isRouteVisible = false;
+    _syncHomeBackgroundActivity();
+    try {
+      await AppUpdateHoverModal.show(context, theme: widget.theme);
+    } finally {
+      if (mounted) {
+        _isRouteVisible = true;
+        _syncHomeBackgroundActivity();
+      }
+    }
   }
 
   List<String> _reconcileToolOrder(List<String> preferred) {
@@ -297,6 +336,20 @@ class _HomeScreenState extends State<HomeScreen>
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
+    if (notification is ScrollStartNotification) {
+      _scrollIdleResumeTimer?.cancel();
+      if (!_isScrollingActive) {
+        _isScrollingActive = true;
+        _syncHeroAnimation();
+      }
+    } else if (notification is ScrollEndNotification) {
+      _scrollIdleResumeTimer?.cancel();
+      _scrollIdleResumeTimer = Timer(const Duration(milliseconds: 140), () {
+        if (!mounted) return;
+        _isScrollingActive = false;
+        _syncHeroAnimation();
+      });
+    }
     if (notification is ScrollUpdateNotification) {
       final metrics = notification.metrics;
       final double pixels = metrics.pixels;
@@ -362,10 +415,15 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     _clockTimer?.cancel();
     _autoScrollTimer?.cancel();
+    _scrollIdleResumeTimer?.cancel();
     _stepSub?.cancel();
+    _clockNotifier.dispose();
+    _stepTickNotifier.dispose();
+    _heroAnimateNotifier.dispose();
     _headerAnimController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
@@ -1274,6 +1332,8 @@ class _HomeScreenState extends State<HomeScreen>
       }
     }
 
+    _isRouteVisible = false;
+    _syncHomeBackgroundActivity();
     ToolerHoverSheet.show(
       context: context,
       title: tool['title'],
@@ -1283,6 +1343,8 @@ class _HomeScreenState extends State<HomeScreen>
       child: resolvedChild ?? (tool['builder'] as WidgetBuilder)(context),
     ).then((_) {
       if (mounted) {
+        _isRouteVisible = true;
+        _syncHomeBackgroundActivity();
         _searchFocusNode.unfocus();
         FocusScope.of(context).unfocus();
       }
@@ -1293,6 +1355,8 @@ class _HomeScreenState extends State<HomeScreen>
     SoundService().playClick();
     _searchFocusNode.unfocus();
     FocusScope.of(context).unfocus();
+    _isRouteVisible = false;
+    _syncHomeBackgroundActivity();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -1303,6 +1367,8 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     ).then((_) {
       if (mounted) {
+        _isRouteVisible = true;
+        _syncHomeBackgroundActivity();
         _searchFocusNode.unfocus();
         FocusScope.of(context).unfocus();
       }
@@ -1337,7 +1403,9 @@ class _HomeScreenState extends State<HomeScreen>
                   controller: _scrollController,
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
+                    parent: BouncingScrollPhysics(
+                      decelerationRate: ScrollDecelerationRate.normal,
+                    ),
                   ),
                   padding: EdgeInsets.fromLTRB(
                     20,
@@ -1356,7 +1424,9 @@ class _HomeScreenState extends State<HomeScreen>
                       const SizedBox(height: 16),
 
                       // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
-                      _buildToolsGrid(isDark),
+                      RepaintBoundary(
+                        child: _buildToolsGrid(isDark),
+                      ),
 
                       const SizedBox(height: 12),
                     ],
@@ -1393,13 +1463,15 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  static const List<({double bottomFrac, double sigma})> _headerBlurBands = [
-    (bottomFrac: 0.00, sigma: 1.4),
-    (bottomFrac: 0.09, sigma: 2.2),
-    (bottomFrac: 0.19, sigma: 3.4),
-    (bottomFrac: 0.30, sigma: 5.0),
-    (bottomFrac: 0.42, sigma: 7.2),
-    (bottomFrac: 0.56, sigma: 10.0),
+  // Strictly non-overlapping horizontal blur slices sharing one BackdropGroup snapshot
+  // (avoids cascading 7-layer GPU saveLayer blur passes per scroll frame).
+  static const List<({double topFrac, double bottomFrac, double sigma})> _headerBlurBands = [
+    (topFrac: 0.00, bottomFrac: 0.44, sigma: 8.5),
+    (topFrac: 0.44, bottomFrac: 0.58, sigma: 6.2),
+    (topFrac: 0.58, bottomFrac: 0.70, sigma: 4.4),
+    (topFrac: 0.70, bottomFrac: 0.81, sigma: 3.0),
+    (topFrac: 0.81, bottomFrac: 0.91, sigma: 1.8),
+    (topFrac: 0.91, bottomFrac: 1.00, sigma: 0.9),
   ];
 
   /// -------------------------------------------------------------------------
@@ -1408,126 +1480,125 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildTopBar(bool isDark, {required double topInset}) {
     final theme = widget.theme;
 
-    return Stack(
-      key: const ValueKey<String>('home_blurred_header'),
-      clipBehavior: Clip.none,
-      children: [
-        // Fine 6-tier progressive feathered frosted blur backdrop (lets touches pass through)
-        Positioned.fill(
-          child: IgnorePointer(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final double h =
-                    constraints.maxHeight.isFinite ? constraints.maxHeight : 110.0;
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    for (final band in _headerBlurBands)
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: h * band.bottomFrac,
-                        child: ClipRect(
-                          child: BackdropFilter(
-                            filter: ui.ImageFilter.blur(
-                              sigmaX: band.sigma,
-                              sigmaY: band.sigma,
+    return RepaintBoundary(
+      child: Stack(
+        key: const ValueKey<String>('home_blurred_header'),
+        clipBehavior: Clip.none,
+        children: [
+          // Disjoint progressive frosted blur backdrop sharing ONE BackdropGroup snapshot
+          Positioned.fill(
+            child: IgnorePointer(
+              child: BackdropGroup(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final double h =
+                        constraints.maxHeight.isFinite ? constraints.maxHeight : 110.0;
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        for (final band in _headerBlurBands)
+                          Positioned(
+                            top: h * band.topFrac,
+                            left: 0,
+                            right: 0,
+                            bottom: h * (1.0 - band.bottomFrac),
+                            child: ClipRect(
+                              child: BackdropFilter.grouped(
+                                filter: ui.ImageFilter.blur(
+                                  sigmaX: band.sigma,
+                                  sigmaY: band.sigma,
+                                ),
+                                child: const ColoredBox(color: Colors.transparent),
+                              ),
                             ),
-                            child: const ColoredBox(color: Colors.transparent),
+                          ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                theme.bg.withValues(alpha: isDark ? 0.74 : 0.80),
+                                theme.bg.withValues(alpha: isDark ? 0.64 : 0.70),
+                                theme.bg.withValues(alpha: isDark ? 0.50 : 0.56),
+                                theme.bg.withValues(alpha: isDark ? 0.34 : 0.40),
+                                theme.bg.withValues(alpha: isDark ? 0.20 : 0.25),
+                                theme.bg.withValues(alpha: isDark ? 0.10 : 0.13),
+                                theme.bg.withValues(alpha: isDark ? 0.035 : 0.05),
+                                theme.bg.withValues(alpha: isDark ? 0.01 : 0.015),
+                                theme.bg.withValues(alpha: 0.0),
+                              ],
+                              stops: const [
+                                0.0,
+                                0.18,
+                                0.36,
+                                0.52,
+                                0.66,
+                                0.78,
+                                0.88,
+                                0.95,
+                                1.0,
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            theme.bg.withValues(alpha: isDark ? 0.74 : 0.80),
-                            theme.bg.withValues(alpha: isDark ? 0.64 : 0.70),
-                            theme.bg.withValues(alpha: isDark ? 0.50 : 0.56),
-                            theme.bg.withValues(alpha: isDark ? 0.34 : 0.40),
-                            theme.bg.withValues(alpha: isDark ? 0.20 : 0.25),
-                            theme.bg.withValues(alpha: isDark ? 0.10 : 0.13),
-                            theme.bg.withValues(alpha: isDark ? 0.035 : 0.05),
-                            theme.bg.withValues(alpha: isDark ? 0.01 : 0.015),
-                            theme.bg.withValues(alpha: 0.0),
-                          ],
-                          stops: const [
-                            0.0,
-                            0.18,
-                            0.36,
-                            0.52,
-                            0.66,
-                            0.78,
-                            0.88,
-                            0.95,
-                            1.0,
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
           ),
-        ),
 
-        // Crisp Tooler Monogram & Settings Control floating above the progressive fade
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, topInset + 10, 20, 30),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              ToolerLogo(
-                height: 36,
-                color: theme.text,
-                accentColor: theme.primary,
-                onTap: () {
-                  _setHeaderVisible(true);
-                  if (_scrollController.hasClients) {
-                    _scrollController.animateTo(
-                      0,
-                      duration: const Duration(milliseconds: 320),
-                      curve: Curves.easeOutCubic,
-                    );
-                  }
-                },
-              ),
+          // Crisp Tooler Monogram & Settings Control floating above the progressive fade
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, topInset + 10, 20, 30),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                ToolerLogo(
+                  height: 36,
+                  color: theme.text,
+                  accentColor: theme.primary,
+                  onTap: () {
+                    _setHeaderVisible(true);
+                    if (_scrollController.hasClients) {
+                      _scrollController.animateTo(
+                        0,
+                        duration: const Duration(milliseconds: 320),
+                        curve: Curves.easeOutCubic,
+                      );
+                    }
+                  },
+                ),
 
-              // Settings Action Button with translucent frosted finish
-              BouncyTap(
-                onTap: _openSettings,
-                scaleFraction: 0.88,
-                child: ClipOval(
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: theme.cardBg.withValues(alpha: isDark ? 0.55 : 0.70),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: theme.border.withValues(alpha: 0.72),
-                          width: 1.2,
-                        ),
+                // Settings Action Button (avoids nested duplicate BackdropFilter inside blurred header)
+                BouncyTap(
+                  onTap: _openSettings,
+                  scaleFraction: 0.88,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: theme.cardBg.withValues(alpha: isDark ? 0.78 : 0.88),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.border.withValues(alpha: 0.78),
+                        width: 1.2,
                       ),
-                      child: Icon(
-                        Icons.tune_rounded,
-                        size: 20,
-                        color: theme.text,
-                      ),
+                    ),
+                    child: Icon(
+                      Icons.tune_rounded,
+                      size: 20,
+                      color: theme.text,
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1558,103 +1629,116 @@ class _HomeScreenState extends State<HomeScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1. Live Real-Time Clock with Animated Seconds
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            DateFormat('hh:mm').format(_now),
-                            style: GoogleFonts.jetBrainsMono(
-                              fontSize: 27,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -1.0,
-                              color: theme.text,
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2.5),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                AnimatedOpacity(
-                                  duration: const Duration(milliseconds: 250),
-                                  opacity: _now.second % 2 == 0 ? 1.0 : 0.4,
-                                  child: Text(
-                                    ':',
-                                    style: GoogleFonts.jetBrainsMono(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w800,
-                                      color: theme.primary,
-                                    ),
-                                  ),
-                                ),
-                                ClipRect(
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 320),
-                                    transitionBuilder: (child, animation) {
-                                      return SlideTransition(
-                                        position: Tween<Offset>(
-                                          begin: const Offset(0.0, -0.45),
-                                          end: Offset.zero,
-                                        ).animate(CurvedAnimation(
-                                          parent: animation,
-                                          curve: Curves.easeOutBack,
-                                        )),
-                                        child: FadeTransition(
-                                          opacity: animation,
-                                          child: child,
-                                        ),
-                                      );
-                                    },
-                                    child: Text(
-                                      DateFormat('ss').format(_now),
-                                      key: ValueKey<int>(_now.second),
+                    // 1 & 2. Isolated Live Real-Time Clock & Date (zero whole-screen 1Hz rebuilds)
+                    RepaintBoundary(
+                      child: ValueListenableBuilder<DateTime>(
+                        valueListenable: _clockNotifier,
+                        builder: (context, now, _) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      DateFormat('hh:mm').format(now),
                                       style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: theme.primary,
+                                        fontSize: 27,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -1.0,
+                                        color: theme.text,
                                       ),
                                     ),
-                                  ),
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 2.5),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          AnimatedOpacity(
+                                            duration: const Duration(milliseconds: 250),
+                                            opacity: now.second % 2 == 0 ? 1.0 : 0.4,
+                                            child: Text(
+                                              ':',
+                                              style: GoogleFonts.jetBrainsMono(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w800,
+                                                color: theme.primary,
+                                              ),
+                                            ),
+                                          ),
+                                          ClipRect(
+                                            child: AnimatedSwitcher(
+                                              duration: const Duration(milliseconds: 320),
+                                              transitionBuilder: (child, animation) {
+                                                return SlideTransition(
+                                                  position: Tween<Offset>(
+                                                    begin: const Offset(0.0, -0.45),
+                                                    end: Offset.zero,
+                                                  ).animate(CurvedAnimation(
+                                                    parent: animation,
+                                                    curve: Curves.easeOutBack,
+                                                  )),
+                                                  child: FadeTransition(
+                                                    opacity: animation,
+                                                    child: child,
+                                                  ),
+                                                );
+                                              },
+                                              child: Text(
+                                                DateFormat('ss').format(now),
+                                                key: ValueKey<int>(now.second),
+                                                style: GoogleFonts.jetBrainsMono(
+                                                  fontSize: 15.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: theme.primary,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4.5),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                        decoration: BoxDecoration(
+                                          color: theme.primary.withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(5),
+                                        ),
+                                        child: Text(
+                                          DateFormat('a').format(now),
+                                          style: GoogleFonts.jetBrainsMono(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                            color: theme.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4.5),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: theme.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(5),
                               ),
-                              child: Text(
-                                DateFormat('a').format(_now),
-                                style: GoogleFonts.jetBrainsMono(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: theme.primary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 3),
+                              const SizedBox(height: 3),
 
-                    // 2. Date, Day & Year
-                    Text(
-                      DateFormat('EEEE • dd MMMM yyyy').format(_now),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.2,
-                        color: theme.textSecondary,
+                              // 2. Date, Day & Year
+                              Text(
+                                DateFormat('EEEE • dd MMMM yyyy').format(now),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.2,
+                                  color: theme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(height: 7),
@@ -1673,11 +1757,18 @@ class _HomeScreenState extends State<HomeScreen>
                             onTap: () {
                               SoundService().playTap();
                               WeatherTelemetryService().fetchTelemetry();
+                              _isRouteVisible = false;
+                              _syncHomeBackgroundActivity();
                               Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => WeatherScreen(theme: widget.theme),
                                 ),
-                              );
+                              ).then((_) {
+                                if (mounted) {
+                                  _isRouteVisible = true;
+                                  _syncHomeBackgroundActivity();
+                                }
+                              });
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1765,106 +1856,113 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     const SizedBox(height: 5),
 
-                    // 4. Live Steps, Distance & Calories Pill Row (Synced with Real Pedometer Sensor)
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: BouncyTap(
-                        onTap: () {
-                          SoundService().playTap();
-                          final stepTool = _tools.firstWhere(
-                            (t) => t['id'] == 'steps',
-                            orElse: () => {},
+                    // 4. Isolated Live Steps, Distance & Calories Pill Row (Synced with Real Pedometer Sensor)
+                    RepaintBoundary(
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: _stepTickNotifier,
+                        builder: (context, _, __) {
+                          return FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: BouncyTap(
+                              onTap: () {
+                                SoundService().playTap();
+                                final stepTool = _tools.firstWhere(
+                                  (t) => t['id'] == 'steps',
+                                  orElse: () => {},
+                                );
+                                if (stepTool.isNotEmpty) {
+                                  _openTool(stepTool);
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: isDark ? const Color(0xFF1E1E22) : Colors.white.withValues(alpha: 0.85),
+                                  borderRadius: BorderRadius.circular(10),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.03),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // Steps Icon & Live Steps Count
+                                    const Icon(
+                                      Icons.directions_walk_rounded,
+                                      size: 14,
+                                      color: Color(0xFF10B981),
+                                    ),
+                                    const SizedBox(width: 3.5),
+                                    Text(
+                                      NumberFormat('#,###').format(PedometerSensorService().todaySteps),
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '•',
+                                      style: TextStyle(fontSize: 10, color: theme.textSecondary),
+                                    ),
+                                    const SizedBox(width: 4),
+
+                                    // Distance Icon & Real Distance in km
+                                    const Icon(
+                                      Icons.straighten_rounded,
+                                      size: 12.5,
+                                      color: Color(0xFF3B82F6),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '${PedometerSensorService().distanceKm.toStringAsFixed(1)}km',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '•',
+                                      style: TextStyle(fontSize: 10, color: theme.textSecondary),
+                                    ),
+                                    const SizedBox(width: 4),
+
+                                    // Open Calories Data (Matching open format, borderless)
+                                    const Icon(
+                                      Icons.local_fire_department_rounded,
+                                      size: 11.5,
+                                      color: Color(0xFFF97316),
+                                    ),
+                                    const SizedBox(width: 2.5),
+                                    Text(
+                                      '${PedometerSensorService().caloriesKcal} kcal',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: const Color(0xFFF97316),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           );
-                          if (stepTool.isNotEmpty) {
-                            _openTool(stepTool);
-                          }
                         },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: isDark ? const Color(0xFF1E1E22) : Colors.white.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 4,
-                                offset: const Offset(0, 1),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Steps Icon & Live Steps Count
-                              const Icon(
-                                Icons.directions_walk_rounded,
-                                size: 14,
-                                color: Color(0xFF10B981),
-                              ),
-                              const SizedBox(width: 3.5),
-                              Text(
-                                NumberFormat('#,###').format(PedometerSensorService().todaySteps),
-                                style: GoogleFonts.jetBrainsMono(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: theme.text,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '•',
-                                style: TextStyle(fontSize: 10, color: theme.textSecondary),
-                              ),
-                              const SizedBox(width: 4),
-
-                              // Distance Icon & Real Distance in km
-                              const Icon(
-                                Icons.straighten_rounded,
-                                size: 12.5,
-                                color: Color(0xFF3B82F6),
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                '${PedometerSensorService().distanceKm.toStringAsFixed(1)}km',
-                                style: GoogleFonts.jetBrainsMono(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: theme.text,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '•',
-                                style: TextStyle(fontSize: 10, color: theme.textSecondary),
-                              ),
-                              const SizedBox(width: 4),
-
-                              // Open Calories Data (Matching open format, borderless)
-                              const Icon(
-                                Icons.local_fire_department_rounded,
-                                size: 11.5,
-                                color: Color(0xFFF97316),
-                              ),
-                              const SizedBox(width: 2.5),
-                              Text(
-                                '${PedometerSensorService().caloriesKcal} kcal',
-                                style: GoogleFonts.jetBrainsMono(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: const Color(0xFFF97316),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              // Interactive Themed Vector Character (Tap to Cycle Poses!) - Seamless Hero Card Blend
+              // Interactive Themed Vector Character (Tap to Cycle Poses; pauses during scroll/cover)
               BouncyTap(
                 onTap: _cycleHeroPose,
                 scaleFraction: 0.94,
@@ -1873,12 +1971,17 @@ class _HomeScreenState extends State<HomeScreen>
                   decoration: const BoxDecoration(
                     color: Colors.transparent,
                   ),
-                  child: ToolerCharacter(
-                    pose: _heroPose,
-                    width: 140,
-                    height: 115,
-                    theme: theme,
-                    animate: true,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _heroAnimateNotifier,
+                    builder: (context, shouldAnimate, _) {
+                      return ToolerCharacter(
+                        pose: _heroPose,
+                        width: 140,
+                        height: 115,
+                        theme: theme,
+                        animate: shouldAnimate,
+                      );
+                    },
                   ),
                 ),
               ),
@@ -2183,7 +2286,8 @@ class _HomeScreenState extends State<HomeScreen>
                 top: top,
                 width: itemWidth,
                 height: itemHeight,
-                child: LongPressDraggable<String>(
+                child: RepaintBoundary(
+                  child: LongPressDraggable<String>(
                   key: ValueKey<String>('tool_card_$id'),
                   data: id,
                   delay: const Duration(milliseconds: 260),
@@ -2232,6 +2336,7 @@ class _HomeScreenState extends State<HomeScreen>
                       isAnyDragging: isAnyDragging,
                     ),
                   ),
+                ),
                 ),
               );
             }).toList(),
@@ -2382,91 +2487,103 @@ class _HomeScreenState extends State<HomeScreen>
     final isDark = theme.isDark;
     final title = tool['title'] as String;
 
+    final decoration = BoxDecoration(
+      color: isDraggingFeedback
+          ? (isDark ? theme.cardBg : theme.lavenderCard)
+          : theme.cardBg,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(
+        color: isDraggingFeedback
+            ? theme.primary
+            : (isAnyDragging
+                ? theme.border.withValues(alpha: 0.75)
+                : theme.border),
+        width: isDraggingFeedback ? 1.8 : 1.2,
+      ),
+      boxShadow: isDraggingFeedback
+          ? [
+              BoxShadow(
+                color: theme.primary.withValues(alpha: 0.28),
+                blurRadius: 20,
+                spreadRadius: 1.0,
+                offset: const Offset(0, 8),
+              ),
+            ]
+          : [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.02),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+    );
+
+    final rowContent = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Minimal2DIcon(
+          type: tool['iconType'],
+          size: 40,
+          bubbleColor: theme.lavenderBubble,
+          accentColor: theme.primary,
+          isDark: isDark,
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.16,
+                  color: theme.text,
+                ),
+              ),
+              if (_searchQuery.isNotEmpty && highlight != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  highlight,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.primary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+
     return BouncyTap(
       onTap: isDraggingFeedback || isAnyDragging ? () {} : () => _openTool(tool),
       scaleFraction: 0.94,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: width,
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-        decoration: BoxDecoration(
-          color: isDraggingFeedback
-              ? (isDark ? theme.cardBg : theme.lavenderCard)
-              : theme.cardBg,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isDraggingFeedback
-                ? theme.primary
-                : (isAnyDragging
-                    ? theme.border.withValues(alpha: 0.75)
-                    : theme.border),
-            width: isDraggingFeedback ? 1.8 : 1.2,
-          ),
-          boxShadow: isDraggingFeedback
-              ? [
-                  BoxShadow(
-                    color: theme.primary.withValues(alpha: 0.28),
-                    blurRadius: 20,
-                    spreadRadius: 1.0,
-                    offset: const Offset(0, 8),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Minimal2DIcon(
-              type: tool['iconType'],
-              size: 40,
-              bubbleColor: theme.lavenderBubble,
-              accentColor: theme.primary,
-              isDark: isDark,
+      child: (isDraggingFeedback || isAnyDragging)
+          ? AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: width,
+              height: height,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              decoration: decoration,
+              child: rowContent,
+            )
+          : Container(
+              width: width,
+              height: height,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              decoration: decoration,
+              child: rowContent,
             ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      height: 1.16,
-                      color: theme.text,
-                    ),
-                  ),
-                  if (_searchQuery.isNotEmpty && highlight != null) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      highlight,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        color: theme.primary,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

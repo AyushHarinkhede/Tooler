@@ -36,11 +36,13 @@ class PowerScreen extends StatefulWidget {
   State<PowerScreen> createState() => _PowerScreenState();
 }
 
-class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStateMixin {
+class _PowerScreenState extends State<PowerScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const MethodChannel _powerChannel = MethodChannel('com.tooler.tooler/power_telemetry');
 
   Timer? _refreshTimer;
   late final AnimationController _pulseController;
+  bool _isAppResumed = true;
 
   // Hardware Telemetry State
   String _brand = 'ANDROID';
@@ -92,22 +94,54 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
 
   bool _isLoading = true;
 
+  void _syncPulseAndPolling() {
+    final bool shouldPulse = mounted && _isAppResumed && _isCharging;
+    if (shouldPulse) {
+      if (!_pulseController.isAnimating) {
+        _pulseController.repeat(reverse: true);
+      }
+    } else if (_pulseController.isAnimating) {
+      _pulseController.stop();
+      _pulseController.value = 0.0;
+    }
+
+    if (mounted && _isAppResumed) {
+      _refreshTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && _isAppResumed) {
+          _fetchHardwareTelemetry(silent: true);
+        }
+      });
+    } else {
+      _refreshTimer?.cancel();
+      _refreshTimer = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
+    );
 
     _fetchHardwareTelemetry();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _syncPulseAndPolling();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppResumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed && mounted) {
       _fetchHardwareTelemetry(silent: true);
-    });
+    }
+    _syncPulseAndPolling();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     _pulseController.dispose();
     super.dispose();
@@ -229,6 +263,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
           }
           _isLoading = false;
         });
+        _syncPulseAndPolling();
 
         // Final online safety net ONLY when all local hardware capacity probes were locked
         if (!_onlineBatteryLookupDone &&
@@ -252,6 +287,7 @@ class _PowerScreenState extends State<PowerScreen> with SingleTickerProviderStat
           }
           _isLoading = false;
         });
+        _syncPulseAndPolling();
       }
     }
   }

@@ -29,12 +29,13 @@ class SpeedTestScreen extends StatefulWidget {
 }
 
 class _SpeedTestScreenState extends State<SpeedTestScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final NetworkSpeedService _speedService = NetworkSpeedService();
 
   NetworkTelemetry _telemetry = const NetworkTelemetry();
   Timer? _telemetryTimer;
   StreamSubscription<Map<String, dynamic>>? _testSub;
+  bool _isAppResumed = true;
 
   SpeedTestStage _stage = SpeedTestStage.idle;
   double _displaySpeedMbps = 0.0;
@@ -56,11 +57,33 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
   String _selectedNetworkMode = 'GLOBAL_AUTO';
   bool _isRefreshingNetwork = false;
 
+  void _ensureGaugeTickerRunning() {
+    if (!mounted || !_isAppResumed) return;
+    if (_gaugeTicker != null && !_gaugeTicker!.isActive) {
+      _lastTickerElapsed = Duration.zero;
+      _gaugeTicker!.start();
+    }
+  }
+
+  void _syncTelemetryPolling() {
+    if (mounted && _isAppResumed) {
+      _telemetryTimer ??= Timer.periodic(const Duration(seconds: 3), (_) {
+        if (mounted && _isAppResumed && !_speedService.isTestRunning) {
+          _fetchTelemetry(silent: true);
+        }
+      });
+    } else {
+      _telemetryTimer?.cancel();
+      _telemetryTimer = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
-    // Zero-jitter 60/120fps exponential damper from Noise Meter
+    // Zero-jitter 60/120fps exponential damper from Noise Meter (sleeps when needle settles)
     _gaugeTicker = createTicker((elapsed) {
       if (!mounted) return;
       final dt = ((elapsed - _lastTickerElapsed).inMicroseconds / 1000000.0)
@@ -84,27 +107,46 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
         nextPeak = math.max(nextSpeed, nextPeak - 35.0 * dt);
       }
 
-      if ((nextSpeed - _displaySpeedMbps).abs() > 0.04 ||
-          (nextPeak - _peakHoldSpeedMbps).abs() > 0.04) {
+      final bool speedChanged = (nextSpeed - _displaySpeedMbps).abs() > 0.04;
+      final bool peakChanged = (nextPeak - _peakHoldSpeedMbps).abs() > 0.04;
+      if (speedChanged || peakChanged) {
         setState(() {
           _displaySpeedMbps = nextSpeed;
           _peakHoldSpeedMbps = nextPeak;
         });
       }
-    });
-    _gaugeTicker?.start();
 
-    _fetchTelemetry();
-
-    _telemetryTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!_speedService.isTestRunning) {
-        _fetchTelemetry(silent: true);
+      final bool settledOnTarget =
+          (_targetSpeedMbps - nextSpeed).abs() <= 0.04 &&
+              (nextPeak - nextSpeed).abs() <= 0.04;
+      if (settledOnTarget && !_speedService.isTestRunning) {
+        _gaugeTicker?.stop();
       }
     });
+
+    _fetchTelemetry();
+    _syncTelemetryPolling();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppResumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed) {
+      if (mounted) _fetchTelemetry(silent: true);
+      if (_speedService.isTestRunning ||
+          (_targetSpeedMbps - _displaySpeedMbps).abs() > 0.04 ||
+          (_peakHoldSpeedMbps - _displaySpeedMbps).abs() > 0.04) {
+        _ensureGaugeTickerRunning();
+      }
+    } else {
+      _gaugeTicker?.stop();
+    }
+    _syncTelemetryPolling();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _gaugeTicker?.dispose();
     _telemetryTimer?.cancel();
     _testSub?.cancel();
@@ -145,6 +187,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
       _jitterMs = 0;
       _testProgress = 0.0;
     });
+    _ensureGaugeTickerRunning();
 
     _testSub = _speedService.runSpeedTest().listen((event) {
       if (!mounted) return;
@@ -161,12 +204,14 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
           SoundService().playSuccess();
         }
       });
+      _ensureGaugeTickerRunning();
     }, onError: (_) {
       if (mounted) {
         setState(() {
           _stage = SpeedTestStage.error;
           _targetSpeedMbps = 0.0;
         });
+        _ensureGaugeTickerRunning();
       }
     });
   }
@@ -180,6 +225,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
       _targetSpeedMbps = 0.0;
       _testProgress = 0.0;
     });
+    _ensureGaugeTickerRunning();
   }
 
   /// In-App Network Refresh: flushes local sockets, resets radio session in-place

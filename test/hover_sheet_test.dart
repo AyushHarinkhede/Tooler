@@ -60,16 +60,21 @@ void main() {
     expect((titleCenterX - 195.0).abs(), lessThan(2.0));
     expect(scopedFullScreen, isFalse);
 
-    // Slide the top dock upward to enter fullscreen
+    // Initially in hover mode: BackdropFilter blurs behind the top region
+    expect(find.byType(BackdropFilter), findsOneWidget);
+
+    // Slide the top dock upward to enter fullscreen -> BackdropFilter removed to stop GPU burn
     final dockFinder = find.byKey(const ValueKey('hover_sheet_dock'));
     expect(dockFinder, findsOneWidget);
     await tester.fling(dockFinder, const Offset(0, -100), 600);
     await tester.pumpAndSettle();
     expect(scopedFullScreen, isTrue);
+    expect(find.byType(BackdropFilter), findsNothing);
 
-    // Slide the dock downward to return to hover mode
+    // Slide the dock downward to return to hover mode -> BackdropFilter restored
     await tester.fling(dockFinder, const Offset(0, 100), 600);
     await tester.pumpAndSettle();
     expect(scopedFullScreen, isFalse);
+    expect(find.byType(BackdropFilter), findsOneWidget);
   });
 }

@@ -322,10 +322,15 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
       child: Container(color: Colors.transparent),
     );
 
-    final sheetContainer = Transform.translate(
-      offset: Offset(0, _dragOffsetY > 0 ? _dragOffsetY : _dragOffsetY * 0.4),
-      child: AnimatedContainer(
-        duration: _isDragging ? Duration.zero : const Duration(milliseconds: 260),
+    final bool showBehindBlur = !widget.isDirectHomeOverlay &&
+        !_isFullScreen &&
+        !_isImmersive;
+
+    final sheetContainer = RepaintBoundary(
+      child: Transform.translate(
+        offset: Offset(0, _dragOffsetY > 0 ? _dragOffsetY : _dragOffsetY * 0.4),
+        child: AnimatedContainer(
+          duration: _isDragging ? Duration.zero : const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
         width: double.infinity,
         constraints: isCompactHover
@@ -340,13 +345,13 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
             color: (_isFullScreen || _isImmersive) ? Colors.transparent : theme.border,
             width: (_isFullScreen || _isImmersive) ? 0 : 1.2,
           ),
-          boxShadow: (_isImmersive || !widget.enableDockGlow)
+          boxShadow: (_isImmersive || _isFullScreen || !widget.enableDockGlow)
               ? null
               : [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
-                    blurRadius: 28,
-                    offset: const Offset(0, -6),
+                    color: Colors.black.withValues(alpha: isDark ? 0.38 : 0.10),
+                    blurRadius: 20,
+                    offset: const Offset(0, -4),
                   ),
                 ],
         ),
@@ -454,6 +459,7 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
           ),
         ),
       ),
+    ),
     );
 
     final sheetColumn = SafeArea(
@@ -504,11 +510,11 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
         body: anim == null
             ? Stack(
                 children: [
-                  if (!widget.isDirectHomeOverlay)
+                  if (showBehindBlur)
                     Positioned.fill(
                       child: RepaintBoundary(
                         child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                          filter: ImageFilter.blur(sigmaX: 5.0, sigmaY: 5.0),
                           child: Container(
                             color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.12),
                           ),
@@ -545,23 +551,25 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
 
                   final double backdropAlpha =
                       (isDark ? 0.42 : 0.24) * Curves.easeOut.transform(t);
-                  final double blurSigma = 6.0 * Curves.easeOut.transform(t);
 
+                  // Keep a constant Gaussian sigma once settled (t >= 0.85) or light scrim during motion
+                  // so the GPU never rebuilds blur kernels every animation frame, and drop blur in fullscreen.
                   return Stack(
                     children: [
-                      if (!widget.isDirectHomeOverlay && t > 0.01)
+                      if (showBehindBlur && t > 0.01)
                         Positioned.fill(
-                          child: RepaintBoundary(
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(
-                                sigmaX: blurSigma,
-                                sigmaY: blurSigma,
-                              ),
-                              child: Container(
-                                color: Colors.black.withValues(alpha: backdropAlpha),
-                              ),
-                            ),
-                          ),
+                          child: t >= 0.85
+                              ? RepaintBoundary(
+                                  child: BackdropFilter(
+                                    filter: ImageFilter.blur(sigmaX: 5.0, sigmaY: 5.0),
+                                    child: ColoredBox(
+                                      color: Colors.black.withValues(alpha: backdropAlpha),
+                                    ),
+                                  ),
+                                )
+                              : ColoredBox(
+                                  color: Colors.black.withValues(alpha: backdropAlpha * 1.15),
+                                ),
                         ),
                       Transform.translate(
                         offset: Offset(0, translateY),

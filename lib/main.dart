@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'theme/stationery_theme.dart';
@@ -11,6 +12,9 @@ import 'screens/widget_popup_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Synchronize asynchronous Android touch samples to display VSync timestamps (60/90/120Hz)
+  // to eliminate scroll drag and fling phase jitter.
+  GestureBinding.instance.resamplingEnabled = true;
 
   // Detect if launched via transparent Home Screen Widget Popup Activity
   final String defaultRoute = PlatformDispatcher.instance.defaultRouteName;
@@ -148,6 +152,7 @@ class _ToolerAppState extends State<ToolerApp> with WidgetsBindingObserver {
         title: 'Tooler',
         debugShowCheckedModeBanner: false,
         color: isPopup ? Colors.transparent : null,
+        scrollBehavior: const _ToolerScrollBehavior(),
         theme: themeData,
         home: isPopup
             ? WidgetPopupScreen(
@@ -164,6 +169,27 @@ class _ToolerAppState extends State<ToolerApp> with WidgetsBindingObserver {
                 ),
               ),
       ),
+    );
+  }
+}
+
+class _ToolerScrollBehavior extends MaterialScrollBehavior {
+  const _ToolerScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+      };
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics(
+      decelerationRate: ScrollDecelerationRate.normal,
+      parent: AlwaysScrollableScrollPhysics(),
     );
   }
 }
