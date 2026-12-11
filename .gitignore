@@ -3,12 +3,23 @@
 *.log
 *.pyc
 *.swp
+*.orig
+*.bak
 .DS_Store
+Thumbs.db
 .atom/
 .buildlog/
 .history
 .svn/
 migrate_working_dir/
+
+# Environment & signing secrets
+.env
+.env.*
+*.jks
+*.keystore
+android/key.properties
+android/app/tooler-release.jks
 
 # IntelliJ related
 *.iml
@@ -24,26 +35,28 @@ migrate_working_dir/
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
+.fvm/
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
 .pub-cache/
 .pub/
+coverage/
+
 # APK and build artifacts
 *.apk
 !Tooler.apk
+*.aab
 *.idsig
 build/
 /android/build/
 .gradle/
 
-# Symbol processing related
+# Symbol & obfuscation outputs
 app.*.symbols
-
-# Obfuscation related
 app.*.map.json
 
-# Android Studio will place this here
+# Android Studio generated outputs
 /android/app/debug
 /android/app/profile
 /android/app/release
