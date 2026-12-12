@@ -140,6 +140,9 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
         return 'Retry Needed';
       case AppUpdateStatus.idle:
         if (service.isCheckingRemote) return 'Checking';
+        if (!service.hasCheckedRemote && !service.updateAvailable) {
+          return 'Not checked';
+        }
         return service.updateAvailable ? 'Update Ready' : 'Up to Date';
     }
   }
@@ -308,6 +311,27 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
 
               _buildStagePipelineBar(theme, status, accentColor),
 
+              if (_service.releaseNotes.isNotEmpty &&
+                  status == AppUpdateStatus.idle) ...[
+                const SizedBox(height: 12),
+                Text(
+                  "What's new in v${_service.remoteVersionName}",
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: theme.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _service.releaseNotes,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: theme.textSecondary,
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
 
               // 2. APK Size & Live Speed Row

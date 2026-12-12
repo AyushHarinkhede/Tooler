@@ -42,10 +42,12 @@ class AppUpdateService extends ChangeNotifier {
   String _message = '';
   String _apkPath = '';
 
-  String _currentVersionName = '1.0.64';
-  int _currentVersionCode = 43003;
+  String _currentVersionName = '';
+  int _currentVersionCode = 0;
   String _remoteVersionName = '';
   int _remoteVersionCode = 0;
+  String _releaseNotes = '';
+  int _notesVersionCode = 0;
   int _localApkBytes = -1;
   String _localApkSource = '';
   bool _localUpgradeReady = false;
@@ -77,6 +79,11 @@ class AppUpdateService extends ChangeNotifier {
   int get currentVersionCode => _currentVersionCode;
   String get remoteVersionName => _remoteVersionName;
   int get remoteVersionCode => _remoteVersionCode;
+  String get releaseNotes =>
+      _notesVersionCode == _remoteVersionCode &&
+              _remoteVersionCode >= _currentVersionCode
+          ? _releaseNotes
+          : '';
   String get commitSha => _commitSha;
   String get sourceLabel => _sourceLabel;
   bool get hasCheckedRemote => _hasCheckedRemote;
@@ -145,13 +152,9 @@ class AppUpdateService extends ChangeNotifier {
     }
 
     if (_remoteVersionCode > 0 || _remoteVersionName.isNotEmpty) {
-      if (_remoteVersionCode > 0 && _remoteVersionCode < _currentVersionCode) {
-        _updateAvailable = false;
-      } else {
-        _updateAvailable = _remoteVersionCode > _currentVersionCode ||
-            (_remoteVersionName.isNotEmpty &&
-                _remoteVersionName != _currentVersionName);
-      }
+      _updateAvailable = _remoteVersionCode > 0
+          ? _remoteVersionCode > _currentVersionCode
+          : _remoteVersionName != _currentVersionName;
     }
     notifyListeners();
   }
@@ -226,15 +229,21 @@ class AppUpdateService extends ChangeNotifier {
     }
 
     _isCheckingRemote = true;
+    _hasCheckedRemote = false;
     notifyListeners();
     try {
       final meta = await _methodChannel.invokeMethod<dynamic>('checkForUpdate');
       if (meta is Map && meta['ok'] == true) {
-        _hasCheckedRemote = true;
-        _remoteVersionName =
-            (meta['remoteVersionName'] as String?) ?? _remoteVersionName;
-        _remoteVersionCode =
-            (meta['remoteVersionCode'] as num?)?.toInt() ?? _remoteVersionCode;
+        _currentVersionName =
+            (meta['currentVersionName'] as String?) ?? _currentVersionName;
+        _currentVersionCode =
+            (meta['currentVersionCode'] as num?)?.toInt() ?? _currentVersionCode;
+        _remoteVersionName = (meta['remoteVersionName'] as String?) ?? '';
+        _remoteVersionCode = (meta['remoteVersionCode'] as num?)?.toInt() ?? 0;
+        _notesVersionCode = _remoteVersionCode;
+        _releaseNotes = (meta['releaseNotes'] as String?)?.trim() ?? '';
+        _hasCheckedRemote =
+            _remoteVersionCode > 0 || _remoteVersionName.isNotEmpty;
         final bytes = (meta['totalBytes'] as num?)?.toInt() ?? -1;
         if (bytes > 0) _totalBytes = bytes;
         final localBytes = (meta['localApkBytes'] as num?)?.toInt() ?? -1;
@@ -249,12 +258,12 @@ class AppUpdateService extends ChangeNotifier {
         }
         _commitSha = (meta['commitSha'] as String?) ?? _commitSha;
         _sourceLabel = (meta['sourceLabel'] as String?) ?? _sourceLabel;
-        if (_remoteVersionCode > 0 && _remoteVersionCode < _currentVersionCode) {
-          _updateAvailable = false;
-        } else {
-          _updateAvailable = meta['updateAvailable'] as bool? ?? false;
+        _updateAvailable = _remoteVersionCode > 0
+            ? _remoteVersionCode > _currentVersionCode
+            : _hasCheckedRemote && meta['updateAvailable'] == true;
+        if (_hasCheckedRemote) {
+          await _persistSyncDay(_activeSyncDate ?? DateTime.now());
         }
-        await _persistSyncDay(_activeSyncDate ?? DateTime.now());
       } else if (meta is Map) {
         final localBytes = (meta['localApkBytes'] as num?)?.toInt() ?? -1;
         if (localBytes > 0) _localApkBytes = localBytes;
@@ -529,10 +538,12 @@ class AppUpdateService extends ChangeNotifier {
     _etaSeconds = -1;
     _message = '';
     _apkPath = '';
-    _currentVersionName = '1.0.64';
-    _currentVersionCode = 43003;
+    _currentVersionName = '';
+    _currentVersionCode = 0;
     _remoteVersionName = '';
     _remoteVersionCode = 0;
+    _releaseNotes = '';
+    _notesVersionCode = 0;
     _localApkBytes = -1;
     _localApkSource = '';
     _localUpgradeReady = false;

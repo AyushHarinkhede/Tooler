@@ -118,6 +118,7 @@ void main() {
             'currentVersionCode': 40006,
             'remoteVersionName': '1.0.54',
             'remoteVersionCode': 40007,
+            'releaseNotes': 'Improved battery readings.',
             'totalBytes': 46123456,
             'localApkBytes': 46210000,
             'localApkSource': 'Device Cache',
@@ -172,6 +173,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
 
     expect(updateTitleFinder, findsOneWidget);
+    expect(find.text('v1.0.54 available'), findsOneWidget);
     expect(legalTitleFinder, findsOneWidget);
     expect(find.text('v1.0.53 → v1.0.54'), findsNothing);
     expect(find.textContaining('APK Size:'), findsNothing);
@@ -227,6 +229,8 @@ void main() {
       findsWidgets,
     );
     expect(find.text('v1.0.53 → v1.0.54'), findsOneWidget);
+    expect(find.text("What's new in v1.0.54"), findsOneWidget);
+    expect(find.text('Improved battery readings.'), findsOneWidget);
     expect(find.text('APK Size'), findsOneWidget);
     expect(find.text('Speed'), findsOneWidget);
     expect(find.text('0%'), findsOneWidget);
@@ -408,6 +412,41 @@ void main() {
     await tester.pump();
     PedometerSensorService().dispose();
     await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  testWidgets('Missing version can retry today; equal builds show notes only',
+      (tester) async {
+    var attempts = 0;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+    messenger.setMockMethodCallHandler(methodChannel, (call) async {
+      if (call.method != 'checkForUpdate') return null;
+      if (++attempts == 1) return {'ok': true};
+      return {
+        'ok': true,
+        'currentVersionCode': 43005,
+        'currentVersionName': '1.0.66',
+        'remoteVersionCode': 43005,
+        'remoteVersionName': '1.0.66',
+        'releaseNotes': 'New update badge',
+        'updateAvailable': true,
+      };
+    });
+    final service = AppUpdateService();
+    expect(await service.syncOncePerDayIfNeeded(), isFalse);
+    expect(service.hasCheckedRemote, isFalse);
+    expect(await service.syncOncePerDayIfNeeded(), isFalse);
+    expect(attempts, 2);
+    expect(service.updateAvailable, isFalse);
+    expect(service.releaseNotes, 'New update badge');
+    await emitUpdaterEvent(tester, {
+      'status': 'checking',
+      'remoteVersionCode': 43006,
+      'remoteVersionName': '1.0.67',
+    });
+    expect(service.updateAvailable, isTrue);
+    expect(service.releaseNotes, isEmpty);
   });
 
   testWidgets(

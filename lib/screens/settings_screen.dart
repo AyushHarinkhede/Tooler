@@ -497,7 +497,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'v${AppUpdateService().currentVersionName} • Tooler Master Edition',
+                      _updateService.currentVersionName.isEmpty
+                          ? 'Tooler Master Edition'
+                          : 'v${_updateService.currentVersionName} • Tooler Master Edition',
                       style: GoogleFonts.robotoMono(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -572,6 +574,30 @@ class _SettingsScreenState extends State<SettingsScreen>
                   fontWeight: FontWeight.w800,
                   color: Colors.white,
                 ),
+              ),
+            ),
+            Flexible(
+              flex: 2,
+              child: ListenableBuilder(
+                listenable: _updateService,
+                builder: (context, _) {
+                  if (!_updateService.updateAvailable ||
+                      _updateService.remoteVersionName.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Badge(
+                      backgroundColor: Colors.white,
+                      textColor: theme.primary,
+                      label: Text(
+                        'v${_updateService.remoteVersionName} available',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -1705,4 +1731,3 @@ class _AnimatedColorPaletteSliderState
     );
   }
 }
-

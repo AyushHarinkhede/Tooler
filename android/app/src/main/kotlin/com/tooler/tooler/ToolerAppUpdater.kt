@@ -84,7 +84,20 @@ class ToolerAppUpdater(
         )
         private const val RELEASE_DIRECT_FALLBACK_URL =
             "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest/download/$APK_FILE_NAME"
+
+        internal fun parseUpdateMetadata(text: String): UpdateMetadata {
+            val version = Regex("""(?m)^version:[ \t]*([^\s+]+)(?:\+(\d+))?""").find(text)
+                ?: return UpdateMetadata()
+            val code = version.groupValues[2].toLongOrNull() ?: 0L
+            val notes = if (code > 0) {
+                text.lineSequence().firstOrNull { it.startsWith("tooler_release_notes_$code:") }
+                    ?.substringAfter(':')?.trim()?.take(500).orEmpty()
+            } else ""
+            return UpdateMetadata(version.groupValues[1], code, notes)
+        }
     }
+
+    internal data class UpdateMetadata(val name: String = "", val code: Long = 0, val notes: String = "")
 
     private data class ApkSource(
         val url: String,
@@ -93,7 +106,8 @@ class ToolerAppUpdater(
         val versionCode: Long,
         val commitSha: String,
         val sourceLabel: String,
-        val candidateUrls: List<String> = emptyList()
+        val candidateUrls: List<String> = emptyList(),
+        val releaseNotes: String = ""
     )
 
     private var activityRef: WeakReference<Activity>? = activity?.let { WeakReference(it) }
@@ -333,9 +347,9 @@ class ToolerAppUpdater(
                 @Suppress("DEPRECATION")
                 pkgInfo.versionCode.toLong()
             }
-            (pkgInfo.versionName ?: "1.0.64") to code
+            (pkgInfo.versionName ?: BuildConfig.VERSION_NAME) to code
         } catch (_: Exception) {
-            "1.0.64" to 43003L
+            BuildConfig.VERSION_NAME to BuildConfig.VERSION_CODE.toLong()
         }
     }
 
@@ -751,8 +765,7 @@ class ToolerAppUpdater(
             if (localSource.startsWith("Downloads")) localSource else ""
         }
         val updateAvailable = src != null && when {
-            src.versionCode in 1 until curCode -> false
-            src.versionCode > curCode -> true
+            src.versionCode > 0 -> src.versionCode > curCode
             else -> src.versionName.isNotBlank() && src.versionName != curName
         }
         return hashMapOf(
@@ -761,6 +774,7 @@ class ToolerAppUpdater(
             "currentVersionCode" to curCode,
             "remoteVersionName" to (src?.versionName ?: ""),
             "remoteVersionCode" to (src?.versionCode ?: 0L),
+            "releaseNotes" to (src?.releaseNotes ?: ""),
             "totalBytes" to (src?.totalBytes ?: -1L),
             "localApkBytes" to localBytes,
             "localApkSource" to localSource,
@@ -1428,8 +1442,7 @@ class ToolerAppUpdater(
         try { phase1.await(8, TimeUnit.SECONDS) } catch (_: Exception) {}
 
         // Phase 2 (Parallel): Fetch commit-locked pubspec version + tree APK size + probe commit-locked binary
-        var pubName = ""
-        var pubCode = 0L
+        var metadata = UpdateMetadata()
         var treeBlobSize = -1L
         var contentsSize = -1L
         var probedMainUrl: String? = null
@@ -1448,9 +1461,7 @@ class ToolerAppUpdater(
         val phase2 = CountDownLatch(3)
         thread(name = "ToolerCheckPubspec", isDaemon = true) {
             try {
-                val ver = fetchRemotePubspecVersion(fullSha)
-                pubName = ver.first
-                pubCode = ver.second
+                metadata = fetchRemotePubspecVersion(fullSha)
             } finally {
                 phase2.countDown()
             }
@@ -1481,6 +1492,7 @@ class ToolerAppUpdater(
         }
         try { phase2.await(10, TimeUnit.SECONDS) } catch (_: Exception) {}
 
+        val (pubName, pubCode, notes) = metadata
         val authoritativeSize = when {
             treeBlobSize > 65536L -> treeBlobSize
             contentsSize > 65536L -> contentsSize
@@ -1509,6 +1521,7 @@ class ToolerAppUpdater(
                 totalBytes = exactSize,
                 versionName = pubName,
                 versionCode = pubCode,
+                releaseNotes = notes,
                 commitSha = commitSha,
                 sourceLabel = "Official Build",
                 candidateUrls = fallbackList
@@ -1565,7 +1578,7 @@ class ToolerAppUpdater(
         }
     }
 
-    private fun fetchRemotePubspecVersion(commitSha: String): Pair<String, Long> {
+    private fun fetchRemotePubspecVersion(commitSha: String): UpdateMetadata {
         val rawUrl = if (commitSha.isNotBlank()) {
             "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$commitSha/pubspec.yaml"
         } else {
@@ -1580,20 +1593,14 @@ class ToolerAppUpdater(
             try {
                 if (conn.responseCode in 200..299) {
                     val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                    val regex = Regex("""(?m)^version:\s*([^\s+]+)(?:\+(\d+))?""")
-                    val m = regex.find(txt)
-                    if (m != null) {
-                        val vName = m.groupValues[1].trim()
-                        val vCode = m.groupValues.getOrNull(2)?.toLongOrNull() ?: 0L
-                        return vName to vCode
-                    }
+                    return parseUpdateMetadata(txt)
                 }
             } finally {
                 conn.disconnect()
             }
         } catch (_: Exception) {
         }
-        return "" to 0L
+        return UpdateMetadata()
     }
 
     private fun fetchTreeBlobSize(commitSha: String): Long {
