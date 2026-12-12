@@ -249,6 +249,56 @@ class IrBrandBadge extends StatelessWidget {
         svgOverride: IrBrandSvgLogos.voltasSvg,
       );
     }
+    if (b.contains('lg ac') || b.contains('lg air')) {
+      return const IrBrandStyle(
+        bg: Color(0xFFA50034),
+        monogram: 'LG',
+        svgOverride: IrBrandSvgLogos.lgAcSvg,
+      );
+    }
+    if (b.contains('samsung ac') || b.contains('samsung air')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF1428A0),
+        monogram: 'SA',
+        svgOverride: IrBrandSvgLogos.samsungAcSvg,
+      );
+    }
+    if (b.contains('panasonic ac') || b.contains('panasonic air')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF005BAC),
+        monogram: 'PA',
+        svgOverride: IrBrandSvgLogos.panasonicAcSvg,
+      );
+    }
+    if (b.contains('philips ac') || b.contains('philips air')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF0B5ED7),
+        monogram: 'PH',
+        svgOverride: IrBrandSvgLogos.philipsAcSvg,
+      );
+    }
+    if (b.contains('sony ac') || b.contains('sony air')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF111111),
+        monogram: 'SY',
+        svgOverride: IrBrandSvgLogos.sonyAcSvg,
+      );
+    }
+    if (b.contains('xiaomi ac') || b.contains('mi ac')) {
+      return const IrBrandStyle(
+        bg: Color(0xFFFF6900),
+        monogram: 'XA',
+        svgOverride: IrBrandSvgLogos.xiaomiAcSvg,
+      );
+    }
+    if (b.contains('realme ac') || b.contains('realme air')) {
+      return const IrBrandStyle(
+        bg: Color(0xFFFFC915),
+        fg: Color(0xFF111111),
+        monogram: 'RA',
+        svgOverride: IrBrandSvgLogos.realmeAcSvg,
+      );
+    }
     if (b.contains('blue star')) {
       return const IrBrandStyle(
         bg: Color(0xFF004B8D),
@@ -325,6 +375,13 @@ class IrBrandBadge extends StatelessWidget {
         bg: Color(0xFF0F9D8A),
         monogram: 'IFB',
         svgOverride: IrBrandSvgLogos.ifbCromaSvg,
+      );
+    }
+    if (b.contains('videocon')) {
+      return const IrBrandStyle(
+        bg: Color(0xFFF97316),
+        monogram: 'VC',
+        svgOverride: IrBrandSvgLogos.videoconSvg,
       );
     }
 
@@ -460,6 +517,13 @@ class IrBrandBadge extends StatelessWidget {
         svgOverride: IrBrandSvgLogos.boatSvg,
       );
     }
+    if (b.contains('zebronics')) {
+      return const IrBrandStyle(
+        bg: Color(0xFFE11D48),
+        monogram: 'ZB',
+        svgOverride: IrBrandSvgLogos.zebronicsSvg,
+      );
+    }
     if (b.contains('bose')) {
       return const IrBrandStyle(
         bg: Color(0xFF18181B),
@@ -467,11 +531,32 @@ class IrBrandBadge extends StatelessWidget {
         svgOverride: IrBrandSvgLogos.boseSvg,
       );
     }
+    if (b.contains('sony audio') || b.contains('sony sound') || b.contains('sony ht')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF111111),
+        monogram: 'SONY',
+        svgOverride: IrBrandSvgLogos.sonyAudioSvg,
+      );
+    }
+    if (b.contains('samsung sound') || b.contains('samsung audio') || b.contains('samsung bar')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF1428A0),
+        monogram: 'SS',
+        svgOverride: IrBrandSvgLogos.samsungSoundbarSvg,
+      );
+    }
     if (b.contains('yamaha') || b.contains('denon')) {
       return const IrBrandStyle(
         bg: Color(0xFF4B1D77),
         monogram: 'YM',
         svgOverride: IrBrandSvgLogos.yamahaSvg,
+      );
+    }
+    if (b.contains('denon')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF4B1D77),
+        monogram: 'DN',
+        svgOverride: IrBrandSvgLogos.denonSvg,
       );
     }
     if (b.contains('marshall')) {
@@ -486,6 +571,13 @@ class IrBrandBadge extends StatelessWidget {
         bg: Color(0xFF0F172A),
         monogram: 'ONK',
         svgOverride: IrBrandSvgLogos.onkyoSvg,
+      );
+    }
+    if (b.contains('pioneer')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF0F172A),
+        monogram: 'PIO',
+        svgOverride: IrBrandSvgLogos.pioneerSvg,
       );
     }
 

@@ -207,4 +207,71 @@ class IrBrandSvgLogos {
 
   static const String fujifilmSvg =
       '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#0F172A"/><path d="M27 25h46v13H41v11h26v13H41v15H27V25z" fill="#FFFFFF"/><circle cx="71" cy="68" r="8" fill="#10B981"/></svg>''';
+
+  // ---------------------------------------------------------------------------
+  // ADDITIONAL BRANDS FOR COMPLETE COVERAGE
+  // ---------------------------------------------------------------------------
+
+  static const String sonyAudioSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#111111"/><path d="M25 35h50v30H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="8" fill="#FFFFFF"/><path d="M30 70h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String samsungSoundbarSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#1428A0"/><rect x="15" y="35" width="70" height="20" rx="8" fill="#FFFFFF"/><circle cx="28" cy="45" r="4" fill="#1428A0"/><circle cx="42" cy="45" r="4" fill="#1428A0"/><circle cx="56" cy="45" r="4" fill="#1428A0"/><circle cx="70" cy="45" r="4" fill="#1428A0"/><rect x="25" y="62" width="50" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.7"/></svg>''';
+
+  static const String lgAcSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#A50034"/><path d="M25 30h50v40H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="12" fill="#FFFFFF"/><path d="M50 38v24M38 50h24" stroke="#A50034" stroke-width="4" stroke-linecap="round"/></svg>''';
+
+  static const String samsungAcSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#1428A0"/><path d="M25 28h50v44H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="10" fill="#FFFFFF"/><path d="M30 78h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String panasonicAcSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#005BAC"/><path d="M25 30h50v40H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><rect x="42" y="42" width="16" height="16" rx="4" fill="#FFFFFF"/><path d="M30 78h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String philipsAcSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#0B5ED7"/><path d="M25 30h50v40H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="10" fill="#FFFFFF"/><path d="M30 78h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String sonyAcSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#111111"/><path d="M25 30h50v40H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><path d="M35 40h30v20H35z" fill="#FFFFFF"/><path d="M30 78h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String xiaomiAcSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#FF6900"/><path d="M25 30h50v40H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="10" fill="#FFFFFF"/><path d="M30 78h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String realmeAcSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#FFC915"/><path d="M25 30h50v40H25z" fill="none" stroke="#111111" stroke-width="4"/><circle cx="50" cy="50" r="10" fill="#111111"/><path d="M30 78h40" stroke="#111111" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String videoconSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#F97316"/><path d="M25 30h50v40H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="10" fill="#FFFFFF"/><path d="M30 78h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String kenstarSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#0891B2"/><path d="M25 30h50v40H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="10" fill="#FFFFFF"/><path d="M30 78h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String luminousSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#DC2626"/><path d="M25 30h50v40H25z" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="10" fill="#FFFFFF"/><path d="M30 78h40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/></svg>''';
+
+  static const String zebronicsSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#E11D48"/><polygon points="50,15 84,79 65,79 50,48 35,79 16,79" fill="#FFFFFF"/><polygon points="50,60 61,79 39,79" fill="#18181B"/></svg>''';
+
+  static const String denonSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#4B1D77"/><circle cx="50" cy="50" r="33" fill="none" stroke="#FFFFFF" stroke-width="5"/><line x1="50" y1="21" x2="50" y2="75" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/><line x1="25" y1="64" x2="73" y2="36" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/><line x1="75" y1="64" x2="27" y2="36" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="6" fill="#C4B5FD"/></svg>''';
+
+  static const String pioneerSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#0F172A"/><circle cx="50" cy="50" r="27" fill="none" stroke="#FFFFFF" stroke-width="8"/><circle cx="50" cy="50" r="10" fill="#F59E0B"/></svg>''';
+
+  static const String xgimiSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#334155"/><rect x="20" y="25" width="60" height="44" rx="14" fill="#FFFFFF"/><circle cx="50" cy="47" r="14" fill="#0F172A"/><circle cx="50" cy="47" r="7" fill="#38BDF8"/><rect x="33" y="74" width="34" height="6" rx="3" fill="#94A3B8"/></svg>''';
+
+  static const String portronicsSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#334155"/><rect x="20" y="25" width="60" height="44" rx="14" fill="#FFFFFF"/><circle cx="50" cy="47" r="14" fill="#0F172A"/><circle cx="50" cy="47" r="7" fill="#38BDF8"/><rect x="33" y="74" width="34" height="6" rx="3" fill="#94A3B8"/></svg>''';
+
+  static const String syskaSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#F59E0B"/><path d="M50 20c-13.5 0-23 9.5-23 22 0 8 4 14 9 19v9h28v-9c5-5 9-11 9-19 0-12.5-9.5-22-23-22z" fill="#FFFFFF"/><rect x="38" y="73" width="24" height="7" rx="3.5" fill="#78350F"/><path d="M44 43l6 7 6-7" fill="none" stroke="#F59E0B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>''';
+
+  static const String wiproSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#F59E0B"/><path d="M50 20c-13.5 0-23 9.5-23 22 0 8 4 14 9 19v9h28v-9c5-5 9-11 9-19 0-12.5-9.5-22-23-22z" fill="#FFFFFF"/><rect x="38" y="73" width="24" height="7" rx="3.5" fill="#78350F"/><path d="M44 43l6 7 6-7" fill="none" stroke="#F59E0B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>''';
+
+  static const String halonixSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#F59E0B"/><path d="M50 20c-13.5 0-23 9.5-23 22 0 8 4 14 9 19v9h28v-9c5-5 9-11 9-19 0-12.5-9.5-22-23-22z" fill="#FFFFFF"/><rect x="38" y="73" width="24" height="7" rx="3.5" fill="#78350F"/><path d="M44 43l6 7 6-7" fill="none" stroke="#F59E0B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>''';
+
+  static const String sonyCameraSvg =
+      '''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="22" fill="#111111"/><rect x="20" y="30" width="60" height="40" rx="12" fill="none" stroke="#FFFFFF" stroke-width="4"/><circle cx="50" cy="50" r="14" fill="#FFFFFF"/><circle cx="50" cy="50" r="8" fill="#111111"/><circle cx="75" cy="35" r="6" fill="#FFFFFF"/></svg>''';
 }
