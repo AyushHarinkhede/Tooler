@@ -5277,16 +5277,20 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
       onTap: btn != null ? () => _blastButton(btn, keyId: keyId) : null,
       builder: (active) => AnimatedSlide(
         offset: active ? nudge : Offset.zero,
-        duration: const Duration(milliseconds: 110),
+        duration: const Duration(milliseconds: 90),
+        curve: Curves.easeOutCubic,
         child: AnimatedScale(
-          scale: active ? 1.24 : 1.0,
-          duration: const Duration(milliseconds: 110),
+          scale: active ? 1.28 : 1.0,
+          duration: const Duration(milliseconds: 90),
+          curve: Curves.elasticOut,
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 130),
+            duration: const Duration(milliseconds: 110),
+            switchInCurve: Curves.elasticOut,
+            switchOutCurve: Curves.easeIn,
             child: Icon(
               active ? pressedIcon : icon,
               key: ValueKey<bool>(active),
-              size: 27,
+              size: 28,
               color: btn == null
                   ? theme.textSecondary.withValues(alpha: 0.35)
                   : (active ? theme.primary : theme.text),
