@@ -97,6 +97,8 @@ class ToolerSecureVaultEngine(
     private val textureRegistry: TextureRegistry
 ) {
     companion object {
+        // android.hardware.biometrics.BiometricPrompt has no public constant for the negative-button error (androidx ERROR_NEGATIVE_BUTTON = 13)
+        private const val BIOMETRIC_ERROR_NEGATIVE_BUTTON_CODE = 13
         const val REQ_PICK_FILES = 9081
         const val REQ_DELETE_ORIGINALS = 9082
         const val REQ_EXTERNAL_APP_OP = 9083
@@ -610,7 +612,7 @@ class ToolerSecureVaultEngine(
                                     "ok" to false,
                                     "cancelled" to (errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ||
                                         errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED ||
-                                        errorCode == BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON),
+                                        errorCode == BIOMETRIC_ERROR_NEGATIVE_BUTTON_CODE),
                                     "error" to (errString?.toString() ?: "Biometric authentication canceled")
                                 )
                             )

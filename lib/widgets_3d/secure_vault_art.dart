@@ -1137,6 +1137,7 @@ class _EnhancedCategoryCardState extends State<EnhancedCategoryCard>
         return GestureDetector(
           onTap: widget.onTap,
           child: Container(
+            width: 100,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -1170,14 +1171,15 @@ class _EnhancedCategoryCardState extends State<EnhancedCategoryCard>
               ],
             ),
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
                           color: accent.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(12),
@@ -1185,7 +1187,7 @@ class _EnhancedCategoryCardState extends State<EnhancedCategoryCard>
                         child: VaultCategoryArtIcon(
                           category: widget.category,
                           theme: widget.theme,
-                          size: 28,
+                          size: 22,
                           selected: widget.isSelected,
                         ),
                       ),
@@ -1211,18 +1213,21 @@ class _EnhancedCategoryCardState extends State<EnhancedCategoryCard>
                         ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Text(
                     widget.category.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.plusJakartaSans(
-                      fontSize: 16,
+                      fontSize: 14,
                       fontWeight: FontWeight.w800,
                       color: widget.theme.text,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
                     widget.sizeLabel,
+                    maxLines: 1,
                     style: GoogleFonts.robotoMono(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -1419,7 +1424,7 @@ class _IntruderAlertBannerState extends State<IntruderAlertBanner>
     );
     _pulseAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    )..repeat(reverse: true);
+    );
     _controller.forward();
   }
 

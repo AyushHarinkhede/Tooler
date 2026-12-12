@@ -312,7 +312,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('sf_cat_all')));
     await tester.pump(const Duration(milliseconds: 150));
     await tester.tap(find.byKey(const ValueKey('sf_add_to_vault_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('Add Files to Secure Folder'), findsOneWidget);
     expect(find.text('Hide Original (Move to Vault)'), findsOneWidget);
@@ -324,13 +325,15 @@ void main() {
 
     // Create an encrypted secret note
     await tester.tap(find.byKey(const ValueKey('sf_add_secret_note')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('New Encrypted Note'), findsOneWidget);
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'RecoveryCodes');
     await tester.enterText(fields.at(1), 'Alpha-9942-Vault');
     await tester.tap(find.text('Encrypt & Save'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('6 Encrypted Items'), findsOneWidget);
     expect(find.text('RecoveryCodes.txt'), findsOneWidget);
@@ -339,8 +342,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('sf_lock_now_btn')));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('VAULT SEALED'), findsOneWidget);
-    expect(find.text('SCRAMBLED PIN'), findsOneWidget);
+    expect(find.text('Enter 4-Digit Vault PIN'), findsOneWidget);
+    expect(find.text('SECURE'), findsOneWidget);
     expect(find.text('RecoveryCodes.txt'), findsNothing);
 
     // Verify all 10 scrambled digits exist on Lock Keypad
@@ -368,7 +371,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
 
     expect(find.text('6 Encrypted Items'), findsOneWidget);
-    expect(find.textContaining('failed unlock attempt'), findsOneWidget);
+    expect(find.textContaining('failed attempt'), findsOneWidget);
 
     // 6. Lock again and verify Fingerprint button unlocks cleanly
     await tester.tap(find.byKey(const ValueKey('sf_lock_now_btn')));

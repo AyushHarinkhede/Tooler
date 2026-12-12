@@ -2060,6 +2060,7 @@ class _SecureFolderScreenState extends State<SecureFolderScreen>
                   ),
                   const Spacer(),
                   BouncyTap(
+                    key: const ValueKey('sf_lock_now_btn'),
                     onTap: _lockVaultNow,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

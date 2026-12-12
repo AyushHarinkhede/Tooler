@@ -5548,7 +5548,6 @@ class _IrTactileKeyState extends State<_IrTactileKey>
                     },
                   ),
                 ),
-              ),
             ],
           ),
         ),

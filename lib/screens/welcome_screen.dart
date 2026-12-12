@@ -241,7 +241,6 @@ class _WelcomeStep1 extends StatelessWidget {
                   opacity: opacity,
                   child: ToolerLogo(
                     size: 180,
-                    theme: theme,
                   ),
                 ),
               );
@@ -830,16 +829,10 @@ class _ThemeModeTile extends StatelessWidget {
     switch (mode) {
       case StationeryThemeMode.classicDoodle:
         return 'Classic Doodle';
-      case StationeryThemeMode.oceanBlue:
-        return 'Ocean Blue';
-      case StationeryThemeMode.forestGreen:
-        return 'Forest Green';
-      case StationeryThemeMode.sunsetOrange:
-        return 'Sunset Orange';
-      case StationeryThemeMode.purpleHaze:
-        return 'Purple Haze';
-      case StationeryThemeMode.rosePink:
-        return 'Rose Pink';
+      case StationeryThemeMode.blueprintChalkboard:
+        return 'Blueprint Chalkboard';
+      case StationeryThemeMode.neonHighlighter:
+        return 'Neon Highlighter';
     }
   }
 }
@@ -1171,7 +1164,7 @@ class _WelcomeStep5State extends State<_WelcomeStep5>
     );
     _pulseAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    )..repeat(reverse: true);
+    );
     _controller.forward();
   }
 
