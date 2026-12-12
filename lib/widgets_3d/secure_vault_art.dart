@@ -6,8 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../models/secure_vault_models.dart';
 import '../theme/stationery_theme.dart';
 
-/// Animated holographic vault core artwork rendered across Setup, Lock Gate,
-/// Unlocking, Unlocked, and Error states with enhanced particle effects.
+
 class SecureVaultCoreArt extends StatefulWidget {
   final VaultArtState state;
   final int pinProgress;
