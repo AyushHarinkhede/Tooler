@@ -925,11 +925,12 @@ object ToolerPowerTelemetryEngine {
     }
 
     /**
-     * Pure testable hardware capacity arbitration logic.
-     * Prioritizes true OEM design sources (kernel BMS design, Android PowerProfile,
-     * verified model profile, kernel charge_full) and NEVER lets noisy partial-SOC
-     * ChargeCounter division or over-broad dual-cell doubling inflate real mAh.
+     * Pure, testable design-capacity arbitration.
+     * Returns the rated (box) capacity of the battery. Sources are cross-checked
+     * against each other and nothing is ever doubled or inflated unless the
+     * pack voltage or an independent reference proves a 2S series pack.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun arbitrateDesignCapacity(
         sysfsDesignMahRaw: Int?,
         sysfsDesignNode: String?,
@@ -943,186 +944,102 @@ object ToolerPowerTelemetryEngine {
         hasDualCellSysfs: Boolean,
         knownSpec: HardwareSpec?
     ): CapacityResolution {
-        val powerProfileMah = powerProfileMahRaw?.takeIf { it > 1050.0 && it <= 25_000.0 }
         val knownMah = knownSpec?.capacityMah?.takeIf { it in 1200..25_000 }
-        var dualCell = (knownSpec?.isDualCell == true) || is2SPackVoltage || hasDualCellSysfs
+        val ppRaw = powerProfileMahRaw?.roundToInt()?.takeIf { it in 2201..25_000 }
+        var doubled = false
 
-        // Only double a genuine half-cell (<= 3550 mAh) when confirmed dual-cell AND no authoritative ref disproves it.
-        // Never double values > 3550 mAh (prevents 3700-4200 mAh single-cell or worn batteries turning into 7400-8400 mAh).
-        fun adjustDualCell(rawMah: Int?, allowHeuristicDual: Boolean): Int? {
-            if (rawMah == null || rawMah <= 0) return null
-            val refMah = knownMah ?: powerProfileMah?.roundToInt()?.takeIf { it > 2200 }
-            if (refMah != null && rawMah in 1200..3600) {
-                val ratio = refMah.toDouble() / rawMah.toDouble()
+        fun close(a: Int?, b: Int?, tolerance: Double): Boolean =
+            a != null && b != null && abs(a - b) <= b * tolerance
+
+        // A 2S series pack reports per-cell mAh (~7.7 V) while the box quotes the summed cells.
+        fun normalizeSeriesPack(raw: Int?, ref: Int?): Int? {
+            if (raw == null || raw <= 0) return null
+            if (raw !in 1200..3800) return raw
+            if (ref != null) {
+                val ratio = ref.toDouble() / raw.toDouble()
                 if (ratio in 1.82..2.18) {
-                    dualCell = true
-                    return rawMah * 2
+                    doubled = true
+                    return raw * 2
                 }
-                // Authoritative ref says ~1x capacity -> already combined total pack!
-                if (ratio in 0.72..1.35) {
-                    return rawMah
-                }
+                return raw
             }
-            if (allowHeuristicDual && (is2SPackVoltage || hasDualCellSysfs || knownSpec?.isDualCell == true) && rawMah in 1400..3550) {
-                if (refMah == null || refMah >= rawMah * 1.6) {
-                    dualCell = true
-                    return rawMah * 2
-                }
+            if (is2SPackVoltage) {
+                doubled = true
+                return raw * 2
             }
-            return rawMah
+            return raw
         }
 
-        val sysfsDesignMah = adjustDualCell(sysfsDesignMahRaw, allowHeuristicDual = true)
-        val sysfsFullMah = adjustDualCell(sysfsFullMahRaw, allowHeuristicDual = true)
-        // Never blindly 2x-inflate noisy ChargeCounter/EnergyCounter estimates unless an authoritative ref proves 1/2-cell
-        val ccMah = adjustDualCell(chargeCounterFullMahRaw, allowHeuristicDual = is2SPackVoltage || hasDualCellSysfs)
-            ?: adjustDualCell(energyCounterFullMahRaw, allowHeuristicDual = is2SPackVoltage || hasDualCellSysfs)
+        val ppMah = normalizeSeriesPack(ppRaw, knownMah)
+        val ref = knownMah ?: ppMah
+        val sysDesign = normalizeSeriesPack(sysfsDesignMahRaw, ref)?.takeIf { it in 1500..25_000 }
+        val sysFull = normalizeSeriesPack(sysfsFullMahRaw, ref)?.takeIf { it in 1500..25_000 }
+        val ccMah = (normalizeSeriesPack(chargeCounterFullMahRaw, ref)
+            ?: normalizeSeriesPack(energyCounterFullMahRaw, ref))?.takeIf { it in 1500..25_000 }
 
-        // 1. Kernel Sysfs Design Capacity (highest hardware fidelity when readable)
-        if (sysfsDesignMah != null && sysfsDesignMah in 1500..25_000) {
-            val ppInt = powerProfileMah?.roundToInt()?.takeIf { it > 2200 }
-            // Catch unrecognized 2S single-cell sysfs only when confirmed by 2x PowerProfile / knownMah / physical stored charge
-            if (sysfsDesignMah in 1400..3550) {
-                val physicalDoubled = minPossiblePackMah != null && minPossiblePackMah > sysfsDesignMah * 1.15
-                val refIs2x = (ppInt != null && ppInt.toDouble() / sysfsDesignMah.toDouble() in 1.82..2.18) ||
-                    (knownMah != null && knownMah.toDouble() / sysfsDesignMah.toDouble() in 1.82..2.18)
-                if (refIs2x || (physicalDoubled && (is2SPackVoltage || hasDualCellSysfs))) {
-                    dualCell = true
-                    return CapacityResolution(
-                        designMah = sysfsDesignMah * 2,
-                        source = "Kernel BMS Design Dual-Cell (${sysfsDesignNode ?: "sysfs"})",
-                        sysfsFullMah = sysfsFullMah,
-                        chargeCounterFullMah = ccMah,
-                        dualCellDetected = true
-                    )
-                }
-            }
-            // Reject implausible sub-gauge sysfs outliers when contradicted by PowerProfile & physical charge
-            if (ppInt != null && sysfsDesignMah > ppInt * 1.45 && (minPossiblePackMah == null || minPossiblePackMah <= ppInt * 1.05)) {
-                return CapacityResolution(
-                    designMah = ppInt,
-                    source = "Android PowerProfile",
-                    sysfsFullMah = sysfsFullMah,
-                    chargeCounterFullMah = ccMah,
-                    dualCellDetected = dualCell
-                )
-            }
-            if (ppInt != null && sysfsDesignMah < 2200 && ppInt >= 3000) {
-                return CapacityResolution(
-                    designMah = ppInt,
-                    source = "Android PowerProfile",
-                    sysfsFullMah = sysfsFullMah,
-                    chargeCounterFullMah = ccMah,
-                    dualCellDetected = dualCell
-                )
-            }
-            return CapacityResolution(
-                designMah = sysfsDesignMah,
-                source = "Kernel BMS Design (${sysfsDesignNode ?: "sysfs"})",
-                sysfsFullMah = sysfsFullMah,
-                chargeCounterFullMah = ccMah,
-                dualCellDetected = dualCell
-            )
+        // Measured full-charge capacity is used only as a tie-breaker, never as the rated value when a rated source exists.
+        val measuredFull = sysFull
+            ?: ccMah?.takeIf { percentage >= 45 }
+            ?: minPossiblePackMah?.takeIf { percentage >= 95 && it in 1500..25_000 }
+
+        val dualCell = doubled || knownSpec?.isDualCell == true || is2SPackVoltage
+        val designNode = sysfsDesignNode ?: "sysfs"
+
+        fun result(mah: Int, source: String) = CapacityResolution(
+            designMah = mah,
+            source = source,
+            sysfsFullMah = sysFull,
+            chargeCounterFullMah = ccMah,
+            dualCellDetected = dualCell
+        )
+
+        fun closerToMeasured(a: Int, b: Int): Int? {
+            val m = measuredFull ?: return null
+            return if (abs(a - m) <= abs(b - m)) a else b
         }
 
-        // 2. Android Framework PowerProfile (ignore AOSP <= 2200 placeholder; never let partial ChargeCounter override upward)
-        if (powerProfileMah != null && powerProfileMah > 2200.0) {
-            val ppInt = powerProfileMah.roundToInt()
-            // Physical proof only: raw currently-stored mAh (not divided by %) exceeds PowerProfile
-            val contradictedByPhysicalMin = minPossiblePackMah != null && minPossiblePackMah > ppInt * 1.08
-            val contradictedByFullSysfs = sysfsFullMah != null && sysfsFullMah > ppInt * 1.12 && sysfsFullMah <= 15_000
-
-            if (ppInt in 1500..3550 && ((is2SPackVoltage || hasDualCellSysfs || knownSpec?.isDualCell == true) || contradictedByPhysicalMin)) {
-                if (knownMah == null || knownMah >= ppInt * 1.7) {
-                    dualCell = true
-                    return CapacityResolution(
-                        designMah = ppInt * 2,
-                        source = "Android PowerProfile (Dual-Cell)",
-                        sysfsFullMah = sysfsFullMah,
-                        chargeCounterFullMah = ccMah,
-                        dualCellDetected = true
-                    )
-                }
-            }
-
-            if (contradictedByPhysicalMin || contradictedByFullSysfs) {
-                if (knownMah != null && (minPossiblePackMah == null || minPossiblePackMah <= knownMah * 1.08)) {
-                    return CapacityResolution(
-                        designMah = knownMah,
-                        source = "Verified Hardware Profile",
-                        sysfsFullMah = sysfsFullMah,
-                        chargeCounterFullMah = ccMah,
-                        dualCellDetected = dualCell
-                    )
-                }
-                if (sysfsFullMah != null && sysfsFullMah > ppInt * 1.12) {
-                    return CapacityResolution(
-                        designMah = sysfsFullMah,
-                        source = "Kernel BMS Full Charge",
-                        sysfsFullMah = sysfsFullMah,
-                        chargeCounterFullMah = ccMah,
-                        dualCellDetected = dualCell
-                    )
-                }
-                if (percentage >= 80 && ccMah != null && ccMah in 1500..15_000) {
-                    val stabilizedCc = ((ccMah + 5) / 10) * 10
-                    return CapacityResolution(
-                        designMah = stabilizedCc,
-                        source = "Android ChargeCounter Telemetry",
-                        sysfsFullMah = sysfsFullMah,
-                        chargeCounterFullMah = ccMah,
-                        dualCellDetected = dualCell
-                    )
-                }
-            }
-
-            return CapacityResolution(
-                designMah = ppInt,
-                source = "Android PowerProfile",
-                sysfsFullMah = sysfsFullMah,
-                chargeCounterFullMah = ccMah,
-                dualCellDetected = dualCell
-            )
-        }
-
-        // 3. Exact Hardware Profile (only explicitly matched SKUs)
+        // 1. Exact model profile, confirmed (or not contradicted) by firmware.
         if (knownMah != null) {
-            val contradictedByMin = minPossiblePackMah != null && minPossiblePackMah > knownMah * 1.08
-            if (!contradictedByMin) {
-                return CapacityResolution(
-                    designMah = knownMah,
-                    source = "Verified Hardware Profile",
-                    sysfsFullMah = sysfsFullMah,
-                    chargeCounterFullMah = ccMah,
-                    dualCellDetected = dualCell
-                )
+            val firmware = ppMah ?: sysDesign
+            if (firmware == null || close(firmware, knownMah, 0.15) || close(sysDesign, knownMah, 0.15)) {
+                return result(knownMah, "Verified Hardware Profile")
+            }
+            // Firmware sources agree with each other but not with the model table: the model match is a different variant.
+            if (ppMah != null && sysDesign != null && close(sysDesign, ppMah, 0.10)) {
+                return result(ppMah, "Android PowerProfile")
+            }
+            val winner = closerToMeasured(knownMah, firmware) ?: knownMah
+            return if (winner == knownMah) {
+                result(knownMah, "Verified Hardware Profile")
+            } else if (winner == ppMah) {
+                result(ppMah, "Android PowerProfile")
+            } else {
+                result(winner, "Kernel BMS Design ($designNode)")
             }
         }
 
-        // 4. Kernel Sysfs Current Full Charge (when design file isn't readable)
-        if (sysfsFullMah != null && sysfsFullMah in 1500..25_000) {
-            return CapacityResolution(
-                designMah = sysfsFullMah,
-                source = "Kernel BMS Full Charge",
-                sysfsFullMah = sysfsFullMah,
-                chargeCounterFullMah = ccMah,
-                dualCellDetected = dualCell
-            )
+        // 2. OEM firmware: Android PowerProfile and kernel design capacity.
+        if (ppMah != null && sysDesign != null) {
+            if (close(sysDesign, ppMah, 0.15)) {
+                return result(ppMah, "Android PowerProfile")
+            }
+            return when (closerToMeasured(ppMah, sysDesign) ?: sysDesign) {
+                ppMah -> result(ppMah, "Android PowerProfile")
+                else -> result(sysDesign, "Kernel BMS Design ($designNode)")
+            }
+        }
+        if (ppMah != null) return result(ppMah, "Android PowerProfile")
+        if (sysDesign != null) return result(sysDesign, "Kernel BMS Design ($designNode)")
+
+        // 3. Kernel current full-charge capacity.
+        if (sysFull != null) return result(((sysFull + 5) / 10) * 10, "Kernel BMS Full Charge")
+
+        // 4. ChargeCounter / EnergyCounter only at >= 45 % SOC to avoid division noise.
+        if (percentage >= 45 && ccMah != null && ccMah <= 15_000) {
+            return result(((ccMah + 25) / 50) * 50, "Android ChargeCounter Telemetry")
         }
 
-        // 5. High-SOC Android BatteryManager ChargeCounter / EnergyCounter (only trusted when percentage >= 45% to prevent SOC division inflation)
-        if (percentage >= 45 && ccMah != null && ccMah in 1500..15_000) {
-            val stabilizedCc = ((ccMah + 25) / 50) * 50
-            return CapacityResolution(
-                designMah = stabilizedCc,
-                source = "Android ChargeCounter Telemetry",
-                sysfsFullMah = sysfsFullMah,
-                chargeCounterFullMah = ccMah,
-                dualCellDetected = dualCell
-            )
-        }
-
-        // 6. Last-resort fallback ONLY if all hardware/OS/exact sources failed (triggers Online Datasheet lookup in Flutter UI)
+        // 5. Last resort (triggers the online datasheet lookup in the Flutter UI).
         return CapacityResolution(
             designMah = 5000,
             source = "Generic Fallback (Hardware Locked)",
