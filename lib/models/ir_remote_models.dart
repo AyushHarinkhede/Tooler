@@ -130,6 +130,260 @@ extension IrRelayModeX on IrRelayMode {
   }
 }
 
+enum IrControlTransport {
+  auto,
+  irBlaster,
+  wifi,
+  bluetooth,
+  api,
+}
+
+extension IrControlTransportX on IrControlTransport {
+  String get shortLabel {
+    switch (this) {
+      case IrControlTransport.auto:
+        return 'Auto';
+      case IrControlTransport.irBlaster:
+        return 'IR';
+      case IrControlTransport.wifi:
+        return 'Wi-Fi';
+      case IrControlTransport.bluetooth:
+        return 'BT';
+      case IrControlTransport.api:
+        return 'API';
+    }
+  }
+
+  String get label {
+    switch (this) {
+      case IrControlTransport.auto:
+        return 'Auto';
+      case IrControlTransport.irBlaster:
+        return 'IR / OTG';
+      case IrControlTransport.wifi:
+        return 'Wi-Fi';
+      case IrControlTransport.bluetooth:
+        return 'Bluetooth';
+      case IrControlTransport.api:
+        return 'API';
+    }
+  }
+
+  static IrControlTransport fromKey(String? raw) {
+    for (final t in IrControlTransport.values) {
+      if (t.name == raw) return t;
+    }
+    return IrControlTransport.auto;
+  }
+}
+
+class IrWifiStatus {
+  final bool enabled;
+  final bool connected;
+  final String ssid;
+  final String localIp;
+
+  const IrWifiStatus({
+    this.enabled = false,
+    this.connected = false,
+    this.ssid = '',
+    this.localIp = '',
+  });
+
+  factory IrWifiStatus.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const IrWifiStatus();
+    return IrWifiStatus(
+      enabled: map['enabled'] == true,
+      connected: map['connected'] == true,
+      ssid: map['ssid']?.toString() ?? '',
+      localIp: map['localIp']?.toString() ?? '',
+    );
+  }
+}
+
+class IrWifiDevice {
+  final String id;
+  final String name;
+  final String ip;
+  final int port;
+  final String protocolType; // 'samsung_ws' | 'lg_webos' | 'roku_ecp' | 'sony_bravia' | 'tasmota_ir' | 'esphome' | 'http_bridge'
+  final String manufacturer;
+  final String model;
+  final String token;
+  final String customPath;
+  final bool reachable;
+
+  const IrWifiDevice({
+    required this.id,
+    required this.name,
+    required this.ip,
+    this.port = 8001,
+    this.protocolType = 'samsung_ws',
+    this.manufacturer = '',
+    this.model = '',
+    this.token = '',
+    this.customPath = '',
+    this.reachable = true,
+  });
+
+  String get protocolBadge {
+    switch (protocolType) {
+      case 'samsung_ws':
+        return 'Samsung TV';
+      case 'lg_webos':
+        return 'LG webOS';
+      case 'roku_ecp':
+        return 'Roku / TV';
+      case 'sony_bravia':
+        return 'Sony Bravia';
+      case 'tasmota_ir':
+        return 'Tasmota IR';
+      case 'esphome':
+        return 'ESPHome';
+      default:
+        return 'Wi-Fi Bridge';
+    }
+  }
+
+  IrWifiDevice copyWith({
+    String? name,
+    String? ip,
+    int? port,
+    String? protocolType,
+    String? manufacturer,
+    String? model,
+    String? token,
+    String? customPath,
+    bool? reachable,
+  }) {
+    return IrWifiDevice(
+      id: id,
+      name: name ?? this.name,
+      ip: ip ?? this.ip,
+      port: port ?? this.port,
+      protocolType: protocolType ?? this.protocolType,
+      manufacturer: manufacturer ?? this.manufacturer,
+      model: model ?? this.model,
+      token: token ?? this.token,
+      customPath: customPath ?? this.customPath,
+      reachable: reachable ?? this.reachable,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'ip': ip,
+        'port': port,
+        'protocolType': protocolType,
+        'manufacturer': manufacturer,
+        'model': model,
+        'token': token,
+        'customPath': customPath,
+        'reachable': reachable,
+      };
+
+  factory IrWifiDevice.fromJson(Map<Object?, Object?> map) {
+    final ip = map['ip']?.toString() ?? '';
+    final port = _toInt(map['port'], fallback: 8001);
+    return IrWifiDevice(
+      id: map['id']?.toString() ?? 'wifi_${ip}_$port',
+      name: map['name']?.toString() ?? 'Smart Wi-Fi Device',
+      ip: ip,
+      port: port,
+      protocolType: map['protocolType']?.toString() ?? 'http_bridge',
+      manufacturer: map['manufacturer']?.toString() ?? '',
+      model: map['model']?.toString() ?? '',
+      token: map['token']?.toString() ?? '',
+      customPath: map['customPath']?.toString() ?? '',
+      reachable: map['reachable'] != false,
+    );
+  }
+}
+
+class IrBluetoothDevice {
+  final String name;
+  final String address;
+  final String category;
+  final bool isPaired;
+  final bool isConnected;
+  final bool supportsHid;
+  final bool supportsAudio;
+
+  const IrBluetoothDevice({
+    required this.name,
+    required this.address,
+    this.category = 'Smart Device',
+    this.isPaired = false,
+    this.isConnected = false,
+    this.supportsHid = true,
+    this.supportsAudio = false,
+  });
+
+  factory IrBluetoothDevice.fromMap(Map<Object?, Object?> map) {
+    return IrBluetoothDevice(
+      name: map['name']?.toString() ?? 'Bluetooth Device',
+      address: map['address']?.toString() ?? '',
+      category: map['category']?.toString() ?? 'Smart Device',
+      isPaired: map['isPaired'] == true,
+      isConnected: map['isConnected'] == true,
+      supportsHid: map['supportsHid'] != false,
+      supportsAudio: map['supportsAudio'] == true,
+    );
+  }
+}
+
+class IrBluetoothStatus {
+  final bool supported;
+  final bool enabled;
+  final bool hasConnectPermission;
+  final bool hasScanPermission;
+  final bool hidProfileSupported;
+  final String activeMode; // 'hid' | 'spp' | 'ble_uart' | 'media_avrcp' | 'none'
+  final String connectedAddress;
+  final String connectedName;
+  final List<IrBluetoothDevice> bondedDevices;
+
+  const IrBluetoothStatus({
+    this.supported = false,
+    this.enabled = false,
+    this.hasConnectPermission = false,
+    this.hasScanPermission = false,
+    this.hidProfileSupported = false,
+    this.activeMode = 'none',
+    this.connectedAddress = '',
+    this.connectedName = '',
+    this.bondedDevices = const [],
+  });
+
+  bool get isConnected =>
+      enabled && activeMode != 'none' && connectedAddress.isNotEmpty;
+
+  factory IrBluetoothStatus.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const IrBluetoothStatus();
+    final rawBonded = map['bondedDevices'];
+    final bonded = <IrBluetoothDevice>[];
+    if (rawBonded is List) {
+      for (final item in rawBonded) {
+        if (item is Map) {
+          bonded.add(IrBluetoothDevice.fromMap(item));
+        }
+      }
+    }
+    return IrBluetoothStatus(
+      supported: map['supported'] == true,
+      enabled: map['enabled'] == true,
+      hasConnectPermission: map['hasConnectPermission'] == true,
+      hasScanPermission: map['hasScanPermission'] == true,
+      hidProfileSupported: map['hidProfileSupported'] == true,
+      activeMode: map['activeMode']?.toString() ?? 'none',
+      connectedAddress: map['connectedAddress']?.toString() ?? '',
+      connectedName: map['connectedName']?.toString() ?? '',
+      bondedDevices: bonded,
+    );
+  }
+}
+
 class IrCarrierRange {
   final int minHz;
   final int maxHz;
@@ -577,6 +831,8 @@ class IrTransmitResult {
   final bool transmitted;
   final bool hardwareUsed;
   final String hardwareType; // 'built_in' | 'otg_usb' | 'none'
+  final bool wifiDispatched;
+  final bool bluetoothDispatched;
   final bool apiDispatched;
   final int? apiStatusCode;
   final String? apiResponsePreview;
@@ -588,6 +844,7 @@ class IrTransmitResult {
   final String hexCode;
   final String buttonLabel;
   final List<int> patternPreview;
+  final String? transportDetail;
   final String? error;
 
   const IrTransmitResult({
@@ -595,6 +852,8 @@ class IrTransmitResult {
     this.transmitted = false,
     this.hardwareUsed = false,
     this.hardwareType = 'none',
+    this.wifiDispatched = false,
+    this.bluetoothDispatched = false,
     this.apiDispatched = false,
     this.apiStatusCode,
     this.apiResponsePreview,
@@ -606,23 +865,34 @@ class IrTransmitResult {
     this.hexCode = '',
     this.buttonLabel = '',
     this.patternPreview = const [],
+    this.transportDetail,
     this.error,
   });
 
   factory IrTransmitResult.fromMap(
     Map<Object?, Object?>? map, {
+    bool wifiDispatched = false,
+    bool bluetoothDispatched = false,
     bool apiDispatched = false,
     int? apiStatusCode,
     String? apiResponsePreview,
+    String? transportDetail,
+    String? wirelessError,
   }) {
+    final anySuccess = wifiDispatched || bluetoothDispatched || apiDispatched;
     if (map == null) {
       return IrTransmitResult(
-        ok: apiDispatched,
-        transmitted: apiDispatched,
+        ok: anySuccess,
+        transmitted: anySuccess,
+        wifiDispatched: wifiDispatched,
+        bluetoothDispatched: bluetoothDispatched,
         apiDispatched: apiDispatched,
         apiStatusCode: apiStatusCode,
         apiResponsePreview: apiResponsePreview,
-        error: apiDispatched ? null : 'IR engine did not return a response',
+        transportDetail: transportDetail,
+        error: anySuccess
+            ? null
+            : (wirelessError ?? 'IR engine did not return a response'),
       );
     }
     final rawPrev = (map['patternPreview'] as List?)
@@ -632,11 +902,13 @@ class IrTransmitResult {
         const <int>[];
     final hwTx = map['transmitted'] == true;
     return IrTransmitResult(
-      ok: (map['ok'] == true) || apiDispatched,
-      transmitted: hwTx || apiDispatched,
+      ok: (map['ok'] == true) || anySuccess,
+      transmitted: hwTx || anySuccess,
       hardwareUsed: map['hardwareUsed'] == true,
       hardwareType: map['hardwareType']?.toString() ??
           (map['hardwareUsed'] == true ? 'built_in' : 'none'),
+      wifiDispatched: wifiDispatched,
+      bluetoothDispatched: bluetoothDispatched,
       apiDispatched: apiDispatched,
       apiStatusCode: apiStatusCode,
       apiResponsePreview: apiResponsePreview,
@@ -648,7 +920,10 @@ class IrTransmitResult {
       hexCode: map['hexCode']?.toString() ?? '',
       buttonLabel: map['buttonLabel']?.toString() ?? '',
       patternPreview: rawPrev,
-      error: (hwTx || apiDispatched) ? null : map['error']?.toString(),
+      transportDetail: transportDetail,
+      error: (hwTx || anySuccess)
+          ? null
+          : (wirelessError ?? map['error']?.toString()),
     );
   }
 }
@@ -660,6 +935,12 @@ class IrBackendConfig {
   final String customApiMethod; // 'POST' | 'GET'
   final String customApiKey;
   final IrRelayMode relayMode;
+  final IrControlTransport controlTransport;
+  final List<IrWifiDevice> savedWifiDevices;
+  final String activeWifiDeviceId;
+  final String savedBluetoothAddress;
+  final String savedBluetoothName;
+  final String bluetoothMode; // 'hid' | 'media_avrcp' | 'spp' | 'ble_uart'
   final bool hapticOnSend;
   final int repeatBoost;
 
@@ -670,17 +951,37 @@ class IrBackendConfig {
     this.customApiMethod = 'POST',
     this.customApiKey = '',
     this.relayMode = IrRelayMode.apiBridgeFallback,
+    this.controlTransport = IrControlTransport.auto,
+    this.savedWifiDevices = const [],
+    this.activeWifiDeviceId = '',
+    this.savedBluetoothAddress = '',
+    this.savedBluetoothName = '',
+    this.bluetoothMode = 'hid',
     this.hapticOnSend = true,
     this.repeatBoost = 1,
   });
 
   bool get hasCustomApi => customApiUrl.trim().isNotEmpty;
 
+  IrWifiDevice? get activeWifiDevice {
+    if (savedWifiDevices.isEmpty) return null;
+    for (final d in savedWifiDevices) {
+      if (d.id == activeWifiDeviceId) return d;
+    }
+    return savedWifiDevices.first;
+  }
+
+  bool get hasActiveWifiDevice => activeWifiDevice != null;
+
+  bool get hasActiveBluetoothDevice => savedBluetoothAddress.trim().isNotEmpty;
+
   int get activeEngineCount {
     int count = 1; // Built-in Multi-Protocol Native Engine is always active
     if (cloudIrdbEnabled) count++;
     if (flipperCloudEnabled) count++;
     if (hasCustomApi) count++;
+    if (hasActiveWifiDevice) count++;
+    if (hasActiveBluetoothDevice) count++;
     return count;
   }
 
@@ -691,6 +992,12 @@ class IrBackendConfig {
     String? customApiMethod,
     String? customApiKey,
     IrRelayMode? relayMode,
+    IrControlTransport? controlTransport,
+    List<IrWifiDevice>? savedWifiDevices,
+    String? activeWifiDeviceId,
+    String? savedBluetoothAddress,
+    String? savedBluetoothName,
+    String? bluetoothMode,
     bool? hapticOnSend,
     int? repeatBoost,
   }) {
@@ -701,6 +1008,12 @@ class IrBackendConfig {
       customApiMethod: customApiMethod ?? this.customApiMethod,
       customApiKey: customApiKey ?? this.customApiKey,
       relayMode: relayMode ?? this.relayMode,
+      controlTransport: controlTransport ?? this.controlTransport,
+      savedWifiDevices: savedWifiDevices ?? this.savedWifiDevices,
+      activeWifiDeviceId: activeWifiDeviceId ?? this.activeWifiDeviceId,
+      savedBluetoothAddress: savedBluetoothAddress ?? this.savedBluetoothAddress,
+      savedBluetoothName: savedBluetoothName ?? this.savedBluetoothName,
+      bluetoothMode: bluetoothMode ?? this.bluetoothMode,
       hapticOnSend: hapticOnSend ?? this.hapticOnSend,
       repeatBoost: (repeatBoost ?? this.repeatBoost).clamp(1, 3),
     );
@@ -713,11 +1026,23 @@ class IrBackendConfig {
         'customApiMethod': customApiMethod,
         'customApiKey': customApiKey,
         'relayMode': relayMode.name,
+        'controlTransport': controlTransport.name,
+        'savedWifiDevices': savedWifiDevices.map((d) => d.toJson()).toList(),
+        'activeWifiDeviceId': activeWifiDeviceId,
+        'savedBluetoothAddress': savedBluetoothAddress,
+        'savedBluetoothName': savedBluetoothName,
+        'bluetoothMode': bluetoothMode,
         'hapticOnSend': hapticOnSend,
         'repeatBoost': repeatBoost,
       };
 
   factory IrBackendConfig.fromJson(Map<String, dynamic> json) {
+    final rawWifi = json['savedWifiDevices'] as List<dynamic>? ?? const [];
+    final wifiList = rawWifi
+        .whereType<Map>()
+        .map((m) => IrWifiDevice.fromJson(m))
+        .where((d) => d.ip.isNotEmpty)
+        .toList();
     return IrBackendConfig(
       cloudIrdbEnabled: json['cloudIrdbEnabled'] != false,
       flipperCloudEnabled: json['flipperCloudEnabled'] != false,
@@ -726,6 +1051,13 @@ class IrBackendConfig {
           json['customApiMethod']?.toString().toUpperCase() == 'GET' ? 'GET' : 'POST',
       customApiKey: json['customApiKey']?.toString() ?? '',
       relayMode: IrRelayModeX.fromKey(json['relayMode']?.toString()),
+      controlTransport:
+          IrControlTransportX.fromKey(json['controlTransport']?.toString()),
+      savedWifiDevices: wifiList,
+      activeWifiDeviceId: json['activeWifiDeviceId']?.toString() ?? '',
+      savedBluetoothAddress: json['savedBluetoothAddress']?.toString() ?? '',
+      savedBluetoothName: json['savedBluetoothName']?.toString() ?? '',
+      bluetoothMode: json['bluetoothMode']?.toString() ?? 'hid',
       hapticOnSend: json['hapticOnSend'] != false,
       repeatBoost: _toInt(json['repeatBoost'], fallback: 1).clamp(1, 3),
     );

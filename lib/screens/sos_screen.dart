@@ -778,7 +778,7 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
                   math.max(164.0, constraints.maxWidth - (sideWidth * 2) - 8);
               final gaugeSize = availableCenter.clamp(164.0, 236.0);
               final innerDiameter = (gaugeSize - 72.0).clamp(108.0, 162.0);
-              final coreSize = (innerDiameter * 0.77).clamp(86.0, 124.0);
+              final coreSize = (innerDiameter * 0.80).clamp(90.0, 128.0);
 
               return Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -843,9 +843,11 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
                             ),
                             endBenchmarkColor: _sosDeepRed,
                             strokeWidth: 11.0,
-                            smoothDamping: false,
-                            enableAutoPeakHold: false,
+                            smoothDamping: true,
+                            enableAutoPeakHold: true,
                             showRestingPointer: true,
+                            risingSpeed: 22.0,
+                            fallingSpeed: 6.2,
                             center: SizedBox(
                               width: innerDiameter,
                               height: innerDiameter,
@@ -858,20 +860,9 @@ class _SosScreenState extends State<SosScreen> with TickerProviderStateMixin {
                                     ),
                                     size: Size(innerDiameter, innerDiameter),
                                     painter: _HoldRingPainter(
-                                      progress: activeProg,
-                                      ringColor: _anySosActive
-                                          ? Colors.white
-                                          : _sosRed,
-                                      trackColor: _sosRed.withValues(
-                                        alpha: theme.isDark ? 0.22 : 0.16,
-                                      ),
-                                      segments: isFlash
-                                          ? 1
-                                          : _settings.holdDurationSeconds,
                                       coreRadius: coreSize / 2,
                                       beatPhase: t,
                                       isBeating: isBeating,
-                                      isActive: _anySosActive,
                                     ),
                                   ),
                                   Transform.scale(
@@ -1537,113 +1528,38 @@ class _MenuSwitchTile extends StatelessWidget {
 }
 
 class _HoldRingPainter extends CustomPainter {
-  final double progress;
-  final Color ringColor;
-  final Color trackColor;
-  final int segments;
   final double coreRadius;
   final double beatPhase;
   final bool isBeating;
-  final bool isActive;
 
   const _HoldRingPainter({
-    required this.progress,
-    required this.ringColor,
-    required this.trackColor,
-    required this.segments,
     required this.coreRadius,
     required this.beatPhase,
     required this.isBeating,
-    required this.isActive,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!isBeating) return;
     final center = Offset(size.width / 2, size.height / 2);
     final outerRadius = math.min(size.width, size.height) / 2 - 2;
-    final progressRadius = coreRadius + (outerRadius - coreRadius) * 0.42;
 
-    // 1. Concentric Heartbeat Ripple Waves when pressed or active
-    if (isBeating) {
-      for (final offset in [0.0, 0.5]) {
-        final wave = (beatPhase + offset) % 1.0;
-        final radius = coreRadius + (outerRadius - coreRadius) * wave;
-        final alpha = (1.0 - wave).clamp(0.0, 1.0) * 0.46;
-        final wavePaint = Paint()
-          ..color = const Color(0xFFEF4444).withValues(alpha: alpha)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6 - (1.4 * wave);
-        canvas.drawCircle(center, radius, wavePaint);
-      }
-    }
-
-    // 2. Base Track Circular Progress Bar (always visible around core button)
-    final trackPaint = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6.5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(center, progressRadius, trackPaint);
-
-    // Subtle second-marker ticks showing user hold seconds segmentation
-    if (segments > 1) {
-      final tickPaint = Paint()
-        ..color = const Color(0xFFEF4444).withValues(alpha: 0.35)
+    // Concentric heartbeat ripple waves emitted only while holding or active
+    for (final offset in [0.0, 0.5]) {
+      final wave = (beatPhase + offset) % 1.0;
+      final radius = coreRadius + (outerRadius - coreRadius) * wave;
+      final alpha = (1.0 - wave).clamp(0.0, 1.0) * 0.46;
+      final wavePaint = Paint()
+        ..color = const Color(0xFFEF4444).withValues(alpha: alpha)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6;
-      for (int i = 0; i < segments; i++) {
-        final angle = -math.pi / 2 + (2 * math.pi * i / segments);
-        final p1 = Offset(
-          center.dx + (progressRadius - 4.5) * math.cos(angle),
-          center.dy + (progressRadius - 4.5) * math.sin(angle),
-        );
-        final p2 = Offset(
-          center.dx + (progressRadius + 4.5) * math.cos(angle),
-          center.dy + (progressRadius + 4.5) * math.sin(angle),
-        );
-        canvas.drawLine(p1, p2, tickPaint);
-      }
-    }
-
-    // 3. Active Circular Hold Progress Sweep
-    final clamped = progress.clamp(0.0, 1.0);
-    if (clamped > 0.0) {
-      final sweepPaint = Paint()
-        ..color = isActive ? Colors.white : ringColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.8
-        ..strokeCap = StrokeCap.round;
-      final rect = Rect.fromCircle(center: center, radius: progressRadius);
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        2 * math.pi * clamped,
-        false,
-        sweepPaint,
-      );
-
-      if (!isActive) {
-        final tipAngle = -math.pi / 2 + 2 * math.pi * clamped;
-        final tipOffset = Offset(
-          center.dx + progressRadius * math.cos(tipAngle),
-          center.dy + progressRadius * math.sin(tipAngle),
-        );
-        final tipGlow = Paint()
-          ..color = Colors.white.withValues(alpha: 0.92)
-          ..style = PaintingStyle.fill;
-        canvas.drawCircle(tipOffset, 3.6, tipGlow);
-      }
+        ..strokeWidth = 2.6 - (1.4 * wave);
+      canvas.drawCircle(center, radius, wavePaint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _HoldRingPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.ringColor != ringColor ||
-      oldDelegate.trackColor != trackColor ||
-      oldDelegate.segments != segments ||
       oldDelegate.coreRadius != coreRadius ||
       oldDelegate.beatPhase != beatPhase ||
-      oldDelegate.isBeating != isBeating ||
-      oldDelegate.isActive != isActive;
+      oldDelegate.isBeating != isBeating;
 }
