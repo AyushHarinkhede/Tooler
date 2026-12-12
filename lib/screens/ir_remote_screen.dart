@@ -5082,29 +5082,34 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                     ? downPressedIcon
                     : downIcon;
                 return AnimatedSlide(
-                  offset: active ? const Offset(0, 0.14) : Offset.zero,
-                  duration: const Duration(milliseconds: 110),
+                  offset: active ? const Offset(0, 0.18) : Offset.zero,
+                  duration: const Duration(milliseconds: 90),
+                  curve: Curves.easeOutCubic,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       if (active)
                         Container(
-                          width: 5,
-                          height: 5,
+                          margin: const EdgeInsets.only(bottom: 4),
+                          width: 20,
+                          height: 3,
                           decoration: BoxDecoration(
-                            color: theme.primary,
-                            shape: BoxShape.circle,
+                            color: theme.primary.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(2),
                           ),
                         ),
                       AnimatedScale(
-                        scale: active ? 1.2 : 1.0,
-                        duration: const Duration(milliseconds: 110),
+                        scale: active ? 1.25 : 1.0,
+                        duration: const Duration(milliseconds: 90),
+                        curve: Curves.elasticOut,
                         child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 130),
+                          duration: const Duration(milliseconds: 110),
+                          switchInCurve: Curves.elasticOut,
+                          switchOutCurve: Curves.easeIn,
                           child: Icon(
                             shownDown,
                             key: ValueKey<int>(shownDown.codePoint),
-                            size: 24,
+                            size: 26,
                             color: downBtn == null
                                 ? theme.textSecondary.withValues(alpha: 0.4)
                                 : (active ? theme.primary : theme.text),
