@@ -4864,61 +4864,85 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                 clipBehavior: Clip.none,
                 children: [
                   AnimatedScale(
-                    scale: active ? 1.18 : 1.0,
-                    duration: const Duration(milliseconds: 110),
-                    curve: Curves.easeOutBack,
+                    scale: active ? 1.25 : 1.0,
+                    duration: const Duration(milliseconds: 100),
+                    curve: Curves.elasticOut,
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 140),
+                      duration: const Duration(milliseconds: 120),
+                      switchInCurve: Curves.elasticOut,
+                      switchOutCurve: Curves.easeIn,
                       transitionBuilder: (child, anim) => ScaleTransition(
                         scale: anim,
-                        child: FadeTransition(opacity: anim, child: child),
+                        child: FadeTransition(
+                          opacity: anim,
+                          child: child,
+                        ),
                       ),
                       child: Icon(
                         displayIcon,
                         key: ValueKey<String>(
                           '${keyId}_${displayIcon.codePoint}',
                         ),
-                        size: compact ? 16 : 19,
+                        size: compact ? 17 : 20,
                         color: fg,
                       ),
                     ),
                   ),
                   if (active)
                     Positioned(
-                      right: -4,
-                      top: -4,
-                      child: Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: (fill && enabled)
-                              ? Colors.white
-                              : effectiveAccent,
-                          shape: BoxShape.circle,
+                      right: -5,
+                      top: -5,
+                      child: AnimatedScale(
+                        scale: 1.0,
+                        duration: const Duration(milliseconds: 100),
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: (fill && enabled)
+                                ? Colors.white
+                                : effectiveAccent,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: effectiveAccent.withValues(alpha: 0.6),
+                                blurRadius: 4,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                 ],
               ),
-              if (!compact) const SizedBox(width: 6),
+              if (!compact) const SizedBox(width: 7),
             ] else if (active) ...[
-              Icon(
-                Icons.bolt_rounded,
-                size: 12.5,
-                color: (fill && enabled) ? Colors.white : effectiveAccent,
+              AnimatedScale(
+                scale: 1.2,
+                duration: const Duration(milliseconds: 100),
+                curve: Curves.elasticOut,
+                child: Icon(
+                  Icons.bolt_rounded,
+                  size: 14,
+                  color: (fill && enabled) ? Colors.white : effectiveAccent,
+                ),
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: 3),
             ],
             if (displayIcon == null || !compact)
               Flexible(
-                child: Text(
-                  button?.label ?? fallbackLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 100),
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: compact ? 11.5 : 12.5,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: active ? FontWeight.w900 : FontWeight.w800,
                     color: fg,
+                  ),
+                  child: Text(
+                    button?.label ?? fallbackLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
@@ -4982,20 +5006,24 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                 final shownUp =
                     (active && upPressedIcon != null) ? upPressedIcon : upIcon;
                 return AnimatedSlide(
-                  offset: active ? const Offset(0, -0.14) : Offset.zero,
-                  duration: const Duration(milliseconds: 110),
+                  offset: active ? const Offset(0, -0.18) : Offset.zero,
+                  duration: const Duration(milliseconds: 90),
+                  curve: Curves.easeOutCubic,
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       AnimatedScale(
-                        scale: active ? 1.2 : 1.0,
-                        duration: const Duration(milliseconds: 110),
+                        scale: active ? 1.25 : 1.0,
+                        duration: const Duration(milliseconds: 90),
+                        curve: Curves.elasticOut,
                         child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 130),
+                          duration: const Duration(milliseconds: 110),
+                          switchInCurve: Curves.elasticOut,
+                          switchOutCurve: Curves.easeIn,
                           child: Icon(
                             shownUp,
                             key: ValueKey<int>(shownUp.codePoint),
-                            size: 24,
+                            size: 26,
                             color: upBtn == null
                                 ? theme.textSecondary.withValues(alpha: 0.4)
                                 : (active ? theme.primary : theme.text),
@@ -5004,11 +5032,12 @@ class _IrRemoteScreenState extends State<IrRemoteScreen>
                       ),
                       if (active)
                         Container(
-                          width: 5,
-                          height: 5,
+                          margin: const EdgeInsets.only(top: 4),
+                          width: 20,
+                          height: 3,
                           decoration: BoxDecoration(
-                            color: theme.primary,
-                            shape: BoxShape.circle,
+                            color: theme.primary.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(2),
                           ),
                         ),
                     ],
@@ -5367,8 +5396,47 @@ class _IrTactileKey extends StatefulWidget {
   State<_IrTactileKey> createState() => _IrTactileKeyState();
 }
 
-class _IrTactileKeyState extends State<_IrTactileKey> {
+class _IrTactileKeyState extends State<_IrTactileKey>
+    with SingleTickerProviderStateMixin {
   bool _isDown = false;
+  late final AnimationController _rippleController;
+  late final Animation<double> _rippleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _rippleController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 400),
+    );
+    _rippleAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _rippleController, curve: Curves.easeOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _rippleController.dispose();
+    super.dispose();
+  }
+
+  void _handleTapDown() {
+    if (!widget.enabled) return;
+    setState(() => _isDown = true);
+    _rippleController.forward(from: 0.0);
+  }
+
+  void _handleTapUp() {
+    if (!widget.enabled) return;
+    setState(() => _isDown = false);
+    widget.onTap?.call();
+  }
+
+  void _handleTapCancel() {
+    if (!widget.enabled) return;
+    setState(() => _isDown = false);
+    _rippleController.reset();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -5376,58 +5444,49 @@ class _IrTactileKeyState extends State<_IrTactileKey> {
     final Color bg;
     if (widget.fillColor != null) {
       bg = active
-          ? Color.lerp(widget.fillColor!, Colors.black, _isDown ? 0.12 : 0.0) ??
+          ? Color.lerp(widget.fillColor!, Colors.black, _isDown ? 0.18 : 0.0) ??
               widget.fillColor!
           : widget.fillColor!;
     } else if (widget.isFlatSurface) {
       bg = active
-          ? widget.accent.withValues(alpha: 0.16)
+          ? widget.accent.withValues(alpha: 0.20)
           : Colors.transparent;
     } else {
       bg = active
-          ? widget.accent.withValues(alpha: widget.theme.isDark ? 0.22 : 0.14)
+          ? widget.accent.withValues(alpha: widget.theme.isDark ? 0.25 : 0.16)
           : widget.theme.lavenderBubble
               .withValues(alpha: widget.enabled ? 1.0 : 0.45);
     }
 
     final Color borderColor = widget.isFlatSurface
-        ? (active ? widget.accent.withValues(alpha: 0.4) : Colors.transparent)
+        ? (active ? widget.accent.withValues(alpha: 0.5) : Colors.transparent)
         : (active
             ? widget.accent
             : (widget.fillColor ?? widget.theme.border));
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: widget.enabled
-          ? (_) => setState(() => _isDown = true)
-          : null,
-      onTapUp: widget.enabled
-          ? (_) {
-              setState(() => _isDown = false);
-              widget.onTap?.call();
-            }
-          : null,
-      onTapCancel: widget.enabled
-          ? () => setState(() => _isDown = false)
-          : null,
+      onTapDown: (_) => _handleTapDown(),
+      onTapUp: (_) => _handleTapUp(),
+      onTapCancel: _handleTapCancel,
       onLongPressStart: widget.enabled && widget.onLongPressStart != null
           ? (_) {
-              setState(() => _isDown = true);
+              _handleTapDown();
               widget.onLongPressStart?.call();
             }
           : null,
       onLongPressEnd: widget.enabled && widget.onLongPressEnd != null
           ? (_) {
-              setState(() => _isDown = false);
+              _handleTapCancel();
               widget.onLongPressEnd?.call();
             }
           : null,
       child: AnimatedScale(
-        scale: _isDown ? 0.92 : 1.0,
-        duration: const Duration(milliseconds: 85),
+        scale: _isDown ? 0.88 : 1.0,
+        duration: const Duration(milliseconds: 70),
         curve: Curves.easeOutCubic,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 120),
           width: widget.width,
           height: widget.height,
           padding: widget.isCircle
@@ -5441,20 +5500,48 @@ class _IrTactileKeyState extends State<_IrTactileKey> {
                 : BorderRadius.circular(widget.borderRadius),
             border: Border.all(
               color: borderColor,
-              width: active ? 1.5 : 1.0,
+              width: active ? 1.8 : 1.0,
             ),
             boxShadow: active && !widget.isFlatSurface
                 ? [
                     BoxShadow(
-                      color: widget.accent.withValues(alpha: 0.28),
-                      blurRadius: 10,
-                      spreadRadius: 0.5,
+                      color: widget.accent.withValues(alpha: 0.35),
+                      blurRadius: 14,
+                      spreadRadius: 1,
+                      offset: const Offset(0, 4),
                     ),
                   ]
                 : null,
           ),
           alignment: Alignment.center,
-          child: widget.builder(active),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              widget.builder(active),
+              if (active && !widget.isCircle)
+                Positioned.fill(
+                  child: AnimatedBuilder(
+                    animation: _rippleAnimation,
+                    builder: (context, child) {
+                      return Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(widget.borderRadius),
+                          gradient: RadialGradient(
+                            center: Alignment.center,
+                            radius: _rippleAnimation.value * 1.5,
+                            colors: [
+                              widget.accent.withValues(alpha: 0.0),
+                              widget.accent.withValues(alpha: 0.15 * (1 - _rippleAnimation.value)),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

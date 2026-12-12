@@ -487,11 +487,25 @@ class IrBrandBadge extends StatelessWidget {
         svgOverride: IrBrandSvgLogos.ushaBajajSvg,
       );
     }
+    if (b.contains('luminous')) {
+      return const IrBrandStyle(
+        bg: Color(0xFFDC2626),
+        monogram: 'LM',
+        svgOverride: IrBrandSvgLogos.luminousSvg,
+      );
+    }
     if (b.contains('symphony') || b.contains('kenstar')) {
       return const IrBrandStyle(
         bg: Color(0xFF0891B2),
         monogram: 'SY',
         svgOverride: IrBrandSvgLogos.symphonySvg,
+      );
+    }
+    if (b.contains('kenstar')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF0891B2),
+        monogram: 'KS',
+        svgOverride: IrBrandSvgLogos.kenstarSvg,
       );
     }
     if (b.contains('dyson')) {
@@ -610,6 +624,20 @@ class IrBrandBadge extends StatelessWidget {
         svgOverride: IrBrandSvgLogos.wanboProjectorSvg,
       );
     }
+    if (b.contains('xgimi')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF334155),
+        monogram: 'XG',
+        svgOverride: IrBrandSvgLogos.xgimiSvg,
+      );
+    }
+    if (b.contains('portronics')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF334155),
+        monogram: 'PT',
+        svgOverride: IrBrandSvgLogos.portronicsSvg,
+      );
+    }
 
     // LED & Camera Brands
     if (b.contains('rgb')) {
@@ -620,12 +648,28 @@ class IrBrandBadge extends StatelessWidget {
         isRainbow: true,
       );
     }
-    if (b.contains('syska') || b.contains('wipro') || b.contains('halonix')) {
+    if (b.contains('syska')) {
       return const IrBrandStyle(
         bg: Color(0xFFF59E0B),
         fg: Color(0xFF111111),
         monogram: 'LED',
-        svgOverride: IrBrandSvgLogos.smartBulbSvg,
+        svgOverride: IrBrandSvgLogos.syskaSvg,
+      );
+    }
+    if (b.contains('wipro')) {
+      return const IrBrandStyle(
+        bg: Color(0xFFF59E0B),
+        fg: Color(0xFF111111),
+        monogram: 'LED',
+        svgOverride: IrBrandSvgLogos.wiproSvg,
+      );
+    }
+    if (b.contains('halonix')) {
+      return const IrBrandStyle(
+        bg: Color(0xFFF59E0B),
+        fg: Color(0xFF111111),
+        monogram: 'LED',
+        svgOverride: IrBrandSvgLogos.halonixSvg,
       );
     }
     if (b.contains('canon')) {
@@ -648,6 +692,13 @@ class IrBrandBadge extends StatelessWidget {
         bg: Color(0xFF0F172A),
         monogram: 'F',
         svgOverride: IrBrandSvgLogos.fujifilmSvg,
+      );
+    }
+    if (b.contains('sony camera') || b.contains('sony alpha')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF111111),
+        monogram: 'SC',
+        svgOverride: IrBrandSvgLogos.sonyCameraSvg,
       );
     }
 
