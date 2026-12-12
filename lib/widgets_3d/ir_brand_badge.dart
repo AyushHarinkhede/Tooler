@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'brand_svg_logos.dart';
+import 'ir_brand_svg_logos.dart';
 
 /// ---------------------------------------------------------------------------
 /// CURATED HOME APPLIANCE & CONSUMER ELECTRONICS BRAND BADGES FOR IR REMOTE
@@ -74,6 +75,13 @@ class IrBrandBadge extends StatelessWidget {
         svgOverride: BrandSvgLogos.xiaomiSvg,
       );
     }
+    if (b.contains('infinix')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF00C269),
+        monogram: 'IN',
+        svgOverride: BrandSvgLogos.infinixSvg,
+      );
+    }
     if (b.startsWith('oneplus')) {
       return const IrBrandStyle(
         bg: Color(0xFFF5010C),
@@ -110,176 +118,405 @@ class IrBrandBadge extends StatelessWidget {
         svgOverride: BrandSvgLogos.nokiaSvg,
       );
     }
+    if (b.contains('roku')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF662D91),
+        monogram: 'Rk',
+        svgOverride: IrBrandSvgLogos.rokuSvg,
+      );
+    }
+    if (b.contains('vizio')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF111827),
+        monogram: 'V',
+        svgOverride: IrBrandSvgLogos.vizioSvg,
+      );
+    }
+    if (b.contains('fire tv') || b.contains('amazon')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF1E293B),
+        monogram: 'FTV',
+        svgOverride: IrBrandSvgLogos.fireTvSvg,
+      );
+    }
 
     // TV & Display Brands
     if (b.contains('tcl')) {
-      return const IrBrandStyle(bg: Color(0xFFE30613), monogram: 'TCL');
+      return const IrBrandStyle(
+        bg: Color(0xFFE30613),
+        monogram: 'TCL',
+        svgOverride: IrBrandSvgLogos.tclSvg,
+      );
     }
     if (b.contains('hisense')) {
-      return const IrBrandStyle(bg: Color(0xFF00AAA6), monogram: 'Hi');
+      return const IrBrandStyle(
+        bg: Color(0xFF00AAA6),
+        monogram: 'Hi',
+        svgOverride: IrBrandSvgLogos.hisenseSvg,
+      );
     }
     if (b.contains('panasonic')) {
-      return const IrBrandStyle(bg: Color(0xFF005BAC), monogram: 'P');
+      return const IrBrandStyle(
+        bg: Color(0xFF005BAC),
+        monogram: 'P',
+        svgOverride: IrBrandSvgLogos.panasonicSvg,
+      );
     }
     if (b.contains('philips')) {
-      return const IrBrandStyle(bg: Color(0xFF0B5ED7), monogram: 'PH');
+      return const IrBrandStyle(
+        bg: Color(0xFF0B5ED7),
+        monogram: 'PH',
+        svgOverride: IrBrandSvgLogos.philipsSvg,
+      );
     }
     if (b == 'vu' || b.startsWith('vu ')) {
-      return const IrBrandStyle(bg: Color(0xFF1E293B), monogram: 'Vu');
+      return const IrBrandStyle(
+        bg: Color(0xFF0F172A),
+        monogram: 'Vu',
+        svgOverride: IrBrandSvgLogos.vuSvg,
+      );
     }
     if (b.contains('haier')) {
-      return const IrBrandStyle(bg: Color(0xFF005596), monogram: 'Ha');
+      return const IrBrandStyle(
+        bg: Color(0xFF005596),
+        monogram: 'Ha',
+        svgOverride: IrBrandSvgLogos.haierSvg,
+      );
     }
     if (b.contains('toshiba')) {
-      return const IrBrandStyle(bg: Color(0xFFE60012), monogram: 'T');
+      return const IrBrandStyle(
+        bg: Color(0xFFE60012),
+        monogram: 'T',
+        svgOverride: IrBrandSvgLogos.toshibaSvg,
+      );
     }
     if (b.contains('sharp')) {
-      return const IrBrandStyle(bg: Color(0xFFD9001B), monogram: 'SH');
+      return const IrBrandStyle(
+        bg: Color(0xFFD9001B),
+        monogram: 'SH',
+        svgOverride: IrBrandSvgLogos.sharpSvg,
+      );
     }
     if (b.contains('onida')) {
-      return const IrBrandStyle(bg: Color(0xFFE11D48), monogram: 'ON');
+      return const IrBrandStyle(
+        bg: Color(0xFFE11D48),
+        monogram: 'ON',
+        svgOverride: IrBrandSvgLogos.onidaSvg,
+      );
     }
     if (b.contains('kodak')) {
       return const IrBrandStyle(
         bg: Color(0xFFFAB700),
         fg: Color(0xFF111111),
         monogram: 'K',
+        svgOverride: IrBrandSvgLogos.kodakSvg,
       );
     }
     if (b.contains('acer')) {
-      return const IrBrandStyle(bg: Color(0xFF83B81A), monogram: 'ac');
+      return const IrBrandStyle(
+        bg: Color(0xFF83B81A),
+        monogram: 'ac',
+        svgOverride: IrBrandSvgLogos.acerSvg,
+      );
     }
     if (b.contains('bpl') || b.contains('sansui')) {
-      return const IrBrandStyle(bg: Color(0xFF2563EB), monogram: 'BPL');
+      return const IrBrandStyle(
+        bg: Color(0xFF1D4ED8),
+        monogram: 'BPL',
+        svgOverride: IrBrandSvgLogos.bplSansuiSvg,
+      );
     }
     if (b.contains('micromax') || b.contains('videocon')) {
-      return const IrBrandStyle(bg: Color(0xFFF97316), monogram: 'MM');
+      return const IrBrandStyle(
+        bg: Color(0xFFF97316),
+        monogram: 'MM',
+        svgOverride: IrBrandSvgLogos.micromaxSvg,
+      );
     }
 
     // AC & Climate Brands
     if (b.contains('daikin')) {
-      return const IrBrandStyle(bg: Color(0xFF0097E0), monogram: 'DK');
+      return const IrBrandStyle(
+        bg: Color(0xFF0097E0),
+        monogram: 'DK',
+        svgOverride: IrBrandSvgLogos.daikinSvg,
+      );
     }
     if (b.contains('voltas')) {
-      return const IrBrandStyle(bg: Color(0xFF005BAA), monogram: 'V');
+      return const IrBrandStyle(
+        bg: Color(0xFF005BAA),
+        monogram: 'V',
+        svgOverride: IrBrandSvgLogos.voltasSvg,
+      );
     }
     if (b.contains('blue star')) {
-      return const IrBrandStyle(bg: Color(0xFF004B8D), monogram: 'BS');
+      return const IrBrandStyle(
+        bg: Color(0xFF004B8D),
+        monogram: 'BS',
+        svgOverride: IrBrandSvgLogos.blueStarSvg,
+      );
     }
     if (b.contains('lloyd')) {
-      return const IrBrandStyle(bg: Color(0xFFD92D20), monogram: 'LL');
+      return const IrBrandStyle(
+        bg: Color(0xFFC8102E),
+        monogram: 'LL',
+        svgOverride: IrBrandSvgLogos.lloydSvg,
+      );
     }
     if (b.contains('carrier')) {
-      return const IrBrandStyle(bg: Color(0xFF00338D), monogram: 'Cr');
+      return const IrBrandStyle(
+        bg: Color(0xFF00338D),
+        monogram: 'Cr',
+        svgOverride: IrBrandSvgLogos.carrierSvg,
+      );
     }
     if (b.contains('hitachi')) {
-      return const IrBrandStyle(bg: Color(0xFFCC0000), monogram: 'HT');
+      return const IrBrandStyle(
+        bg: Color(0xFFCC0000),
+        monogram: 'HT',
+        svgOverride: IrBrandSvgLogos.hitachiSvg,
+      );
     }
     if (b.contains('whirlpool')) {
       return const IrBrandStyle(
-        bg: Color(0xFFF5A623),
-        fg: Color(0xFF111111),
+        bg: Color(0xFF1E293B),
+        fg: Color(0xFFF5A623),
         monogram: 'WP',
+        svgOverride: IrBrandSvgLogos.whirlpoolSvg,
       );
     }
     if (b.contains('godrej')) {
-      return const IrBrandStyle(bg: Color(0xFF8B2671), monogram: 'G');
+      return const IrBrandStyle(
+        bg: Color(0xFF8B2671),
+        monogram: 'G',
+        svgOverride: IrBrandSvgLogos.godrejSvg,
+      );
     }
     if (b.contains('o general')) {
-      return const IrBrandStyle(bg: Color(0xFF0F766E), monogram: 'OG');
+      return const IrBrandStyle(
+        bg: Color(0xFF0F766E),
+        monogram: 'OG',
+        svgOverride: IrBrandSvgLogos.oGeneralSvg,
+      );
     }
     if (b.contains('mitsubishi')) {
-      return const IrBrandStyle(bg: Color(0xFFE60012), monogram: 'ME');
+      return const IrBrandStyle(
+        bg: Color(0xFF18181B),
+        monogram: 'ME',
+        svgOverride: IrBrandSvgLogos.mitsubishiSvg,
+      );
     }
     if (b.contains('gree')) {
-      return const IrBrandStyle(bg: Color(0xFF0284C7), monogram: 'GR');
+      return const IrBrandStyle(
+        bg: Color(0xFF0284C7),
+        monogram: 'GR',
+        svgOverride: IrBrandSvgLogos.greeSvg,
+      );
     }
     if (b.contains('midea')) {
-      return const IrBrandStyle(bg: Color(0xFF0092D8), monogram: 'Md');
+      return const IrBrandStyle(
+        bg: Color(0xFF0092D8),
+        monogram: 'Md',
+        svgOverride: IrBrandSvgLogos.mideaSvg,
+      );
     }
     if (b.contains('ifb') || b.contains('croma')) {
-      return const IrBrandStyle(bg: Color(0xFF0F9D8A), monogram: 'IFB');
+      return const IrBrandStyle(
+        bg: Color(0xFF0F9D8A),
+        monogram: 'IFB',
+        svgOverride: IrBrandSvgLogos.ifbCromaSvg,
+      );
     }
 
     // Set-Top Box / DTH Brands
     if (b.contains('tata')) {
-      return const IrBrandStyle(bg: Color(0xFFE20074), monogram: 'TP');
+      return const IrBrandStyle(
+        bg: Color(0xFFE20074),
+        monogram: 'TP',
+        svgOverride: IrBrandSvgLogos.tataPlaySvg,
+      );
     }
     if (b.contains('airtel')) {
-      return const IrBrandStyle(bg: Color(0xFFE40000), monogram: 'A');
+      return const IrBrandStyle(
+        bg: Color(0xFFE40000),
+        monogram: 'A',
+        svgOverride: IrBrandSvgLogos.airtelSvg,
+      );
     }
     if (b.contains('dish')) {
-      return const IrBrandStyle(bg: Color(0xFFF58220), monogram: 'DT');
+      if (b.contains('free dish')) {
+        return const IrBrandStyle(
+          bg: Color(0xFF15803D),
+          monogram: 'DD',
+          svgOverride: IrBrandSvgLogos.ddFreeDishSvg,
+        );
+      }
+      return const IrBrandStyle(
+        bg: Color(0xFFF58220),
+        monogram: 'DT',
+        svgOverride: IrBrandSvgLogos.dishTvSvg,
+      );
     }
     if (b.contains('d2h')) {
-      return const IrBrandStyle(bg: Color(0xFF7C3AED), monogram: 'd2h');
+      return const IrBrandStyle(
+        bg: Color(0xFF7C3AED),
+        monogram: 'd2h',
+        svgOverride: IrBrandSvgLogos.d2hSvg,
+      );
     }
     if (b.contains('sun direct')) {
       return const IrBrandStyle(
         bg: Color(0xFFF59E0B),
         fg: Color(0xFF111111),
         monogram: 'SUN',
+        svgOverride: IrBrandSvgLogos.sunDirectSvg,
       );
     }
     if (b.contains('jio')) {
-      return const IrBrandStyle(bg: Color(0xFF0A2885), monogram: 'Jio');
+      return const IrBrandStyle(
+        bg: Color(0xFF0A2885),
+        monogram: 'Jio',
+        svgOverride: IrBrandSvgLogos.jioSvg,
+      );
     }
     if (b.contains('den') || b.contains('hathway') || b.contains('gtpl')) {
-      return const IrBrandStyle(bg: Color(0xFF0284C7), monogram: 'STB');
+      return const IrBrandStyle(
+        bg: Color(0xFF0284C7),
+        monogram: 'STB',
+        svgOverride: IrBrandSvgLogos.cableStbSvg,
+      );
     }
     if (b.contains('free dish')) {
-      return const IrBrandStyle(bg: Color(0xFF15803D), monogram: 'DD');
+      return const IrBrandStyle(
+        bg: Color(0xFF15803D),
+        monogram: 'DD',
+        svgOverride: IrBrandSvgLogos.ddFreeDishSvg,
+      );
     }
 
     // Fan & Cooler Brands
     if (b.contains('atomberg')) {
-      return const IrBrandStyle(bg: Color(0xFF0F172A), monogram: 'At');
+      return const IrBrandStyle(
+        bg: Color(0xFF0F172A),
+        monogram: 'At',
+        svgOverride: IrBrandSvgLogos.atombergSvg,
+      );
     }
     if (b.contains('orient')) {
-      return const IrBrandStyle(bg: Color(0xFFF97316), monogram: 'OR');
+      return const IrBrandStyle(
+        bg: Color(0xFFF97316),
+        monogram: 'OR',
+        svgOverride: IrBrandSvgLogos.orientSvg,
+      );
     }
     if (b.contains('crompton')) {
-      return const IrBrandStyle(bg: Color(0xFF0369A1), monogram: 'CR');
+      return const IrBrandStyle(
+        bg: Color(0xFF0369A1),
+        monogram: 'CR',
+        svgOverride: IrBrandSvgLogos.cromptonSvg,
+      );
     }
     if (b.contains('havells')) {
-      return const IrBrandStyle(bg: Color(0xFFE31E24), monogram: 'HV');
+      return const IrBrandStyle(
+        bg: Color(0xFFE31E24),
+        monogram: 'HV',
+        svgOverride: IrBrandSvgLogos.havellsSvg,
+      );
     }
     if (b.contains('usha') || b.contains('bajaj') || b.contains('luminous')) {
-      return const IrBrandStyle(bg: Color(0xFFDC2626), monogram: 'UB');
+      return const IrBrandStyle(
+        bg: Color(0xFFDC2626),
+        monogram: 'UB',
+        svgOverride: IrBrandSvgLogos.ushaBajajSvg,
+      );
     }
     if (b.contains('symphony') || b.contains('kenstar')) {
-      return const IrBrandStyle(bg: Color(0xFF0891B2), monogram: 'SY');
+      return const IrBrandStyle(
+        bg: Color(0xFF0891B2),
+        monogram: 'SY',
+        svgOverride: IrBrandSvgLogos.symphonySvg,
+      );
     }
     if (b.contains('dyson')) {
-      return const IrBrandStyle(bg: Color(0xFF6D28D9), monogram: 'dy');
+      return const IrBrandStyle(
+        bg: Color(0xFF5B21B6),
+        monogram: 'dy',
+        svgOverride: IrBrandSvgLogos.dysonSvg,
+      );
     }
 
     // Audio & Soundbar Brands
     if (b.contains('jbl')) {
-      return const IrBrandStyle(bg: Color(0xFFFF3300), monogram: 'JBL');
+      return const IrBrandStyle(
+        bg: Color(0xFFFF3300),
+        monogram: 'JBL',
+        svgOverride: IrBrandSvgLogos.jblSvg,
+      );
     }
     if (b.contains('boat') || b.contains('zebronics')) {
-      return const IrBrandStyle(bg: Color(0xFFED1C24), monogram: 'bA');
+      return const IrBrandStyle(
+        bg: Color(0xFFE11D48),
+        monogram: 'bA',
+        svgOverride: IrBrandSvgLogos.boatSvg,
+      );
     }
     if (b.contains('bose')) {
-      return const IrBrandStyle(bg: Color(0xFF18181B), monogram: 'BOSE');
+      return const IrBrandStyle(
+        bg: Color(0xFF18181B),
+        monogram: 'BOSE',
+        svgOverride: IrBrandSvgLogos.boseSvg,
+      );
     }
     if (b.contains('yamaha') || b.contains('denon')) {
-      return const IrBrandStyle(bg: Color(0xFF4B1D77), monogram: 'YM');
+      return const IrBrandStyle(
+        bg: Color(0xFF4B1D77),
+        monogram: 'YM',
+        svgOverride: IrBrandSvgLogos.yamahaSvg,
+      );
+    }
+    if (b.contains('marshall')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF18181B),
+        monogram: 'M',
+        svgOverride: IrBrandSvgLogos.marshallSvg,
+      );
+    }
+    if (b.contains('onkyo') || b.contains('pioneer')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF0F172A),
+        monogram: 'ONK',
+        svgOverride: IrBrandSvgLogos.onkyoSvg,
+      );
     }
 
     // Projector Brands
     if (b.contains('epson')) {
-      return const IrBrandStyle(bg: Color(0xFF003399), monogram: 'EP');
+      return const IrBrandStyle(
+        bg: Color(0xFF003399),
+        monogram: 'EP',
+        svgOverride: IrBrandSvgLogos.epsonSvg,
+      );
     }
     if (b.contains('benq')) {
-      return const IrBrandStyle(bg: Color(0xFF68217A), monogram: 'BQ');
+      return const IrBrandStyle(
+        bg: Color(0xFF68217A),
+        monogram: 'BQ',
+        svgOverride: IrBrandSvgLogos.benqSvg,
+      );
     }
     if (b.contains('optoma') || b.contains('viewsonic')) {
-      return const IrBrandStyle(bg: Color(0xFFEA580C), monogram: 'OP');
+      return const IrBrandStyle(
+        bg: Color(0xFFEA580C),
+        monogram: 'OP',
+        svgOverride: IrBrandSvgLogos.optomaViewSonicSvg,
+      );
     }
     if (b.contains('wanbo') || b.contains('xgimi') || b.contains('portronics')) {
-      return const IrBrandStyle(bg: Color(0xFF334155), monogram: 'PJ');
+      return const IrBrandStyle(
+        bg: Color(0xFF334155),
+        monogram: 'PJ',
+        svgOverride: IrBrandSvgLogos.wanboProjectorSvg,
+      );
     }
 
     // LED & Camera Brands
@@ -287,7 +524,7 @@ class IrBrandBadge extends StatelessWidget {
       return const IrBrandStyle(
         bg: Color(0xFFEC4899),
         monogram: 'RGB',
-        emblem: Icons.light_mode_rounded,
+        svgOverride: IrBrandSvgLogos.rgbLedSvg,
         isRainbow: true,
       );
     }
@@ -296,17 +533,29 @@ class IrBrandBadge extends StatelessWidget {
         bg: Color(0xFFF59E0B),
         fg: Color(0xFF111111),
         monogram: 'LED',
-        emblem: Icons.lightbulb_rounded,
+        svgOverride: IrBrandSvgLogos.smartBulbSvg,
       );
     }
     if (b.contains('canon')) {
-      return const IrBrandStyle(bg: Color(0xFFBC0024), monogram: 'C');
+      return const IrBrandStyle(
+        bg: Color(0xFFBC0024),
+        monogram: 'C',
+        svgOverride: IrBrandSvgLogos.canonSvg,
+      );
     }
     if (b.contains('nikon')) {
       return const IrBrandStyle(
         bg: Color(0xFFFFD100),
         fg: Color(0xFF111111),
         monogram: 'N',
+        svgOverride: IrBrandSvgLogos.nikonSvg,
+      );
+    }
+    if (b.contains('fuji')) {
+      return const IrBrandStyle(
+        bg: Color(0xFF0F172A),
+        monogram: 'F',
+        svgOverride: IrBrandSvgLogos.fujifilmSvg,
       );
     }
 

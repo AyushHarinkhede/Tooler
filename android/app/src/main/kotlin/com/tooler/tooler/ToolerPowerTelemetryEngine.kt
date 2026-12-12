@@ -64,6 +64,12 @@ object ToolerPowerTelemetryEngine {
     @Volatile
     private var cachedMarketName: String? = null
 
+    @Volatile
+    private var detectedBmCurrentInUa: Boolean? = null
+
+    @Volatile
+    private var detectedSysCurrentInUa: Boolean? = null
+
     // Session peak charging brick tracker (reset on unplug or plug-type change)
     private val sessionLock = Any()
     private var sessionPeakBrickWatts: Int = 0
@@ -522,21 +528,30 @@ object ToolerPowerTelemetryEngine {
         val batteryDirs = discoverBatterySysfsDirs()
         val usbDirs = discoverUsbSysfsDirs()
 
-        // High precision Voltage (supports both µV and mV, single-cell and 2S dual-cell)
+        // High precision Voltage (prefer OS EXTRA_VOLTAGE and main "battery" node so sub-PMIC rails can't spoof 2S pack voltage)
         val extraVoltageMv = batteryStatus?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
-        var sysVoltageV: Double? = null
+        val extraVoltageV = if (extraVoltageMv in 2200..15000) extraVoltageMv / 1000.0 else null
+        var mainSysVoltageV: Double? = null
+        var fallbackSysVoltageV: Double? = null
         for (dir in batteryDirs) {
             val rawV = readSysfsDouble(File(dir, "voltage_now").path) ?: continue
-            val parsedV = normalizeVoltageToVolts(rawV)
-            if (parsedV != null) {
-                sysVoltageV = parsedV
+            val parsedV = normalizeVoltageToVolts(rawV) ?: continue
+            if (dir.name == "battery" && mainSysVoltageV == null) {
+                mainSysVoltageV = parsedV
                 break
             }
+            if (fallbackSysVoltageV == null) {
+                fallbackSysVoltageV = parsedV
+            }
         }
-        val extraVoltageV = if (extraVoltageMv in 2000..15000) extraVoltageMv / 1000.0 else null
-        val voltageV = sysVoltageV ?: extraVoltageV ?: 4.15
-        val maxObservedVoltageV = maxOf(sysVoltageV ?: 0.0, extraVoltageV ?: 0.0)
-        val is2SPackVoltage = maxObservedVoltageV > 5.8 && maxObservedVoltageV <= 10.5
+        val sysVoltageV = mainSysVoltageV ?: fallbackSysVoltageV
+        val voltageV = when {
+            extraVoltageV != null && sysVoltageV != null && kotlin.math.abs(extraVoltageV - sysVoltageV) <= 0.6 -> sysVoltageV
+            extraVoltageV != null -> extraVoltageV
+            sysVoltageV != null -> sysVoltageV
+            else -> 4.15
+        }
+        val is2SPackVoltage = voltageV > 5.8 && voltageV <= 10.5
         data["voltageV"] = voltageV
 
         // High precision Temperature in Celsius
@@ -661,22 +676,38 @@ object ToolerPowerTelemetryEngine {
             if (sysCurrentRaw != null && sysCurrentAvgRaw != null) break
         }
 
+        val sysCurrentPreferUa = detectedSysCurrentInUa ?: ((abs(sysCurrentRaw ?: 0.0) >= 15_000.0) || (abs(sysCurrentAvgRaw ?: 0.0) >= 15_000.0))
+        if (abs(sysCurrentRaw ?: 0.0) >= 15_000.0 || abs(sysCurrentAvgRaw ?: 0.0) >= 15_000.0) {
+            detectedSysCurrentInUa = true
+        }
+        val bmCurrentMaxAbs = maxOf(
+            if (currentNowRaw != Int.MIN_VALUE) abs(currentNowRaw.toDouble()) else 0.0,
+            if (currentAvgRaw != Int.MIN_VALUE) abs(currentAvgRaw.toDouble()) else 0.0
+        )
+        if (bmCurrentMaxAbs >= 15_000.0) {
+            detectedBmCurrentInUa = true
+        }
+        val bmPreferUa = detectedBmCurrentInUa == true
+
         var currentMa = normalizeCurrentToMa(
             if (currentNowRaw != Int.MIN_VALUE && currentNowRaw != 0) currentNowRaw.toDouble() else null,
             isCharging = isCharging,
-            isFull = isFull
-        ) ?: normalizeCurrentToMa(sysCurrentRaw, isCharging = isCharging, isFull = isFull)
+            isFull = isFull,
+            preferMicroAmps = bmPreferUa
+        ) ?: normalizeCurrentToMa(sysCurrentRaw, isCharging = isCharging, isFull = isFull, preferMicroAmps = sysCurrentPreferUa)
             ?: normalizeCurrentToMa(
                 if (currentAvgRaw != Int.MIN_VALUE && currentAvgRaw != 0) currentAvgRaw.toDouble() else null,
                 isCharging = isCharging,
-                isFull = isFull
+                isFull = isFull,
+                preferMicroAmps = bmPreferUa
             )
 
         var averageCurrentMa = normalizeCurrentToMa(
             if (currentAvgRaw != Int.MIN_VALUE && currentAvgRaw != 0) currentAvgRaw.toDouble() else null,
             isCharging = isCharging,
-            isFull = isFull
-        ) ?: normalizeCurrentToMa(sysCurrentAvgRaw, isCharging = isCharging, isFull = isFull)
+            isFull = isFull,
+            preferMicroAmps = bmPreferUa
+        ) ?: normalizeCurrentToMa(sysCurrentAvgRaw, isCharging = isCharging, isFull = isFull, preferMicroAmps = sysCurrentPreferUa)
 
         var isCurrentEstimated = false
         if (currentMa == null || currentMa <= 0.5) {
@@ -695,11 +726,10 @@ object ToolerPowerTelemetryEngine {
         }
         val usbInputWatts = usbPowerStats.inputWatts
 
-        // Battery-side power: V_bat * I_bat; if 2S phone reports single-cell V (~4.2V) + single-cell I while VBUS > 1.7x, adjust pack power
+        // Battery-side power: V_bat * I_bat; adjust single-cell CC/half-pack reporting on active fast-charge 2S packs
         var deliveredWatts = voltageV * (currentMa / 1000.0)
-        if (isCharging && isDualCell && !is2SPackVoltage && voltageV < 5.5) {
-            // Check if reported currentMa is single-cell (halved) vs already pack-equivalent by comparing with VBUS power
-            if (usbInputWatts != null && usbInputWatts > 8.0 && deliveredWatts > 2.0 && usbInputWatts / deliveredWatts > 1.75) {
+        if (isCharging && !isFull && percentage < 85 && isDualCell && !is2SPackVoltage && voltageV < 5.5) {
+            if (usbInputWatts != null && usbInputWatts > 12.0 && deliveredWatts > 2.0 && usbInputWatts / deliveredWatts > 1.75) {
                 deliveredWatts *= 2.0
                 currentMa *= 2.0
             }
@@ -896,6 +926,9 @@ object ToolerPowerTelemetryEngine {
 
     /**
      * Pure testable hardware capacity arbitration logic.
+     * Prioritizes true OEM design sources (kernel BMS design, Android PowerProfile,
+     * verified model profile, kernel charge_full) and NEVER lets noisy partial-SOC
+     * ChargeCounter division or over-broad dual-cell doubling inflate real mAh.
      */
     fun arbitrateDesignCapacity(
         sysfsDesignMahRaw: Int?,
@@ -914,38 +947,46 @@ object ToolerPowerTelemetryEngine {
         val knownMah = knownSpec?.capacityMah?.takeIf { it in 1200..25_000 }
         var dualCell = (knownSpec?.isDualCell == true) || is2SPackVoltage || hasDualCellSysfs
 
-        // Determine if raw kernel/HAL readings are single-cell halves of a 2S pack
-        fun adjustDualCell(rawMah: Int?): Int? {
+        // Only double a genuine half-cell (<= 3550 mAh) when confirmed dual-cell AND no authoritative ref disproves it.
+        // Never double values > 3550 mAh (prevents 3700-4200 mAh single-cell or worn batteries turning into 7400-8400 mAh).
+        fun adjustDualCell(rawMah: Int?, allowHeuristicDual: Boolean): Int? {
             if (rawMah == null || rawMah <= 0) return null
-            val refMah = powerProfileMah?.roundToInt() ?: knownMah
-            if (refMah != null && rawMah in 1200..4500) {
+            val refMah = knownMah ?: powerProfileMah?.roundToInt()?.takeIf { it > 2200 }
+            if (refMah != null && rawMah in 1200..3600) {
                 val ratio = refMah.toDouble() / rawMah.toDouble()
-                if (ratio in 1.72..2.28) {
+                if (ratio in 1.82..2.18) {
+                    dualCell = true
+                    return rawMah * 2
+                }
+                // Authoritative ref says ~1x capacity -> already combined total pack!
+                if (ratio in 0.72..1.35) {
+                    return rawMah
+                }
+            }
+            if (allowHeuristicDual && (is2SPackVoltage || hasDualCellSysfs || knownSpec?.isDualCell == true) && rawMah in 1400..3550) {
+                if (refMah == null || refMah >= rawMah * 1.6) {
                     dualCell = true
                     return rawMah * 2
                 }
             }
-            if ((is2SPackVoltage || hasDualCellSysfs || knownSpec?.isDualCell == true) && rawMah in 1200..4200) {
-                dualCell = true
-                return rawMah * 2
-            }
-            if (rawMah in 1100..2199 && (dualCell || (knownMah ?: 0) >= 3800 || (powerProfileMah ?: 0.0) >= 3800.0)) {
-                dualCell = true
-                return rawMah * 2
-            }
             return rawMah
         }
 
-        val sysfsDesignMah = adjustDualCell(sysfsDesignMahRaw)
-        val sysfsFullMah = adjustDualCell(sysfsFullMahRaw)
-        val ccMah = adjustDualCell(chargeCounterFullMahRaw) ?: adjustDualCell(energyCounterFullMahRaw)
+        val sysfsDesignMah = adjustDualCell(sysfsDesignMahRaw, allowHeuristicDual = true)
+        val sysfsFullMah = adjustDualCell(sysfsFullMahRaw, allowHeuristicDual = true)
+        // Never blindly 2x-inflate noisy ChargeCounter/EnergyCounter estimates unless an authoritative ref proves 1/2-cell
+        val ccMah = adjustDualCell(chargeCounterFullMahRaw, allowHeuristicDual = is2SPackVoltage || hasDualCellSysfs)
+            ?: adjustDualCell(energyCounterFullMahRaw, allowHeuristicDual = is2SPackVoltage || hasDualCellSysfs)
 
         // 1. Kernel Sysfs Design Capacity (highest hardware fidelity when readable)
         if (sysfsDesignMah != null && sysfsDesignMah in 1500..25_000) {
-            // Sanity check against live ChargeCounter in case sysfs reported 1-cell on an unrecognized 2S phone
-            if (percentage >= 20 && ccMah != null) {
-                val ratio = ccMah.toDouble() / sysfsDesignMah.toDouble()
-                if (ratio in 1.72..2.28) {
+            val ppInt = powerProfileMah?.roundToInt()?.takeIf { it > 2200 }
+            // Catch unrecognized 2S single-cell sysfs only when confirmed by 2x PowerProfile / knownMah / physical stored charge
+            if (sysfsDesignMah in 1400..3550) {
+                val physicalDoubled = minPossiblePackMah != null && minPossiblePackMah > sysfsDesignMah * 1.15
+                val refIs2x = (ppInt != null && ppInt.toDouble() / sysfsDesignMah.toDouble() in 1.82..2.18) ||
+                    (knownMah != null && knownMah.toDouble() / sysfsDesignMah.toDouble() in 1.82..2.18)
+                if (refIs2x || (physicalDoubled && (is2SPackVoltage || hasDualCellSysfs))) {
                     dualCell = true
                     return CapacityResolution(
                         designMah = sysfsDesignMah * 2,
@@ -955,38 +996,25 @@ object ToolerPowerTelemetryEngine {
                         dualCellDetected = true
                     )
                 }
-                if (ccMah > sysfsDesignMah * 1.25 || (minPossiblePackMah != null && minPossiblePackMah > sysfsDesignMah * 1.05)) {
-                    // Kernel design file appears stale/incorrect for this battery pack; prefer higher-agreement source
-                    val ppInt = powerProfileMah?.roundToInt()
-                    if (ppInt != null && ppInt > sysfsDesignMah * 1.15 && ccMah <= ppInt * 1.15) {
-                        return CapacityResolution(
-                            designMah = ppInt,
-                            source = "Android PowerProfile",
-                            sysfsFullMah = sysfsFullMah,
-                            chargeCounterFullMah = ccMah,
-                            dualCellDetected = dualCell
-                        )
-                    }
-                    if (knownMah != null && knownMah > sysfsDesignMah * 1.15 && ccMah <= knownMah * 1.15) {
-                        return CapacityResolution(
-                            designMah = knownMah,
-                            source = "Verified Hardware Profile",
-                            sysfsFullMah = sysfsFullMah,
-                            chargeCounterFullMah = ccMah,
-                            dualCellDetected = dualCell
-                        )
-                    }
-                    if (ccMah in 1500..25_000) {
-                        val stabilizedCc = ((ccMah + 5) / 10) * 10
-                        return CapacityResolution(
-                            designMah = stabilizedCc,
-                            source = "Android ChargeCounter Telemetry",
-                            sysfsFullMah = sysfsFullMah,
-                            chargeCounterFullMah = ccMah,
-                            dualCellDetected = dualCell
-                        )
-                    }
-                }
+            }
+            // Reject implausible sub-gauge sysfs outliers when contradicted by PowerProfile & physical charge
+            if (ppInt != null && sysfsDesignMah > ppInt * 1.45 && (minPossiblePackMah == null || minPossiblePackMah <= ppInt * 1.05)) {
+                return CapacityResolution(
+                    designMah = ppInt,
+                    source = "Android PowerProfile",
+                    sysfsFullMah = sysfsFullMah,
+                    chargeCounterFullMah = ccMah,
+                    dualCellDetected = dualCell
+                )
+            }
+            if (ppInt != null && sysfsDesignMah < 2200 && ppInt >= 3000) {
+                return CapacityResolution(
+                    designMah = ppInt,
+                    source = "Android PowerProfile",
+                    sysfsFullMah = sysfsFullMah,
+                    chargeCounterFullMah = ccMah,
+                    dualCellDetected = dualCell
+                )
             }
             return CapacityResolution(
                 designMah = sysfsDesignMah,
@@ -997,14 +1025,15 @@ object ToolerPowerTelemetryEngine {
             )
         }
 
-        // 2. Android Framework PowerProfile (verified against live ChargeCounter so stale OEM XMLs can't lie)
-        if (powerProfileMah != null) {
+        // 2. Android Framework PowerProfile (ignore AOSP <= 2200 placeholder; never let partial ChargeCounter override upward)
+        if (powerProfileMah != null && powerProfileMah > 2200.0) {
             val ppInt = powerProfileMah.roundToInt()
-            val contradictedByMin = minPossiblePackMah != null && minPossiblePackMah > ppInt * 1.05
-            val contradictedByCc = percentage >= 20 && ccMah != null && ccMah > ppInt * 1.15
-            if (contradictedByMin || contradictedByCc) {
-                // Check if PowerProfile stored single-cell capacity on a 2S phone
-                if (ccMah != null && ppInt in 1500..4500 && ccMah.toDouble() / ppInt.toDouble() in 1.72..2.28) {
+            // Physical proof only: raw currently-stored mAh (not divided by %) exceeds PowerProfile
+            val contradictedByPhysicalMin = minPossiblePackMah != null && minPossiblePackMah > ppInt * 1.08
+            val contradictedByFullSysfs = sysfsFullMah != null && sysfsFullMah > ppInt * 1.12 && sysfsFullMah <= 15_000
+
+            if (ppInt in 1500..3550 && ((is2SPackVoltage || hasDualCellSysfs || knownSpec?.isDualCell == true) || contradictedByPhysicalMin)) {
+                if (knownMah == null || knownMah >= ppInt * 1.7) {
                     dualCell = true
                     return CapacityResolution(
                         designMah = ppInt * 2,
@@ -1014,8 +1043,10 @@ object ToolerPowerTelemetryEngine {
                         dualCellDetected = true
                     )
                 }
-                // Stale/wrong OEM PowerProfile (e.g., 5000 XML on a 7000 mAh SKU): trust knownSpec if consistent or live ChargeCounter
-                if (knownMah != null && (ccMah == null || ccMah <= knownMah * 1.15)) {
+            }
+
+            if (contradictedByPhysicalMin || contradictedByFullSysfs) {
+                if (knownMah != null && (minPossiblePackMah == null || minPossiblePackMah <= knownMah * 1.08)) {
                     return CapacityResolution(
                         designMah = knownMah,
                         source = "Verified Hardware Profile",
@@ -1033,7 +1064,7 @@ object ToolerPowerTelemetryEngine {
                         dualCellDetected = dualCell
                     )
                 }
-                if (ccMah != null && ccMah in 1500..25_000) {
+                if (percentage >= 80 && ccMah != null && ccMah in 1500..15_000) {
                     val stabilizedCc = ((ccMah + 5) / 10) * 10
                     return CapacityResolution(
                         designMah = stabilizedCc,
@@ -1044,6 +1075,7 @@ object ToolerPowerTelemetryEngine {
                     )
                 }
             }
+
             return CapacityResolution(
                 designMah = ppInt,
                 source = "Android PowerProfile",
@@ -1053,11 +1085,10 @@ object ToolerPowerTelemetryEngine {
             )
         }
 
-        // 3. Exact Hardware Profile (only explicitly matched SKUs, verified against live ChargeCounter)
+        // 3. Exact Hardware Profile (only explicitly matched SKUs)
         if (knownMah != null) {
-            val contradictedByCc = percentage >= 20 && ccMah != null && ccMah > knownMah * 1.15
-            val contradictedByMin = minPossiblePackMah != null && minPossiblePackMah > knownMah * 1.05
-            if (!contradictedByCc && !contradictedByMin) {
+            val contradictedByMin = minPossiblePackMah != null && minPossiblePackMah > knownMah * 1.08
+            if (!contradictedByMin) {
                 return CapacityResolution(
                     designMah = knownMah,
                     source = "Verified Hardware Profile",
@@ -1079,9 +1110,9 @@ object ToolerPowerTelemetryEngine {
             )
         }
 
-        // 5. Live Android BatteryManager ChargeCounter / EnergyCounter
-        if (ccMah != null && ccMah in 1500..25_000) {
-            val stabilizedCc = ((ccMah + 5) / 10) * 10
+        // 5. High-SOC Android BatteryManager ChargeCounter / EnergyCounter (only trusted when percentage >= 45% to prevent SOC division inflation)
+        if (percentage >= 45 && ccMah != null && ccMah in 1500..15_000) {
+            val stabilizedCc = ((ccMah + 25) / 50) * 50
             return CapacityResolution(
                 designMah = stabilizedCc,
                 source = "Android ChargeCounter Telemetry",
@@ -1091,7 +1122,7 @@ object ToolerPowerTelemetryEngine {
             )
         }
 
-        // 6. Last-resort fallback ONLY if all hardware/OS/exact sources failed
+        // 6. Last-resort fallback ONLY if all hardware/OS/exact sources failed (triggers Online Datasheet lookup in Flutter UI)
         return CapacityResolution(
             designMah = 5000,
             source = "Generic Fallback (Hardware Locked)",
@@ -1124,7 +1155,8 @@ object ToolerPowerTelemetryEngine {
         for (dir in batteryDirs) {
             for (fileName in designFiles) {
                 val raw = readSysfsLong(File(dir, fileName).path) ?: continue
-                val mah = normalizeRawCapacityToMah(raw)
+                val allowDeci = fileName in listOf("fg_fullcapnom", "fullcapnom", "batt_full_capacity")
+                val mah = normalizeRawCapacityToMah(raw, allowDeciMah = allowDeci)
                 if (mah != null) {
                     sysfsDesignMah = mah
                     sysfsDesignNode = "${dir.name}/$fileName"
@@ -1152,7 +1184,8 @@ object ToolerPowerTelemetryEngine {
         for (dir in batteryDirs) {
             for (fileName in fullFiles) {
                 val raw = readSysfsLong(File(dir, fileName).path) ?: continue
-                val mah = normalizeRawCapacityToMah(raw)
+                val allowDeci = fileName in listOf("fg_fullcap", "fullcap", "batt_fcc")
+                val mah = normalizeRawCapacityToMah(raw, allowDeciMah = allowDeci)
                 if (mah != null) {
                     sysfsFullMah = mah
                     break
@@ -1176,7 +1209,7 @@ object ToolerPowerTelemetryEngine {
             }
             if (remainingMah > 0.0) {
                 minPossiblePackMah = remainingMah.roundToInt()
-                if (percentage >= 12) {
+                if (percentage >= 45) {
                     val est = (remainingMah / (percentage / 100.0)).roundToInt()
                     if (est in 1200..25_000) {
                         chargeCounterFullMah = est
@@ -1186,7 +1219,7 @@ object ToolerPowerTelemetryEngine {
         } catch (_: Exception) {}
 
         var energyCounterFullMah: Int? = null
-        if (chargeCounterFullMah == null && percentage >= 12) {
+        if (chargeCounterFullMah == null && percentage >= 45) {
             try {
                 val energyNwh = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER)
                 if (energyNwh != Long.MIN_VALUE && energyNwh > 1_000_000_000L) {
@@ -1272,13 +1305,17 @@ object ToolerPowerTelemetryEngine {
     }
 
     /**
-     * Normalizes raw capacity values across µAh, mAh, and 0.1mAh kernel units.
+     * Normalizes raw capacity values across µAh, mAh, and vendor 0.1mAh kernel units,
+     * rejecting common invalid fuel-gauge register sentinels (0xFFFF, 0x7FFF).
      */
-    fun normalizeRawCapacityToMah(raw: Long): Int? {
+    fun normalizeRawCapacityToMah(raw: Long, allowDeciMah: Boolean = false): Int? {
+        if (raw == 65535L || raw == 65534L || raw == 32767L || raw == 32768L || raw == 131070L) {
+            return null
+        }
         return when {
             raw in 1_000_000L..25_000_000L -> (raw / 1000.0).roundToInt()
             raw in 1_000L..25_000L -> raw.toInt()
-            raw in 25_001L..150_000L -> (raw / 10.0).roundToInt().takeIf { it in 2500..15_000 }
+            allowDeciMah && raw in 25_001L..150_000L -> (raw / 10.0).roundToInt().takeIf { it in 2500..15_000 }
             else -> null
         }
     }
@@ -1295,9 +1332,14 @@ object ToolerPowerTelemetryEngine {
 
     /**
      * Normalizes current across µA, mA, and nA kernel/HAL variations without discarding
-     * valid slow-USB currents or high-load discharge spikes.
+     * valid slow-USB currents or misclassifying µA trickle/idle draw as multi-amp loads.
      */
-    fun normalizeCurrentToMa(raw: Double?, isCharging: Boolean, isFull: Boolean): Double? {
+    fun normalizeCurrentToMa(
+        raw: Double?,
+        isCharging: Boolean,
+        isFull: Boolean,
+        preferMicroAmps: Boolean = false
+    ): Double? {
         if (raw == null || raw.isNaN() || raw == 0.0) return null
         val absVal = abs(raw)
         if (absVal >= 2_147_000_000.0) return null // Int.MIN_VALUE sentinel
@@ -1306,12 +1348,14 @@ object ToolerPowerTelemetryEngine {
             absVal >= 25_000_000.0 -> absVal / 1_000_000.0 // nA
             absVal >= 15_000.0 -> absVal / 1000.0          // µA (15 mA .. 25,000 mA)
             absVal >= 1000.0 -> {
-                // At 100% full trickle, 1000..14999 is usually µA (1-15mA trickle), not 1-15A!
-                if (isFull) absVal / 1000.0 else absVal
+                when {
+                    isFull || preferMicroAmps -> absVal / 1000.0
+                    !isCharging && absVal > 3500.0 -> absVal / 1000.0 // Discharging phone never draws > 3.5A; value is in µA
+                    else -> absVal
+                }
             }
             absVal >= 40.0 -> {
-                // Active phone screen-on draw/charge 40..999 mA (never 0.04 mA!)
-                absVal
+                if (preferMicroAmps) (absVal / 1000.0).takeIf { it >= 2.0 } ?: absVal else absVal
             }
             isCharging && isFull && absVal >= 5.0 -> absVal
             else -> return null

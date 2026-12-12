@@ -891,7 +891,7 @@ class _PowerScreenState extends State<PowerScreen>
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Ampere',
+                              _isCurrentEstimated ? 'Ampere (Est)' : 'Ampere',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
@@ -941,7 +941,7 @@ class _PowerScreenState extends State<PowerScreen>
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Watt',
+                              _isCurrentEstimated ? 'Watt (Est)' : 'Watt',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,

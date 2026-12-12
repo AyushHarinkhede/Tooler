@@ -4,5 +4,8 @@
     <files-path name="internal_updates" path="updates/" />
     <files-path name="saved_qr" path="saved_qr/" />
     <cache-path name="shared_qr" path="shared_qr/" />
+    <cache-path name="vault_export" path="vault_export/" />
+    <cache-path name="vault_share" path="vault_share/" />
+    <cache-path name="vault_apk_install" path="vault_apk_install/" />
     <external-path name="external_downloads" path="Download/" />
 </paths>

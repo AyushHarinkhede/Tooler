@@ -145,8 +145,8 @@ object ToolerHardwareSpecsHelper {
             }
         }
 
-        // 3c. Android ChargeCounter calibration (supports single-cell & dual-cell series packs)
-        if (currentFullMah <= 0 && preResolvedChargeCounterMah != null) {
+        // 3c. Android ChargeCounter calibration (only reliable near full charge >= 88% so partial-SOC curves don't fabricate wear)
+        if (currentFullMah <= 0 && pct >= 88 && preResolvedChargeCounterMah != null) {
             val matched = matchPlausibleMah(preResolvedChargeCounterMah, designMah, isDualPack)
             if (matched != null) {
                 currentFullMah = matched.first
@@ -159,11 +159,11 @@ object ToolerHardwareSpecsHelper {
                 }
             }
         }
-        if (currentFullMah <= 0 && pct in 15..100) {
+        if (currentFullMah <= 0 && pct >= 88) {
             try {
                 val ccUah = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
                 val remMah = when {
-                    ccUah != Int.MIN_VALUE && ccUah > 100_000 -> ccUah / 1000.0
+                    ccUah != Int.MIN_VALUE && ccRawIsUah(ccUah) -> ccUah / 1000.0
                     ccUah in 500..25_000 -> ccUah.toDouble()
                     else -> 0.0
                 }
@@ -182,8 +182,8 @@ object ToolerHardwareSpecsHelper {
             } catch (_: Exception) {}
         }
 
-        // 3d. EnergyCounter nWh calibration fallback
-        if (currentFullMah <= 0 && pct in 15..100) {
+        // 3d. EnergyCounter nWh calibration fallback (only near full charge >= 88%)
+        if (currentFullMah <= 0 && pct >= 88) {
             try {
                 val energyNwh = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER)
                 if (energyNwh != Long.MIN_VALUE && energyNwh > 1_000_000_000L) {
@@ -211,7 +211,7 @@ object ToolerHardwareSpecsHelper {
 
         val clampedCurrentMah = currentFullMah.coerceIn(
             (designMah * 0.50).roundToInt(),
-            (designMah * 1.03).roundToInt()
+            designMah
         )
         val healthPct = if (designMah > 0) {
             ((clampedCurrentMah.toDouble() / designMah.toDouble()) * 100.0)
@@ -251,27 +251,28 @@ object ToolerHardwareSpecsHelper {
         outData["cyclesRemaining"] = cyclesRemaining
     }
 
+    private fun ccRawIsUah(ccRaw: Int): Boolean = ccRaw > 100_000
+
     private fun matchPlausibleMah(
         estMah: Int,
         designMah: Int,
         isDualCell: Boolean
     ): Pair<Int, Boolean>? {
         val minSingle = (designMah * 0.55).roundToInt()
-        val maxSingle = (designMah * 1.05).roundToInt()
+        val maxSingle = (designMah * 1.02).roundToInt()
         if (estMah in minSingle..maxSingle) {
             return estMah to false
         }
         val doubled = estMah * 2
-        if (isDualCell) {
-            val minDual = (designMah * 0.60).roundToInt()
-            val maxDual = (designMah * 1.05).roundToInt()
+        if (isDualCell && estMah <= (designMah * 0.54).roundToInt()) {
+            val minDual = (designMah * 0.65).roundToInt()
+            val maxDual = (designMah * 1.02).roundToInt()
             if (doubled in minDual..maxDual) {
                 return doubled to true
             }
-        } else if (designMah >= 4400) {
-            // Only double an unrecognized pack if estMah is genuinely ~half of designMah (0.38..0.525x)
+        } else if (designMah >= 4400 && estMah <= (designMah * 0.525).roundToInt()) {
             val minDual = (designMah * 0.76).roundToInt()
-            val maxDual = (designMah * 1.05).roundToInt()
+            val maxDual = (designMah * 1.02).roundToInt()
             if (doubled in minDual..maxDual) {
                 return doubled to true
             }

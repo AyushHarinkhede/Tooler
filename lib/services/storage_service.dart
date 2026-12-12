@@ -54,6 +54,17 @@ class StorageService {
   static const String keyNfcTasks = 'tooler_nfc_tasks_v1';
   static const String keyIrSavedRemotes = 'tooler_ir_saved_remotes_v1';
   static const String keyIrBackendConfig = 'tooler_ir_backend_config_v1';
+  static const String keyOnboardingCompleted = 'tooler_onboarding_completed_v1';
+
+  Future<bool> loadOnboardingCompleted() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(keyOnboardingCompleted) ?? false;
+  }
+
+  Future<void> setOnboardingCompleted(bool completed) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(keyOnboardingCompleted, completed);
+  }
 
   Future<bool> loadTamperProtection() async {
     final prefs = await SharedPreferences.getInstance();

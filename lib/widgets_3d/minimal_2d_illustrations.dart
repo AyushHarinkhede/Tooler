@@ -630,6 +630,10 @@ class _IllustrationPainter extends CustomPainter {
       case 'remote':
         _drawIrRemote(canvas, w, h, p, fillAccent);
         break;
+      case 'secure_folder':
+      case 'vault':
+        _drawSecureFolder(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1681,6 +1685,50 @@ class _IllustrationPainter extends CustomPainter {
     // Bottom keypad bars
     canvas.drawLine(Offset(w * 0.40, h * 0.76), Offset(w * 0.46, h * 0.76), p);
     canvas.drawLine(Offset(w * 0.54, h * 0.76), Offset(w * 0.60, h * 0.76), p);
+  }
+
+  void _drawSecureFolder(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    // Sleek armored folder body with subtle accent fill tint
+    final folder = Path()
+      ..moveTo(w * 0.16, h * 0.24)
+      ..lineTo(w * 0.42, h * 0.24)
+      ..lineTo(w * 0.50, h * 0.33)
+      ..lineTo(w * 0.84, h * 0.33)
+      ..lineTo(w * 0.84, h * 0.78)
+      ..lineTo(w * 0.16, h * 0.78)
+      ..close();
+
+    final softTint = Paint()
+      ..color = fill.color.withValues(alpha: isDark ? 0.24 : 0.15)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(folder, softTint);
+    canvas.drawPath(folder, p);
+
+    // Padlock shackle centered inside folder
+    final shackle = Rect.fromCenter(
+      center: Offset(w * 0.50, h * 0.49),
+      width: w * 0.20,
+      height: h * 0.20,
+    );
+    canvas.drawArc(shackle, math.pi, math.pi, false, p);
+
+    // Padlock body in accent fill
+    final lockBody = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(w * 0.50, h * 0.59),
+        width: w * 0.28,
+        height: h * 0.20,
+      ),
+      Radius.circular(w * 0.05),
+    );
+    canvas.drawRRect(lockBody, fill);
+    canvas.drawRRect(lockBody, p);
+
+    // Keyhole glint dot
+    final holePaint = Paint()
+      ..color = isDark ? const Color(0xFF18181B) : Colors.white
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(Offset(w * 0.50, h * 0.58), w * 0.032, holePaint);
   }
 
   @override

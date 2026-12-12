@@ -35,6 +35,7 @@ import 'table_screen.dart';
 import 'qr_scan_screen.dart';
 import 'clone_screen.dart';
 import 'ir_remote_screen.dart';
+import 'secure_folder_screen.dart';
 
 /// Direct Transparent Home Screen Floating Hover Page launched by Android Widgets.
 /// Floats directly on top of the user's phone Home Screen / Wallpaper without
@@ -334,6 +335,13 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           subtitle: 'Fake Call & Direct Message Notification Assign',
           tag: 'Simulator',
           child: CloneScreen(theme: t),
+        );
+      case 'secure_folder':
+        return _PopupToolMeta(
+          title: 'Secure Folder',
+          subtitle: 'AES-256 Vault • Scramble PIN, Fingerprint & Media Locker',
+          tag: 'Vault',
+          child: SecureFolderScreen(theme: t),
         );
       default:
         return _PopupToolMeta(

@@ -9,6 +9,7 @@ import 'services/sound_service.dart';
 import 'services/tooler_input_service.dart';
 import 'screens/home_screen.dart';
 import 'screens/widget_popup_screen.dart';
+import 'screens/welcome_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -70,42 +71,44 @@ class ToolerApp extends StatefulWidget {
   State<ToolerApp> createState() => _ToolerAppState();
 }
 
-class _ToolerAppState extends State<ToolerApp> with WidgetsBindingObserver {
+class _ToolerAppState extends State<ToolerApp> {
   late StationeryTheme _currentTheme;
+  bool _showOnboarding = false;
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _currentTheme = widget.initialTheme ??
         StationeryTheme(widget.initialThemeMode ?? StationeryThemeMode.classicDoodle);
     ToolerPointerBridge.syncTheme(_currentTheme);
+    _checkOnboardingStatus();
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _currentTheme.useMaterialYou) {
-      _refreshSystemMaterialYou();
-    }
-  }
-
-  Future<void> _refreshSystemMaterialYou() async {
-    final refreshed = await StorageService().loadTheme();
-    if (!mounted) return;
-    if (refreshed.primary.toARGB32() != _currentTheme.primary.toARGB32() ||
-        refreshed.bg.toARGB32() != _currentTheme.bg.toARGB32() ||
-        refreshed.useMaterialYou != _currentTheme.useMaterialYou) {
-      _applySystemUiStyle(refreshed.isDark);
+  Future<void> _checkOnboardingStatus() async {
+    // Skip onboarding if launched via widget popup
+    if (widget.popupToolId != null && widget.popupToolId!.isNotEmpty) {
       setState(() {
-        _currentTheme = refreshed;
+        _showOnboarding = false;
+        _isLoading = false;
       });
+      return;
     }
+
+    final completed = await StorageService().loadOnboardingCompleted();
+    if (!mounted) return;
+    setState(() {
+      _showOnboarding = !completed;
+      _isLoading = false;
+    });
+  }
+
+  void _onOnboardingComplete(StationeryTheme theme) {
+    setState(() {
+      _currentTheme = theme;
+      _showOnboarding = false;
+    });
+    ToolerPointerBridge.syncTheme(_currentTheme);
   }
 
   void _onThemeChanged(StationeryThemeMode mode) async {
@@ -145,6 +148,30 @@ class _ToolerAppState extends State<ToolerApp> with WidgetsBindingObserver {
         brightness: isDark ? Brightness.dark : Brightness.light,
       ),
     );
+
+    if (_isLoading) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: themeData,
+        home: Scaffold(
+          backgroundColor: _currentTheme.bg,
+          body: Center(
+            child: CircularProgressIndicator(color: _currentTheme.primary),
+          ),
+        ),
+      );
+    }
+
+    if (_showOnboarding) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: themeData,
+        home: WelcomeScreen(
+          initialTheme: _currentTheme,
+          onOnboardingComplete: _onOnboardingComplete,
+        ),
+      );
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,

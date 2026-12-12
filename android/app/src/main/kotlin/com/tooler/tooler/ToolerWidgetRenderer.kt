@@ -819,6 +819,22 @@ object ToolerWidgetRenderer {
                 canvas.drawCircle(s * 0.61f, s * 0.49f, s * 0.07f, stroke)
                 canvas.drawArc(RectF(s * 0.49f, s * 0.59f, s * 0.73f, s * 0.76f), 180f, 180f, false, stroke)
             }
+            "secure_folder" -> {
+                // Armored folder outline + padlock shackle & keyhole dot
+                val folderPath = Path().apply {
+                    moveTo(s * 0.18f, s * 0.30f)
+                    lineTo(s * 0.42f, s * 0.30f)
+                    lineTo(s * 0.48f, s * 0.37f)
+                    lineTo(s * 0.82f, s * 0.37f)
+                    lineTo(s * 0.82f, s * 0.74f)
+                    lineTo(s * 0.18f, s * 0.74f)
+                    close()
+                }
+                canvas.drawPath(folderPath, stroke)
+                canvas.drawArc(RectF(s * 0.42f, s * 0.42f, s * 0.58f, s * 0.58f), 180f, 180f, false, accentStroke)
+                canvas.drawRoundRect(RectF(s * 0.38f, s * 0.50f, s * 0.62f, s * 0.67f), s * 0.04f, s * 0.04f, accentFill)
+                canvas.drawRoundRect(RectF(s * 0.38f, s * 0.50f, s * 0.62f, s * 0.67f), s * 0.04f, s * 0.04f, stroke)
+            }
             else -> {
                 canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.24f, accentFill)
             }

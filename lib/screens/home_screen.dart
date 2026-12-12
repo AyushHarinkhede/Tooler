@@ -53,6 +53,7 @@ import 'table_screen.dart';
 import 'qr_scan_screen.dart';
 import 'clone_screen.dart';
 import 'ir_remote_screen.dart';
+import 'secure_folder_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -111,6 +112,7 @@ class _HomeScreenState extends State<HomeScreen>
     'speed_test',
     'power',
     'security',
+    'secure_folder',
     'sizer',
     'counters',
     'number',
@@ -691,6 +693,28 @@ class _HomeScreenState extends State<HomeScreen>
           'zero byte', 'phantom files', 'blue knife', 'kill virus', 'suraksha', 'safai',
         ],
         'builder': (context) => SecurityScreen(theme: widget.theme),
+      },
+      {
+        'id': 'secure_folder',
+        'title': 'Secure Folder',
+        'subtitle': 'AES-256 Vault • Scramble PIN, Fingerprint & Media Locker',
+        'category': 'Time & Tasks',
+        'tag': 'AES Vault',
+        'iconType': 'secure_folder',
+        'isFeatured': true,
+        'features': [
+          {'name': 'Hardware Keystore AES-256-GCM Vault', 'desc': 'Encrypts every file & thumbnail in app-private storage invisible to system Gallery & Files'},
+          {'name': 'Scramble PIN & Ultra-Scramble + Fingerprint', 'desc': 'CSPRNG randomizes 0–9 digit positions on every unlock or tap plus hardware BiometricPrompt'},
+          {'name': 'Photos, Videos, Audio, Docs & Apps', 'desc': 'Hide & stream encrypted videos/audio, RAM-render PDFs, write secret notes, and backup APKs'},
+          {'name': 'Screenshot Shield, Shake & Auto-Lock', 'desc': 'Blocks screenshots & Recents snapshots via FLAG_SECURE and wipes RAM keys on lock/background'},
+        ],
+        'keywords': [
+          'secure folder', 'vault', 'hide photos', 'hide videos', 'hide audio', 'hide apps',
+          'hide documents', 'private folder', 'locker', 'app lock', 'scramble pin',
+          'scramble password', 'fingerprint lock', 'pin lock', 'encryption', 'aes',
+          'secret folder', 'secret note', 'chupana', 'gupt', 'tijori', 'lock',
+        ],
+        'builder': (context) => SecureFolderScreen(theme: widget.theme),
       },
       {
         'id': 'sizer',

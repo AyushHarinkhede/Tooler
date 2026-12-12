@@ -83,6 +83,8 @@ open class MainActivity : FlutterActivity() {
     private val POINTER_CHANNEL = "com.tooler.tooler/pointer"
     private val IR_CHANNEL = "com.tooler.tooler/ir_remote"
     private val IR_EVENTS_CHANNEL = "com.tooler.tooler/ir_remote_events"
+    private val SECURE_VAULT_CHANNEL = "com.tooler.tooler/secure_vault"
+    private val SECURE_VAULT_EVENTS_CHANNEL = "com.tooler.tooler/secure_vault_events"
 
     companion object {
         @Volatile
@@ -102,6 +104,7 @@ open class MainActivity : FlutterActivity() {
     private var qrEngine: ToolerQrEngine? = null
     private var irEngine: ToolerIrEngine? = null
     private var wirelessRemoteEngine: ToolerWirelessRemoteEngine? = null
+    private var secureVaultEngine: ToolerSecureVaultEngine? = null
     private var mousePointerManager: ToolerMousePointerManager? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingBtPermResult: MethodChannel.Result? = null
@@ -299,6 +302,9 @@ open class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (secureVaultEngine?.handleActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
         if (qrEngine?.handleActivityResult(requestCode, resultCode, data) == true) {
             return
         }
@@ -418,6 +424,9 @@ open class MainActivity : FlutterActivity() {
         enableTrueFullScreenEdgeToEdge()
         enableHighRefreshRate()
         try {
+            secureVaultEngine?.onAppResumed()
+        } catch (_: Throwable) {}
+        try {
             appUpdater?.onActivityResumed()
         } catch (_: Throwable) {}
         uiMainHandler.postDelayed({
@@ -444,6 +453,7 @@ open class MainActivity : FlutterActivity() {
     override fun onPause() {
         isAppForeground = false
         try {
+            secureVaultEngine?.onAppPaused()
             nfcEngine?.stopSession()
             deviceTestEngine?.stopAll()
         } catch (_: Throwable) {}
@@ -2632,6 +2642,230 @@ open class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Native Encrypted Secure Folder Vault Engine (AES-256-GCM + Android Keystore + BiometricPrompt)
+        val vault = ToolerSecureVaultEngine(this, flutterEngine.renderer)
+        secureVaultEngine = vault
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, SECURE_VAULT_EVENTS_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    vault.eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    vault.eventSink = null
+                }
+            }
+        )
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SECURE_VAULT_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setScreenOpen" -> {
+                    val open = call.argument<Boolean>("open") ?: false
+                    vault.setScreenOpen(open)
+                    result.success(true)
+                }
+                "setWindowSecure" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: true
+                    vault.setWindowSecure(enabled)
+                    result.success(true)
+                }
+                "getStatus" -> result.success(vault.getStatus())
+                "setupVault" -> {
+                    val pin = call.argument<String>("pin") ?: ""
+                    val pinLength = call.argument<Int>("pinLength") ?: 4
+                    val scrambleEnabled = call.argument<Boolean>("scrambleEnabled") ?: true
+                    val scrambleEveryTap = call.argument<Boolean>("scrambleEveryTap") ?: false
+                    val biometricEnabled = call.argument<Boolean>("biometricEnabled") ?: false
+                    val autoPromptBiometric = call.argument<Boolean>("autoPromptBiometric") ?: true
+                    thread(isDaemon = true) {
+                        val res = vault.setupVault(
+                            pin = pin,
+                            pinLength = pinLength,
+                            scrambleEnabled = scrambleEnabled,
+                            scrambleEveryTap = scrambleEveryTap,
+                            biometricEnabled = biometricEnabled,
+                            autoPromptBiometric = autoPromptBiometric
+                        )
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "unlockWithPin" -> {
+                    val pin = call.argument<String>("pin") ?: ""
+                    thread(isDaemon = true) {
+                        val res = vault.unlockWithPin(pin)
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "authenticateBiometric" -> {
+                    vault.authenticateWithBiometrics { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "lockNow" -> {
+                    val reason = call.argument<String>("reason") ?: "manual"
+                    vault.lockNow(reason)
+                    result.success(true)
+                }
+                "changePin" -> {
+                    val currentPin = call.argument<String>("currentPin") ?: ""
+                    val newPin = call.argument<String>("newPin") ?: ""
+                    val newPinLength = call.argument<Int>("newPinLength") ?: newPin.length
+                    thread(isDaemon = true) {
+                        val res = vault.changePin(currentPin, newPin, newPinLength)
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "updateSettings" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val args = (call.arguments as? Map<String, Any?>) ?: emptyMap()
+                    thread(isDaemon = true) {
+                        val res = vault.updateSettings(args)
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "destroyVault" -> {
+                    thread(isDaemon = true) {
+                        val res = vault.destroyVault()
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "listItems" -> {
+                    thread(isDaemon = true) {
+                        val res = vault.listItems()
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "toggleStar" -> {
+                    val id = call.argument<String>("itemId") ?: ""
+                    result.success(vault.toggleStarItem(id))
+                }
+                "renameItem" -> {
+                    val id = call.argument<String>("itemId") ?: ""
+                    val newName = call.argument<String>("newName") ?: ""
+                    result.success(vault.renameItem(id, newName))
+                }
+                "pickFiles" -> {
+                    val cat = call.argument<String>("category") ?: "auto"
+                    vault.launchFilePicker(cat) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "importUris" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val uris = (call.argument<List<String>>("uris")) ?: emptyList()
+                    val cat = call.argument<String>("category") ?: "auto"
+                    val moveOrig = call.argument<Boolean>("moveOriginal") ?: false
+                    vault.importPickedUris(uris, cat, moveOrig) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "createEncryptedNote" -> {
+                    val title = call.argument<String>("title") ?: ""
+                    val body = call.argument<String>("body") ?: ""
+                    val ext = call.argument<String>("extension") ?: "txt"
+                    thread(isDaemon = true) {
+                        val res = vault.createEncryptedNote(title, body, ext)
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "getInstalledApps" -> {
+                    vault.getInstalledApps { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "importInstalledApps" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val pkgs = (call.argument<List<String>>("packages")) ?: emptyList()
+                    vault.importInstalledApps(pkgs) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "launchVaultedApp" -> {
+                    val pkg = call.argument<String>("packageName") ?: ""
+                    result.success(vault.launchVaultedApp(pkg))
+                }
+                "promptUninstallPublicApp" -> {
+                    val pkg = call.argument<String>("packageName") ?: ""
+                    result.success(vault.promptUninstallPublicApp(pkg))
+                }
+                "installVaultedApk" -> {
+                    val id = call.argument<String>("itemId") ?: ""
+                    vault.installVaultedApk(id) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "getThumbnailBytes" -> {
+                    val id = call.argument<String>("itemId") ?: ""
+                    vault.getThumbnailBytes(id) { bytes ->
+                        runOnUiThread { result.success(bytes) }
+                    }
+                }
+                "getDecryptedBytes" -> {
+                    val id = call.argument<String>("itemId") ?: ""
+                    val maxBytes = call.argument<Int>("maxBytes") ?: (48 * 1024 * 1024)
+                    vault.getDecryptedBytes(id, maxBytes) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "renderPdfPage" -> {
+                    val id = call.argument<String>("itemId") ?: ""
+                    val pageIdx = call.argument<Int>("pageIndex") ?: 0
+                    val widthPx = call.argument<Int>("widthPx") ?: 1080
+                    vault.renderPdfPage(id, pageIdx, widthPx) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "openMediaPlayer" -> {
+                    val id = call.argument<String>("itemId") ?: ""
+                    val isVideo = call.argument<Boolean>("isVideo") ?: false
+                    vault.openMediaPlayer(id, isVideo) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "toggleMediaPlayPause" -> result.success(vault.toggleMediaPlayPause())
+                "seekMedia" -> {
+                    val posMs = call.argument<Int>("positionMs") ?: 0
+                    result.success(vault.seekMedia(posMs))
+                }
+                "setMediaSpeed" -> {
+                    val speed = (call.argument<Double>("speed") ?: 1.0).toFloat()
+                    result.success(vault.setMediaSpeed(speed))
+                }
+                "setMediaMuted" -> {
+                    val muted = call.argument<Boolean>("muted") ?: false
+                    result.success(vault.setMediaMuted(muted))
+                }
+                "stopMediaPlayback" -> {
+                    vault.stopMediaPlayback()
+                    result.success(true)
+                }
+                "restoreItems" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val ids = (call.argument<List<String>>("itemIds")) ?: emptyList()
+                    val remove = call.argument<Boolean>("removeFromVault") ?: true
+                    vault.restoreItems(ids, remove) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "deleteItems" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val ids = (call.argument<List<String>>("itemIds")) ?: emptyList()
+                    thread(isDaemon = true) {
+                        val res = vault.deleteItems(ids)
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "shareItem" -> {
+                    val id = call.argument<String>("itemId") ?: ""
+                    vault.shareItem(id) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun unregisterClockBatteryReceiver() {
@@ -3225,6 +3459,10 @@ open class MainActivity : FlutterActivity() {
         try {
             wirelessRemoteEngine?.shutdown()
             wirelessRemoteEngine = null
+        } catch (_: Exception) {}
+        try {
+            secureVaultEngine?.onDestroy()
+            secureVaultEngine = null
         } catch (_: Exception) {}
         try {
             appUpdater?.dispose()

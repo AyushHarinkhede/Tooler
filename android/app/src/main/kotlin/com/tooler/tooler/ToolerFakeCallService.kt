@@ -21,6 +21,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import androidx.core.app.NotificationCompat
 import java.io.File
 import kotlin.math.abs
@@ -219,11 +222,18 @@ class ToolerFakeCallService : Service() {
 
         val dpBmp = ToolerCloneEngine.loadCircularAvatarBitmap(dpPath, callerName, accentHex, 192)
 
+        val declineLabel = SpannableString("Decline").apply {
+            setSpan(ForegroundColorSpan(Color.parseColor("#EF4444")), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val answerLabel = SpannableString("Answer").apply {
+            setSpan(ForegroundColorSpan(Color.parseColor("#16A34A")), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+
         val notifBuilder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_clone_call)
             .setLargeIcon(dpBmp)
             .setContentTitle(callerName)
-            .setContentText("Incoming call · $callerNumber · Tap for full screen")
+            .setContentText("Incoming call · $callerNumber")
             .setSubText(callerSubtitle)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -231,8 +241,8 @@ class ToolerFakeCallService : Service() {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(fullScreenPi)
-            .addAction(0, "Decline", declinePi)
-            .addAction(0, "Answer", answerPi)
+            .addAction(0, declineLabel, declinePi)
+            .addAction(0, answerLabel, answerPi)
 
         // Attach fullScreenIntent when locked/off or auto-fullscreen so lockscreen pops immediately,
         // while keeping OTHER_APP_OPEN strictly as a heads-up notification banner until tapped.

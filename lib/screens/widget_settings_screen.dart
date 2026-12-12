@@ -78,6 +78,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     {'id': 'age', 'title': 'Age Calc', 'iconType': 'age'},
     {'id': 'password', 'title': 'Password', 'iconType': 'password'},
     {'id': 'security', 'title': 'Security', 'iconType': 'security'},
+    {'id': 'secure_folder', 'title': 'Secure Folder', 'iconType': 'secure_folder'},
     {'id': 'browser', 'title': 'Browser', 'iconType': 'browser'},
     {'id': 'illustrations', 'title': 'Studio', 'iconType': 'illustrations'},
   ];
