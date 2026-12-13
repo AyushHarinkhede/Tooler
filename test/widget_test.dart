@@ -26,6 +26,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
 
     expect(find.text('Welcome to'), findsOneWidget);
+    debugDumpApp();
     expect(find.text('Your Complete School Stationery Toolkit'), findsNothing);
 
     await tester.tap(find.text('Get Started'));
