@@ -172,13 +172,13 @@ class _RestartConfirmationDialogState
 class SettingsScreen extends StatefulWidget {
   final StationeryTheme theme;
   final Function(StationeryThemeMode mode) onThemeChanged;
-  final Future<void> Function() onRestartToWelcome;
+  final Future<void> Function()? onRestartToWelcome;
 
   const SettingsScreen({
     super.key,
     required this.theme,
     required this.onThemeChanged,
-    required this.onRestartToWelcome,
+    this.onRestartToWelcome,
   });
 
   @override
@@ -788,7 +788,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
     if (confirmed != true || !mounted) return;
     Navigator.of(context).pop();
-    await widget.onRestartToWelcome();
+    if (widget.onRestartToWelcome != null) {
+      await widget.onRestartToWelcome!();
+    } else {
+      await StorageService().setOnboardingCompleted(false);
+    }
   }
 
   @override

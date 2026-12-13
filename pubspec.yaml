@@ -1,9 +1,9 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.67+43006
+version: 1.0.68+43007
 # Use a single plain-text line keyed by build number for the in-app updater.
-tooler_release_notes_43006: Cleaned Android Files stale-APK MediaStore sync, restored consistent release signing for Tooler.apk, and added full open-source docs & templates.
+tooler_release_notes_43007: New 5-step welcome onboarding & Home UI redesign, Fake Call simulation badges, guaranteed Android Files APK visibility via MediaStore, and updated Tooler.apk.
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

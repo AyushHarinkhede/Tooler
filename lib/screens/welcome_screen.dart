@@ -164,47 +164,47 @@ class _WelcomeScreenState extends State<WelcomeScreen>
         return;
       }
 
-    Permission permission;
-    switch (key) {
-      case 'Camera':
-        permission = Permission.camera;
-        break;
-      case 'Microphone':
-        permission = Permission.microphone;
-        break;
-      case 'Storage':
-        permission = Permission.storage;
-        break;
-      case 'Location':
-        permission = Permission.location;
-        break;
-      case 'Notifications':
-        permission = Permission.notification;
-        break;
-      case 'Activity':
-        permission = Permission.activityRecognition;
-        break;
-      case 'Bluetooth':
-        permission = Permission.bluetoothConnect;
-        break;
-      case 'Phone':
-        permission = Permission.phone;
-        break;
-      case 'Display over apps':
-        permission = Permission.systemAlertWindow;
-        break;
-      case 'Exact alarms':
-        permission = Permission.scheduleExactAlarm;
-        break;
-      case 'Install updates':
-        permission = Permission.requestInstallPackages;
-        break;
-      case 'Background use':
-        permission = Permission.ignoreBatteryOptimizations;
-        break;
-      default:
-        return;
-    }
+      Permission permission;
+      switch (key) {
+        case 'Camera':
+          permission = Permission.camera;
+          break;
+        case 'Microphone':
+          permission = Permission.microphone;
+          break;
+        case 'Storage':
+          permission = Permission.storage;
+          break;
+        case 'Location':
+          permission = Permission.location;
+          break;
+        case 'Notifications':
+          permission = Permission.notification;
+          break;
+        case 'Activity':
+          permission = Permission.activityRecognition;
+          break;
+        case 'Bluetooth':
+          permission = Permission.bluetoothConnect;
+          break;
+        case 'Phone':
+          permission = Permission.phone;
+          break;
+        case 'Display over apps':
+          permission = Permission.systemAlertWindow;
+          break;
+        case 'Exact alarms':
+          permission = Permission.scheduleExactAlarm;
+          break;
+        case 'Install updates':
+          permission = Permission.requestInstallPackages;
+          break;
+        case 'Background use':
+          permission = Permission.ignoreBatteryOptimizations;
+          break;
+        default:
+          return;
+      }
 
       await permission.request();
       await _refreshPermissionStatuses();
@@ -1236,18 +1236,21 @@ class _LegalDocumentCard extends StatelessWidget {
             const SizedBox(height: 12),
           ],
           const Divider(),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            activeColor: const Color(0xFF10B981),
-            value: accepted,
-            onChanged: (value) => onAccepted(value ?? false),
-            title: Text(
-              'I have read and agree to this document',
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: theme.text,
+          Material(
+            color: Colors.transparent,
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: const Color(0xFF10B981),
+              value: accepted,
+              onChanged: (value) => onAccepted(value ?? false),
+              title: Text(
+                'I have read and agree to this document',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: theme.text,
+                ),
               ),
             ),
           ),
@@ -1297,468 +1300,6 @@ class _OnboardingActionButton extends StatelessWidget {
           fontWeight: FontWeight.w800,
           color: active ? Colors.white : theme.textSecondary,
         ),
-      ),
-    );
-  }
-}
-
-// ============================================================================
-// STEP 5: EXPLORE TOOLER
-// ============================================================================
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 54,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: ToolerAccent.values.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final accent = ToolerAccent.values[index];
-                final isSelected = selectedAccent == accent;
-                return GestureDetector(
-                  onTap: () => onAccentChanged(accent),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: accent.swatchColor,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: isSelected ? theme.text : theme.border,
-                        width: isSelected ? 3 : 1,
-                      ),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color:
-                                    accent.swatchColor.withValues(alpha: 0.45),
-                                blurRadius: 10,
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: isSelected
-                        ? const Icon(Icons.check_rounded,
-                            color: Colors.white, size: 22)
-                        : null,
-                  ),
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Buttons
-          Row(
-            children: [
-              Expanded(
-                child: BouncyTap(
-                  onTap: onBack,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      color: theme.cardBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: theme.border),
-                    ),
-                    child: Text(
-                      'Back',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: BouncyTap(
-                  onTap: onNext,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [theme.primary, theme.primaryDark],
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Text(
-                      'Continue',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-          _PageIndicator(current: 2, total: 5, theme: theme),
-        ],
-      ),
-    );
-  }
-}
-
-class _ThemeModeTile extends StatelessWidget {
-  final StationeryThemeMode mode;
-  final bool isSelected;
-  final StationeryTheme theme;
-  final VoidCallback onTap;
-
-  const _ThemeModeTile({
-    required this.mode,
-    required this.isSelected,
-    required this.theme,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final previewTheme = StationeryTheme(mode);
-
-    return BouncyTap(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              previewTheme.primary.withValues(alpha: 0.15),
-              previewTheme.primary.withValues(alpha: 0.05),
-              theme.cardBg,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? previewTheme.primary : theme.border,
-            width: isSelected ? 2.5 : 1.5,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: previewTheme.primary.withValues(alpha: 0.3),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: previewTheme.primary,
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _getThemeName(mode),
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: theme.text,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  String _getThemeName(StationeryThemeMode mode) {
-    switch (mode) {
-      case StationeryThemeMode.classicDoodle:
-        return 'Classic Doodle';
-      case StationeryThemeMode.blueprintChalkboard:
-        return 'Blueprint Chalkboard';
-      case StationeryThemeMode.neonHighlighter:
-        return 'Neon Highlighter';
-    }
-  }
-}
-
-// ============================================================================
-// STEP 4: PRIVACY POLICY & TERMS
-// ============================================================================
-
-class _WelcomeStep4 extends StatelessWidget {
-  final StationeryTheme theme;
-  final bool privacyAccepted;
-  final bool termsAccepted;
-  final Function(bool) onPrivacyChanged;
-  final Function(bool) onTermsChanged;
-  final VoidCallback onNext;
-  final VoidCallback onBack;
-
-  const _WelcomeStep4({
-    required this.theme,
-    required this.privacyAccepted,
-    required this.termsAccepted,
-    required this.onPrivacyChanged,
-    required this.onTermsChanged,
-    required this.onNext,
-    required this.onBack,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final canProceed = privacyAccepted && termsAccepted;
-
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        children: [
-          const SizedBox(height: 40),
-
-          // Header
-          Text(
-            'Legal & Privacy',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 32,
-              fontWeight: FontWeight.w800,
-              color: theme.text,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Please review and accept to continue',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 14,
-              color: theme.textSecondary,
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Privacy Policy
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  _LegalSection(
-                    title: 'Privacy Policy',
-                    icon: Icons.privacy_tip_rounded,
-                    theme: theme,
-                    accepted: privacyAccepted,
-                    onAccept: onPrivacyChanged,
-                    content: '''
-We value your privacy. Tooler collects minimal data necessary for app functionality:
-
-• Camera: For QR scanning and document capture
-• Microphone: For voice recording features
-• Storage: To save your files and encrypted vault data
-• Location: For weather and compass features
-• Notifications: For alarms and reminders
-
-Your data is stored locally on your device. We do not sell or share your personal information with third parties.
-                    ''',
-                  ),
-                  const SizedBox(height: 16),
-                  _LegalSection(
-                    title: 'Terms & Conditions',
-                    icon: Icons.gavel_rounded,
-                    theme: theme,
-                    accepted: termsAccepted,
-                    onAccept: onTermsChanged,
-                    content: '''
-By using Tooler, you agree to:
-
-• Use the app for personal, non-commercial purposes
-• Not attempt to reverse engineer or modify the app
-• Respect intellectual property rights
-• Report bugs and issues to help improve the app
-
-Tooler is provided "as is" without warranties of any kind. The developers are not liable for any damages arising from the use of this application.
-                    ''',
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Buttons
-          Row(
-            children: [
-              Expanded(
-                child: BouncyTap(
-                  onTap: onBack,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      color: theme.cardBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: theme.border),
-                    ),
-                    child: Text(
-                      'Back',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: theme.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: BouncyTap(
-                  onTap: canProceed ? onNext : null,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    decoration: BoxDecoration(
-                      gradient: canProceed
-                          ? LinearGradient(
-                              colors: [theme.primary, theme.primaryDark],
-                            )
-                          : null,
-                      color: canProceed
-                          ? null
-                          : theme.border.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Text(
-                      'Accept & Continue',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: canProceed ? Colors.white : theme.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-          _PageIndicator(current: 3, total: 5, theme: theme),
-        ],
-      ),
-    );
-  }
-}
-
-class _LegalSection extends StatefulWidget {
-  final String title;
-  final IconData icon;
-  final StationeryTheme theme;
-  final bool accepted;
-  final Function(bool) onAccept;
-  final String content;
-
-  const _LegalSection({
-    required this.title,
-    required this.icon,
-    required this.theme,
-    required this.accepted,
-    required this.onAccept,
-    required this.content,
-  });
-
-  @override
-  State<_LegalSection> createState() => _LegalSectionState();
-}
-
-class _LegalSectionState extends State<_LegalSection> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: widget.theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color:
-              widget.accepted ? const Color(0xFF10B981) : widget.theme.border,
-          width: widget.accepted ? 2 : 1,
-        ),
-      ),
-      child: Column(
-        children: [
-          ListTile(
-            leading: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: widget.accepted
-                    ? const Color(0xFF10B981).withValues(alpha: 0.2)
-                    : widget.theme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                widget.icon,
-                color: widget.accepted
-                    ? const Color(0xFF10B981)
-                    : widget.theme.primary,
-                size: 22,
-              ),
-            ),
-            title: Text(
-              widget.title,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: widget.theme.text,
-              ),
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Checkbox(
-                  value: widget.accepted,
-                  activeColor: const Color(0xFF10B981),
-                  onChanged: (value) => widget.onAccept(value ?? false),
-                ),
-                IconButton(
-                  icon: Icon(
-                    _expanded ? Icons.expand_less : Icons.expand_more,
-                    color: widget.theme.textSecondary,
-                  ),
-                  onPressed: () {
-                    setState(() => _expanded = !_expanded);
-                  },
-                ),
-              ],
-            ),
-          ),
-          if (_expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: Text(
-                widget.content,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  color: widget.theme.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }

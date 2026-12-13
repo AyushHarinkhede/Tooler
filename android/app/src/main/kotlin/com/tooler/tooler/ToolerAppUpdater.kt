@@ -85,6 +85,9 @@ class ToolerAppUpdater(
         private const val RELEASE_DIRECT_FALLBACK_URL =
             "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest/download/$APK_FILE_NAME"
 
+        internal fun shouldUseMediaStoreDownloads(sdkInt: Int): Boolean =
+            sdkInt >= Build.VERSION_CODES.Q
+
         internal fun parseUpdateMetadata(text: String): UpdateMetadata {
             val version = Regex("""(?m)^version:[ \t]*([^\s+]+)(?:\+(\d+))?""").find(text)
                 ?: return UpdateMetadata()
@@ -495,7 +498,7 @@ class ToolerAppUpdater(
                 }
                 val sourceFile: File
                 val exportVersion: String
-                if (cachedMeta != null && cachedMeta.second >= curCode) {
+                if (cachedMeta != null && cachedMeta.second > curCode) {
                     sourceFile = cachedUpdate
                     exportVersion = cachedMeta.first.ifBlank { verName }
                 } else {
@@ -1670,6 +1673,7 @@ class ToolerAppUpdater(
                 val proj = arrayOf(
                     MediaStore.MediaColumns.DISPLAY_NAME,
                     MediaStore.MediaColumns.RELATIVE_PATH,
+                    MediaStore.MediaColumns.DATA,
                     MediaStore.MediaColumns.SIZE
                 )
                 resolver.query(
@@ -1679,13 +1683,21 @@ class ToolerAppUpdater(
                     arrayOf("Tooler%.apk"),
                     "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
                 )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
-                        val relIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
-                        val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                    val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                    val relIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                    val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                    val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                    while (cursor.moveToNext()) {
                         val disp = if (nameIdx >= 0) cursor.getString(nameIdx) else APK_FILE_NAME
                         val rel = if (relIdx >= 0) (cursor.getString(relIdx) ?: "") else ""
+                        val dataPath = if (dataIdx >= 0) (cursor.getString(dataIdx) ?: "") else ""
                         val sz = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else -1L
+                        if (dataPath.isNotBlank()) {
+                            val diskFile = File(dataPath)
+                            if (diskFile.parentFile?.canRead() == true && !diskFile.exists()) {
+                                continue
+                            }
+                        }
                         if (sz > 65536L) {
                             val prefix = if (rel.contains("/Tooler")) "Downloads/Tooler" else "Downloads"
                             return sz to "$prefix/$disp"
@@ -2100,7 +2112,7 @@ class ToolerAppUpdater(
         }
     }
 
-    private fun pruneStaleDirectDownloads(keepFile: File): List<String> {
+    private fun pruneStaleDirectDownloads(keepFile: File?): List<String> {
         val removedPaths = mutableListOf<String>()
         try {
             val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -2110,7 +2122,7 @@ class ToolerAppUpdater(
                     dir.listFiles()
                         ?.filter {
                             it.isFile &&
-                                it.absolutePath != keepFile.absolutePath &&
+                                (keepFile == null || it.absolutePath != keepFile.absolutePath) &&
                                 it.name.startsWith("Tooler", ignoreCase = true) &&
                                 it.name.endsWith(".apk", ignoreCase = true)
                         }
@@ -2239,19 +2251,29 @@ class ToolerAppUpdater(
         val apkSize = apkFile.length().coerceAtLeast(0L)
         val nameCandidates = listOf(versionedName, APK_FILE_NAME, tsFallbackName).distinct()
 
-        // Prefer direct public Downloads write when All Files Access or legacy storage is granted so
-        // pre-existing unowned APKs can be replaced cleanly and Files indexes without pending lag.
         val canDirectFileWrite = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager())
-        if (canDirectFileWrite) {
-            val directLoc = writeDirectDownloadsApk(apkFile, nameCandidates, apkMime, apkSize)
-            if (directLoc.isNotBlank()) {
-                lastSavedFilesLocation = directLoc
-                return directLoc
-            }
-        }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // On Android 10+ (API 29+), always register APKs through MediaStore.Downloads so
+        // Google Files / system Files apps immediately index and display the exported package
+        // even when MANAGE_EXTERNAL_STORAGE is granted. When All Files Access is granted,
+        // prune any pre-existing unowned Tooler*.apk files first to avoid duplicate "(1)" names.
+        if (shouldUseMediaStoreDownloads(Build.VERSION.SDK_INT)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
+                val removedPaths = pruneStaleDirectDownloads(null)
+                if (removedPaths.isNotEmpty()) {
+                    try {
+                        MediaScannerConnection.scanFile(
+                            context,
+                            removedPaths.toTypedArray(),
+                            null,
+                            null
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
             val relPaths = listOf(
                 Environment.DIRECTORY_DOWNLOADS,
                 "${Environment.DIRECTORY_DOWNLOADS}/Tooler"
@@ -2312,12 +2334,15 @@ class ToolerAppUpdater(
                             }
                         }
 
-                        if (bytesCopied <= 65536L && apkSize > 65536L) {
+                        if ((apkSize > 0L && bytesCopied != apkSize) ||
+                            (bytesCopied <= 65536L && apkSize > 65536L)
+                        ) {
                             throw IllegalStateException("MediaStore copied incomplete APK")
                         }
 
                         val done = ContentValues().apply {
                             put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
                         }
                         resolver.update(uri, done, null, null)
 
@@ -2342,6 +2367,14 @@ class ToolerAppUpdater(
                         }
                     }
                 }
+            }
+        }
+
+        if (canDirectFileWrite) {
+            val directLoc = writeDirectDownloadsApk(apkFile, nameCandidates, apkMime, apkSize)
+            if (directLoc.isNotBlank()) {
+                lastSavedFilesLocation = directLoc
+                return directLoc
             }
         }
         return ""

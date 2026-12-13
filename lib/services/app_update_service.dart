@@ -405,7 +405,8 @@ class AppUpdateService extends ChangeNotifier {
         return loc;
       }
       if (res is Map && (res['error']?.toString().isNotEmpty ?? false)) {
-        _message = res['error'].toString();
+        _status = AppUpdateStatus.error;
+        _message = _sanitizeUiMessage(res['error'].toString());
       }
     } catch (_) {
     } finally {

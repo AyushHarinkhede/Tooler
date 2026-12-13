@@ -8,7 +8,7 @@
   Precision calculators, screen calipers & rulers, unit & currency converters, timers, compass, AES-256 Secure Folder, IR Remote, NFC, QR Studio, hardware diagnostics, weather, FM radio, and more — crafted with a tactile stationery aesthetic.
 
   [![Download APK](https://img.shields.io/badge/Download-Tooler.apk-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler/raw/main/Tooler.apk)
-  [![Version](https://img.shields.io/badge/version-v1.0.67-8B5CF6?style=for-the-badge)](pubspec.yaml)
+  [![Version](https://img.shields.io/badge/version-v1.0.68-8B5CF6?style=for-the-badge)](pubspec.yaml)
   [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
   [![Dart](https://img.shields.io/badge/Dart-%3E%3D3.0%20%3C4.0-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
 
@@ -112,7 +112,7 @@ flutter run
 | Hide private media or APKs | Open **Secure Folder** → configure PIN/fingerprint → import files into the hardware-keystore-backed AES-256 vault. |
 | Control a TV, AC, or fan | Open **IR Remote** → use onboard ConsumerIR, plug in a USB OTG IR dongle, or switch to **Wi-Fi** / **Bluetooth** control. |
 | Check real battery capacity | Open **Power** to inspect live wattage, current, VBUS cable segments, thermal ring, and kernel-arbitrated battery design capacity. |
-| Update or save APK to Files | Open **Settings → Update App** to pull the latest [`Tooler.apk`](Tooler.apk) or tap the **Export** button to save `Tooler_v*.apk` to `Downloads/`. |
+| Update or save APK to Files | Open **Settings → Update App** to pull the latest [`Tooler.apk`](Tooler.apk) or tap the **Export** button to mirror `Tooler_v*.apk` directly into Android **Files / Downloads** via MediaStore. |
 
 ---
 
@@ -146,7 +146,7 @@ cp build/app/outputs/flutter-apk/app-release.apk Tooler.apk
 ```text
 lib/
 ├── main.dart                # Edge-to-edge startup, onboarding gate & /widget_popup/ router
-├── data/                    # Static datasets (periodic table, IR brand catalog, reference tables)
+├── data/                    # Static datasets (periodic table, IR catalog, legal docs, reference tables)
 ├── games/                   # Arcade & puzzle mini-games embedded in GamesScreen
 ├── models/                  # Data models for Secure Vault, IR/wireless transports & tools
 ├── screens/                 # 39 tool, viewer, onboarding & widget popup screens

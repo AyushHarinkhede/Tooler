@@ -68,13 +68,13 @@ import 'secure_folder_screen.dart';
 class HomeScreen extends StatefulWidget {
   final StationeryTheme theme;
   final Function(StationeryThemeMode mode) onThemeChanged;
-  final Future<void> Function() onRestartToWelcome;
+  final Future<void> Function()? onRestartToWelcome;
 
   const HomeScreen({
     super.key,
     required this.theme,
     required this.onThemeChanged,
-    required this.onRestartToWelcome,
+    this.onRestartToWelcome,
   });
 
   @override

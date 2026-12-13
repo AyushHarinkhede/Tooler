@@ -496,11 +496,7 @@ class ToolerBrowserDownloader(private val context: Context) {
         mediaType: String
     ): DestinationTarget {
         val isApk = fileName.endsWith(".apk", ignoreCase = true)
-        val canDirectApkWrite = isApk && (
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager())
-            )
-        if (canDirectApkWrite) {
+        if (isApk && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             val baseDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             if (!baseDir.exists()) baseDir.mkdirs()
             val outFile = resolveUniquePublicFile(baseDir, fileName)
@@ -588,6 +584,7 @@ class ToolerBrowserDownloader(private val context: Context) {
             try {
                 val done = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
                 }
                 context.contentResolver.update(mediaUri, done, null, null)
             } catch (_: Exception) {
