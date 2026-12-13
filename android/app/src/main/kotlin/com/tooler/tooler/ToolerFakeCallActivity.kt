@@ -168,6 +168,15 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
         }
     }
 
+    private val incomingTimeoutRunnable = Runnable {
+        if (phase == CallPhase.INCOMING) {
+            if (!isPreview && callId.isNotBlank()) {
+                ToolerCloneEngine.recordStatusUpdate(this, "call", callId, "missed")
+            }
+            terminateCompletely(skipEndedFlash = true)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -1736,6 +1745,7 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
                     halo.scaleY = 1.0f
                     halo.alpha = 0.75f
                     v.animate().scaleX(1.08f).scaleY(1.08f).setDuration(90).start()
+
                     try { v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } catch (_: Exception) {}
                     true
                 }
@@ -1888,8 +1898,8 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
             setImageDrawable(ToolerCallIconDrawable(ToolerCallIconDrawable.Kind.PHONE_HANGUP, Color.WHITE))
         }, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
         bottomRow.addView(endBtn, LinearLayout.LayoutParams(dp(68), dp(68)))
-        bottomRow.addView(buildAppleSmallUtil("Notes", ToolerCallIconDrawable.Kind.NOTES, lightSurface, subCol) { showNotesModal() }, LinearLayout.LayoutParams(0, -2, 1f))
 
+        bottomRow.addView(buildAppleSmallUtil("Notes", ToolerCallIconDrawable.Kind.NOTES, lightSurface, subCol) { showNotesModal() }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(bottomRow, LinearLayout.LayoutParams(-1, -2))
         return root
     }
@@ -2515,6 +2525,8 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
                         if (dy < -dpF(30f) && !feedbackGiven) {
                             feedbackGiven = true
                             try { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) } catch (_: Exception) {}
+                        } else if (dy >= -dpF(30f)) {
+                            feedbackGiven = false
                         }
                         true
                     }
