@@ -8,7 +8,7 @@
   Precision calculators, screen calipers & rulers, unit & currency converters, timers, compass, AES-256 Secure Folder, IR Remote, NFC, QR Studio, hardware diagnostics, weather, FM radio, and more — crafted with a tactile stationery aesthetic.
 
   [![Download APK](https://img.shields.io/badge/Download-Tooler.apk-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler/raw/main/Tooler.apk)
-  [![Version](https://img.shields.io/badge/version-v1.0.68-8B5CF6?style=for-the-badge)](pubspec.yaml)
+  [![Version](https://img.shields.io/badge/version-v1.0.69-8B5CF6?style=for-the-badge)](pubspec.yaml)
   [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
   [![Dart](https://img.shields.io/badge/Dart-%3E%3D3.0%20%3C4.0-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
 

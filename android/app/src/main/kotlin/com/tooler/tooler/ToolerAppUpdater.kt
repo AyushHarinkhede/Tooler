@@ -848,7 +848,8 @@ class ToolerAppUpdater(
                         versionName = resolvedVer,
                         versionCode = localUpgrade.versionCode,
                         commitSha = resolvedSource?.commitSha ?: "",
-                        sourceLabel = savedLoc.ifBlank { localUpgrade.label }
+                        sourceLabel = savedLoc.ifBlank { localUpgrade.label },
+                        releaseNotes = resolvedSource?.releaseNotes ?: ""
                     )
                     cachedSource = src
                     pendingInstallApkPath = staged.absolutePath
@@ -2074,12 +2075,34 @@ class ToolerAppUpdater(
         }
     }
 
+    private fun hasMediaStoreDownloadsApk(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true
+        return try {
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE),
+                "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.IS_PENDING} = 0",
+                arrayOf("Tooler%.apk"),
+                "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+            )?.use { cursor ->
+                val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                while (cursor.moveToNext()) {
+                    val sz = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else -1L
+                    if (sz > 65536L) return true
+                }
+                false
+            } ?: false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun ensureDownloadsMirror(
         apkFile: File,
         versionName: String,
         alreadyInDownloads: Boolean = false
     ): String {
-        if (alreadyInDownloads) {
+        if (alreadyInDownloads && hasMediaStoreDownloadsApk()) {
             val (_, existingLabel) = resolveLocalApkSizeAndLabel()
             if (existingLabel.startsWith("Downloads")) {
                 lastSavedFilesLocation = existingLabel
@@ -2300,18 +2323,16 @@ class ToolerAppUpdater(
                             null
                         }
                         if (pfd != null) {
-                            pfd.use { fd ->
-                                FileOutputStream(fd.fileDescriptor).use { out ->
-                                    BufferedInputStream(FileInputStream(apkFile), 262144).use { input ->
-                                        val buf = ByteArray(131072)
-                                        var read: Int
-                                        while (input.read(buf).also { read = it } != -1) {
-                                            out.write(buf, 0, read)
-                                            bytesCopied += read
-                                        }
-                                        out.flush()
-                                        try { fd.fileDescriptor.sync() } catch (_: Exception) {}
+                            android.os.ParcelFileDescriptor.AutoCloseOutputStream(pfd).use { out ->
+                                BufferedInputStream(FileInputStream(apkFile), 262144).use { input ->
+                                    val buf = ByteArray(131072)
+                                    var read: Int
+                                    while (input.read(buf).also { read = it } != -1) {
+                                        out.write(buf, 0, read)
+                                        bytesCopied += read
                                     }
+                                    out.flush()
+                                    try { out.fd.sync() } catch (_: Exception) {}
                                 }
                             }
                         } else {

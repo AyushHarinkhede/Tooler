@@ -240,6 +240,21 @@ void main() {
     expect(find.text('Download'), findsOneWidget);
     expect(find.text('Verify'), findsOneWidget);
     expect(find.text('Install'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('update_export_files_btn')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('update_saved_files_pill')),
+      findsNothing,
+    );
+
+    final downloadBtnFinder =
+        find.byKey(const ValueKey<String>('update_download_now_btn'));
+    expect(
+      tester.getTopLeft(find.text("What's new in v1.0.54")).dy,
+      greaterThan(tester.getBottomLeft(downloadBtnFinder).dy),
+    );
 
     // Tap Download & Update directly inside the Hover Page
     await tester.ensureVisible(
@@ -513,10 +528,8 @@ void main() {
   });
 
   testWidgets(
-      'Update hover sheet exports APK to Downloads and surfaces saved Files path on export or ready event',
+      'Update hover sheet shows only Later and Download & Update actions above What\'s new without saved path clutter',
       (WidgetTester tester) async {
-    bool saveToFilesCalled = false;
-
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
 
@@ -525,33 +538,29 @@ void main() {
       switch (call.method) {
         case 'getCurrentVersionInfo':
           return {
-            'versionName': '1.0.59',
-            'versionCode': 40012,
-            'localApkBytes': 53626334,
-            'localApkSource': 'App Cache (Tooler.apk)',
+            'versionName': '1.0.68',
+            'versionCode': 43007,
+            'localApkBytes': 50787692,
+            'localApkSource': 'Downloads/Tooler_v1.0.68.apk',
+            'savedFilesLocation': 'Downloads/Tooler_v1.0.68.apk',
             'canInstallPackages': true,
           };
         case 'checkForUpdate':
           return {
             'ok': true,
-            'currentVersionName': '1.0.59',
-            'currentVersionCode': 40012,
-            'remoteVersionName': '1.0.59',
-            'remoteVersionCode': 40012,
-            'totalBytes': 53626334,
-            'localApkBytes': 53626334,
-            'localApkSource': 'App Cache (Tooler.apk)',
-            'commitSha': '4c6f639',
+            'currentVersionName': '1.0.68',
+            'currentVersionCode': 43007,
+            'remoteVersionName': '1.0.69',
+            'remoteVersionCode': 43008,
+            'releaseNotes':
+                'Smoother UI animations, refreshed onboarding & Home design, and Clone, IR Remote, Power, Security & Secure Folder upgrades.',
+            'totalBytes': 50787692,
+            'localApkBytes': 50787692,
+            'localApkSource': 'Downloads/Tooler_v1.0.68.apk',
+            'savedFilesLocation': 'Downloads/Tooler_v1.0.68.apk',
+            'commitSha': 'c7d7b15',
             'sourceLabel': 'Official Build',
-            'updateAvailable': false,
-          };
-        case 'saveApkToFiles':
-          saveToFilesCalled = true;
-          return {
-            'ok': true,
-            'savedLocation': 'Downloads/Tooler_v1.0.59.apk',
-            'localApkBytes': 53626334,
-            'localApkSource': 'Downloads/Tooler_v1.0.59.apk',
+            'updateAvailable': true,
           };
         default:
           return null;
@@ -580,32 +589,28 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 420));
 
-    final exportBtn =
-        find.byKey(const ValueKey<String>('update_export_files_btn'));
-    expect(exportBtn, findsOneWidget);
-    await tester.ensureVisible(exportBtn);
-    await tester.tap(exportBtn);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
-
-    expect(saveToFilesCalled, isTrue);
+    expect(
+      find.byKey(const ValueKey<String>('update_export_files_btn')),
+      findsNothing,
+    );
     expect(
       find.byKey(const ValueKey<String>('update_saved_files_pill')),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('Saved: Downloads/Tooler_v1.0.59.apk'), findsOneWidget);
+    expect(find.textContaining('Saved:'), findsNothing);
 
-    await emitUpdaterEvent(tester, {
-      'status': 'ready',
-      'progress': 1.0,
-      'receivedBytes': 53680000,
-      'totalBytes': 53680000,
-      'remoteVersionName': '1.0.60',
-      'remoteVersionCode': 40013,
-      'savedFilesLocation': 'Downloads/Tooler_v1.0.60.apk',
-      'message': 'Saved to Downloads/Tooler_v1.0.60.apk',
-    });
-    expect(find.text('Saved: Downloads/Tooler_v1.0.60.apk'), findsOneWidget);
+    final laterBtn =
+        find.byKey(const ValueKey<String>('update_hover_close_btn'));
+    final downloadBtn =
+        find.byKey(const ValueKey<String>('update_download_now_btn'));
+    final whatsNewHeading = find.text("What's new in v1.0.69");
+    expect(laterBtn, findsOneWidget);
+    expect(downloadBtn, findsOneWidget);
+    expect(whatsNewHeading, findsOneWidget);
+    expect(
+      tester.getTopLeft(whatsNewHeading).dy,
+      greaterThan(tester.getBottomLeft(downloadBtn).dy),
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
