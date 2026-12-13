@@ -1,8 +1,10 @@
-﻿import 'dart:ui';
+import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../data/legal_documents.dart';
 import '../theme/stationery_theme.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
@@ -15,6 +17,146 @@ import '../widgets_3d/tooler_character.dart';
 import '../widgets_3d/tooler_svg_icons.dart';
 import '../widgets_3d/app_update_hover_sheet.dart';
 import 'widget_settings_screen.dart';
+
+class _RestartConfirmationDialog extends StatefulWidget {
+  final StationeryTheme theme;
+
+  const _RestartConfirmationDialog({required this.theme});
+
+  @override
+  State<_RestartConfirmationDialog> createState() =>
+      _RestartConfirmationDialogState();
+}
+
+class _RestartConfirmationDialogState
+    extends State<_RestartConfirmationDialog> {
+  static const _holdDuration = Duration(seconds: 5);
+  Timer? _holdTimer;
+  DateTime? _holdStarted;
+  double _progress = 0;
+  bool _ready = false;
+
+  void _startHold(PointerDownEvent event) {
+    if (_ready || _holdTimer != null) return;
+    _holdStarted = DateTime.now();
+    _holdTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
+      final elapsed = DateTime.now().difference(_holdStarted!);
+      final progress = (elapsed.inMilliseconds / _holdDuration.inMilliseconds)
+          .clamp(0.0, 1.0);
+      if (!mounted) return;
+      setState(() {
+        _progress = progress;
+        if (progress >= 1) _ready = true;
+      });
+      if (_ready) timer.cancel();
+    });
+  }
+
+  void _endHold(PointerEvent event) {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _holdStarted = null;
+    if (!_ready && mounted) setState(() => _progress = 0);
+  }
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    return AlertDialog(
+      backgroundColor: theme.cardBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: theme.border),
+      ),
+      title: Text(
+        'Restart to Welcome?',
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          color: theme.text,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Tooler will return to its welcome and setup screens. Your saved tools, notes and settings will remain.',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 14,
+              height: 1.45,
+              color: theme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: _startHold,
+            onPointerUp: _endHold,
+            onPointerCancel: _endHold,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: theme.lavenderCard,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: theme.border),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    _ready
+                        ? 'Restart is ready'
+                        : 'Press and hold here for 5 seconds',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: theme.text,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: _progress,
+                      minHeight: 6,
+                      backgroundColor: theme.border,
+                      color: theme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text('Cancel', style: TextStyle(color: theme.textSecondary)),
+        ),
+        FilledButton(
+          onPressed: _ready ? () => Navigator.of(context).pop(true) : null,
+          style: FilledButton.styleFrom(
+            backgroundColor: theme.primary,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: theme.border,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          child: const Text('Restart'),
+        ),
+      ],
+    );
+  }
+}
 
 /// ---------------------------------------------------------------------------
 /// REDESIGNED MINIMAL SETTINGS SCREEN
@@ -30,11 +172,13 @@ import 'widget_settings_screen.dart';
 class SettingsScreen extends StatefulWidget {
   final StationeryTheme theme;
   final Function(StationeryThemeMode mode) onThemeChanged;
+  final Future<void> Function() onRestartToWelcome;
 
   const SettingsScreen({
     super.key,
     required this.theme,
     required this.onThemeChanged,
+    required this.onRestartToWelcome,
   });
 
   @override
@@ -92,7 +236,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _loadMaterialYouPalette() async {
-    final palette = await WidgetService().getMaterialYouPalette(isDark: _isDark);
+    final palette =
+        await WidgetService().getMaterialYouPalette(isDark: _isDark);
     if (mounted) {
       setState(() => _materialYouPalette = palette);
     }
@@ -129,7 +274,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   void _onToggleDarkMode(bool val) async {
     SoundService().playClick();
     setState(() => _isDark = val);
-    final sysPalette = await WidgetService().getMaterialYouPalette(isDark: _isDark);
+    final sysPalette =
+        await WidgetService().getMaterialYouPalette(isDark: _isDark);
     if (!mounted) return;
     setState(() => _materialYouPalette = sysPalette);
     await StorageService().saveTheme(
@@ -202,7 +348,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       path: 'ayushharinkhere2005@gmail.com',
       queryParameters: {
         'subject': 'Tooler App Feedback & Suggestions',
-        'body': 'Hi Ayush,\n\nI have the following feedback regarding Tooler:\n\n',
+        'body':
+            'Hi Ayush,\n\nI have the following feedback regarding Tooler:\n\n',
       },
     );
     try {
@@ -253,7 +400,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Last Updated: November 2026',
+                    'Last updated: ${LegalDocuments.terms.lastUpdated}',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -261,31 +408,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _buildLegalSection(
-                    '1. Acceptance of Terms',
-                    'By downloading, accessing, or utilizing the Tooler multi-utility application, you acknowledge and agree to be bound by these Terms and Conditions.',
-                    theme,
-                  ),
-                  _buildLegalSection(
-                    '2. Offline Utility & Calculations',
-                    'Tooler is designed as a standalone offline utility providing mathematical calculations, geometric sizers, unit conversions, and productivity helpers. All results are computed directly on your device. Measurements and conversions are for general informational and reference purposes.',
-                    theme,
-                  ),
-                  _buildLegalSection(
-                    '3. Intellectual Property',
-                    'All original designs, algorithms, 3D stationery assets, visual branding, and codebases associated with Tooler are created and owned by Ayush Harinkhede. Unauthorized redistribution, reverse-engineering, or commercial resale is strictly prohibited.',
-                    theme,
-                  ),
-                  _buildLegalSection(
-                    '4. Disclaimer of Warranties',
-                    'The application is provided "as is" without warranty of any kind. While precision and accuracy are paramount in our mathematical algorithms, the developer assumes no liability for critical reliance on physical screen calibrations or hardware sensor tolerances.',
-                    theme,
-                  ),
-                  _buildLegalSection(
-                    '5. Modifications',
-                    'We reserve the right to modify these terms at any time through application updates. Continued use of Tooler signifies your acceptance of updated terms.',
-                    theme,
-                  ),
+                  for (final section in LegalDocuments.terms.sections)
+                    _buildLegalSection(
+                      section.heading,
+                      section.body,
+                      theme,
+                    ),
                 ],
               ),
             ),
@@ -344,7 +472,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Effective Date: November 2026',
+                    'Updated: ${LegalDocuments.privacy.lastUpdated}',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -352,31 +480,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  _buildLegalSection(
-                    '1. 100% On-Device & Zero Tracking',
-                    'Tooler is built on a privacy-by-design foundation. We do NOT track, collect, store, transmit, or monetize any personal identification data, location history, or usage analytics.',
-                    theme,
-                  ),
-                  _buildLegalSection(
-                    '2. Local Storage Persistence',
-                    'All your calculations, custom counters, task schedules, notes, and appearance settings are stored strictly in local device sandboxed storage (SharedPreferences). When you clear data or uninstall the app, all records are permanently erased from your device.',
-                    theme,
-                  ),
-                  _buildLegalSection(
-                    '3. System Permissions',
-                    '• Notifications: Used solely for alerting you when a Timer finishes, when a Stopwatch crosses a milestone, or when a Task is due.\n• Vibration / Haptics: Used only to provide tactile feedback during interactions.\nTooler does NOT require internet access or background telemetry servers.',
-                    theme,
-                  ),
-                  _buildLegalSection(
-                    '4. Third-Party Sharing',
-                    'We do not integrate third-party advertising SDKs or tracking pixels. Your data never leaves your smartphone.',
-                    theme,
-                  ),
-                  _buildLegalSection(
-                    '5. Contact & Inquiries',
-                    'For inquiries regarding privacy or your rights, you can reach out directly via the in-app Send Feedback option.',
-                    theme,
-                  ),
+                  for (final section in LegalDocuments.privacy.sections)
+                    _buildLegalSection(
+                      section.heading,
+                      section.body,
+                      theme,
+                    ),
                 ],
               ),
             ),
@@ -388,7 +497,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 Navigator.pop(context);
               },
               child: Text(
-                'Accept',
+                'Close',
                 style: GoogleFonts.plusJakartaSans(
                   fontWeight: FontWeight.w700,
                   color: theme.primary,
@@ -469,7 +578,8 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               const SizedBox(height: 16),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
                   color: theme.lavenderCard,
                   borderRadius: BorderRadius.circular(14),
@@ -636,12 +746,14 @@ class _SettingsScreenState extends State<SettingsScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('Cancel', style: TextStyle(color: theme.textSecondary)),
+              child:
+                  Text('Cancel', style: TextStyle(color: theme.textSecondary)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: () async {
                 SoundService().playClick();
@@ -668,6 +780,17 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  Future<void> _confirmRestartToWelcome() async {
+    SoundService().playClick();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _RestartConfirmationDialog(theme: _currentTheme),
+    );
+    if (confirmed != true || !mounted) return;
+    Navigator.of(context).pop();
+    await widget.onRestartToWelcome();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = _currentTheme;
@@ -684,7 +807,8 @@ class _SettingsScreenState extends State<SettingsScreen>
               Navigator.pop(context);
             },
             scaleFraction: 0.88,
-            child: Icon(Icons.arrow_back_ios_new_rounded, size: 19, color: theme.text),
+            child: Icon(Icons.arrow_back_ios_new_rounded,
+                size: 19, color: theme.text),
           ),
         ),
         title: Text(
@@ -719,7 +843,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
-                            _isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                            _isDark
+                                ? Icons.dark_mode_rounded
+                                : Icons.light_mode_rounded,
                             size: 20,
                             color: theme.primary,
                           ),
@@ -738,7 +864,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 ),
                               ),
                               Text(
-                                _isDark ? 'Midnight Obsidian' : 'Clean Pure White',
+                                _isDark
+                                    ? 'Midnight Obsidian'
+                                    : 'Clean Pure White',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.plusJakartaSans(
@@ -775,9 +903,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                       previewSwatch.computeLuminance() > 0.55
                           ? const Color(0xFF18181B)
                           : Colors.white;
-                  final String activeLabel = _useMaterialYou
-                      ? 'Material You'
-                      : _accent.displayName;
+                  final String activeLabel =
+                      _useMaterialYou ? 'Material You' : _accent.displayName;
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -859,7 +986,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: previewSwatch.withValues(alpha: 0.45),
+                                    color:
+                                        previewSwatch.withValues(alpha: 0.45),
                                     blurRadius: 10,
                                     offset: const Offset(0, 3),
                                   ),
@@ -889,8 +1017,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     begin: const Offset(0.10, 0),
                                     end: Offset.zero,
                                   ).animate(anim),
-                                  child:
-                                      FadeTransition(opacity: anim, child: child),
+                                  child: FadeTransition(
+                                      opacity: anim, child: child),
                                 ),
                                 child: Align(
                                   key: ValueKey<String>(activeLabel),
@@ -1014,7 +1142,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                       Expanded(
                         child: Row(
                           children: [
-                            Icon(Icons.volume_up_outlined, size: 20, color: theme.textSecondary),
+                            Icon(Icons.volume_up_outlined,
+                                size: 20, color: theme.textSecondary),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
@@ -1051,7 +1180,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                       Expanded(
                         child: Row(
                           children: [
-                            Icon(Icons.vibration_rounded, size: 20, color: theme.textSecondary),
+                            Icon(Icons.vibration_rounded,
+                                size: 20, color: theme.textSecondary),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
@@ -1088,7 +1218,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                       Expanded(
                         child: Row(
                           children: [
-                            Icon(Icons.notifications_active_outlined, size: 20, color: theme.textSecondary),
+                            Icon(Icons.notifications_active_outlined,
+                                size: 20, color: theme.textSecondary),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -1139,7 +1270,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                       Expanded(
                         child: Row(
                           children: [
-                            Icon(Icons.shield_outlined, size: 20, color: theme.primary),
+                            Icon(Icons.shield_outlined,
+                                size: 20, color: theme.primary),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -1183,7 +1315,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.verified_user_rounded, size: 18, color: theme.primary),
+                        Icon(Icons.verified_user_rounded,
+                            size: 18, color: theme.primary),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -1221,11 +1354,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                           Expanded(
                             child: Row(
                               children: [
-                                Icon(Icons.person_pin_rounded, size: 20, color: theme.primary),
+                                Icon(Icons.person_pin_rounded,
+                                    size: 20, color: theme.primary),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         'About Developer',
@@ -1252,7 +1387,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ],
                             ),
                           ),
-                          Icon(Icons.chevron_right_rounded, size: 20, color: theme.textSecondary),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: theme.textSecondary),
                         ],
                       ),
                     ),
@@ -1269,7 +1405,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           Expanded(
                             child: Row(
                               children: [
-                                Icon(Icons.feedback_outlined, size: 20, color: theme.primary),
+                                Icon(Icons.feedback_outlined,
+                                    size: 20, color: theme.primary),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
@@ -1286,7 +1423,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ],
                             ),
                           ),
-                          Icon(Icons.open_in_new_rounded, size: 18, color: theme.textSecondary),
+                          Icon(Icons.open_in_new_rounded,
+                              size: 18, color: theme.textSecondary),
                         ],
                       ),
                     ),
@@ -1318,7 +1456,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           Expanded(
                             child: Row(
                               children: [
-                                Icon(Icons.gavel_outlined, size: 20, color: theme.textSecondary),
+                                Icon(Icons.gavel_outlined,
+                                    size: 20, color: theme.textSecondary),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
@@ -1335,7 +1474,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ],
                             ),
                           ),
-                          Icon(Icons.chevron_right_rounded, size: 20, color: theme.textSecondary),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: theme.textSecondary),
                         ],
                       ),
                     ),
@@ -1352,7 +1492,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           Expanded(
                             child: Row(
                               children: [
-                                Icon(Icons.privacy_tip_outlined, size: 20, color: theme.textSecondary),
+                                Icon(Icons.privacy_tip_outlined,
+                                    size: 20, color: theme.textSecondary),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
@@ -1369,7 +1510,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ],
                             ),
                           ),
-                          Icon(Icons.chevron_right_rounded, size: 20, color: theme.textSecondary),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: theme.textSecondary),
                         ],
                       ),
                     ),
@@ -1386,7 +1528,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           Expanded(
                             child: Row(
                               children: [
-                                const Icon(Icons.delete_outline_rounded, size: 20, color: Colors.red),
+                                const Icon(Icons.delete_outline_rounded,
+                                    size: 20, color: Colors.red),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
@@ -1403,7 +1546,44 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ],
                             ),
                           ),
-                          const Icon(Icons.chevron_right_rounded, size: 20, color: Colors.red),
+                          const Icon(Icons.chevron_right_rounded,
+                              size: 20, color: Colors.red),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Divider(color: theme.border, height: 16),
+                  InkWell(
+                    onTap: _confirmRestartToWelcome,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Icon(Icons.restart_alt_rounded,
+                                    size: 20, color: theme.primary),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Restart to Welcome',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: theme.textSecondary),
                         ],
                       ),
                     ),
@@ -1644,7 +1824,8 @@ class _AnimatedColorPaletteSliderState
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 220),
                                   curve: Curves.easeOutCubic,
-                                  padding: EdgeInsets.all(isSelected ? 3.0 : 2.0),
+                                  padding:
+                                      EdgeInsets.all(isSelected ? 3.0 : 2.0),
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     border: Border.all(
@@ -1677,8 +1858,8 @@ class _AnimatedColorPaletteSliderState
                                           blurRadius: isSelected
                                               ? 10
                                               : (3 + 5 * smoothFocus),
-                                          offset: Offset(
-                                              0, 2 + 1.5 * smoothFocus),
+                                          offset:
+                                              Offset(0, 2 + 1.5 * smoothFocus),
                                         ),
                                       ],
                                     ),

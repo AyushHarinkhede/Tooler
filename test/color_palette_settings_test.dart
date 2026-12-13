@@ -74,6 +74,7 @@ void main() {
           onThemeChanged: (mode) {
             latestMode = mode;
           },
+          onRestartToWelcome: () async {},
         ),
       ),
     );
