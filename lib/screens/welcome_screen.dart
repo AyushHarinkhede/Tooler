@@ -1,7 +1,6 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../theme/stationery_theme.dart';
 import '../services/storage_service.dart';
 import '../services/sound_service.dart';
@@ -37,12 +36,12 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   late final AnimationController _fadeController;
   late final AnimationController _logoController;
 
-  WelcomeStep _currentStep = WelcomeStep.welcome;
   int _currentPage = 0;
 
   // Theme selection state
   StationeryThemeMode _selectedThemeMode = StationeryThemeMode.classicDoodle;
   bool _isDarkMode = true;
+  ToolerAccent _selectedAccent = ToolerAccent.lilac;
 
   // Privacy state
   bool _privacyAccepted = false;
@@ -76,6 +75,53 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
     _fadeController.forward();
     _logoController.forward();
+    _refreshPermissionStatuses();
+  }
+
+  Future<void> _refreshPermissionStatuses() async {
+    final statuses = await Future.wait([
+      Permission.camera.status,
+      Permission.microphone.status,
+      Permission.storage.status,
+      Permission.location.status,
+      Permission.notification.status,
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _permissions['Camera'] = statuses[0].isGranted;
+      _permissions['Microphone'] = statuses[1].isGranted;
+      _permissions['Storage'] = statuses[2].isGranted;
+      _permissions['Location'] = statuses[3].isGranted;
+      _permissions['Notifications'] = statuses[4].isGranted;
+    });
+  }
+
+  Future<void> _requestPermission(String key) async {
+    Permission permission;
+    switch (key) {
+      case 'Camera':
+        permission = Permission.camera;
+        break;
+      case 'Microphone':
+        permission = Permission.microphone;
+        break;
+      case 'Storage':
+        permission = Permission.storage;
+        break;
+      case 'Location':
+        permission = Permission.location;
+        break;
+      case 'Notifications':
+        permission = Permission.notification;
+        break;
+      default:
+        return;
+    }
+
+    final status = await permission.request();
+    if (!mounted) return;
+    setState(() => _permissions[key] = status.isGranted);
+    SoundService().playTap();
   }
 
   @override
@@ -120,22 +166,29 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
   void _completeOnboarding() async {
     SoundService().playSuccess();
-    
-    // Save onboarding completion
+
+    await StorageService()
+        .saveTheme(_isDarkMode, _selectedAccent, useMaterialYou: false);
     await StorageService().setOnboardingCompleted(true);
-    
-    // Save theme preferences
-    final theme = StationeryTheme(_selectedThemeMode);
-    await StorageService().saveThemeMode(_selectedThemeMode);
-    
+
+    final theme = StationeryTheme.custom(
+      isDark: _isDarkMode,
+      accent: _selectedAccent,
+      useMaterialYou: false,
+    );
+
     if (!mounted) return;
     widget.onOnboardingComplete(theme);
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = widget.initialTheme ?? StationeryTheme(StationeryThemeMode.classicDoodle);
-    
+    final theme = StationeryTheme.custom(
+      isDark: _isDarkMode,
+      accent: _selectedAccent,
+      useMaterialYou: false,
+    );
+
     return Scaffold(
       backgroundColor: theme.bg,
       body: SafeArea(
@@ -147,7 +200,6 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             onPageChanged: (index) {
               setState(() {
                 _currentPage = index;
-                _currentStep = WelcomeStep.values[index];
               });
             },
             children: [
@@ -160,9 +212,9 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                 theme: theme,
                 permissions: _permissions,
                 onPermissionToggle: (key, value) {
-                  setState(() {
-                    _permissions[key] = value;
-                  });
+                  if (value) {
+                    _requestPermission(key);
+                  }
                 },
                 onNext: _nextStep,
                 onSkip: _skipPermissions,
@@ -171,11 +223,33 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                 theme: theme,
                 selectedMode: _selectedThemeMode,
                 isDarkMode: _isDarkMode,
+                selectedAccent: _selectedAccent,
                 onThemeModeChanged: (mode) {
-                  setState(() => _selectedThemeMode = mode);
+                  setState(() {
+                    _selectedThemeMode = mode;
+                    _isDarkMode =
+                        mode == StationeryThemeMode.blueprintChalkboard;
+                    _selectedAccent =
+                        mode == StationeryThemeMode.neonHighlighter
+                            ? ToolerAccent.rose
+                            : ToolerAccent.lilac;
+                  });
                 },
                 onDarkModeChanged: (isDark) {
                   setState(() => _isDarkMode = isDark);
+                },
+                onAccentChanged: (accent) {
+                  setState(() {
+                    _selectedAccent = accent;
+                    if (accent == ToolerAccent.rose) {
+                      _selectedThemeMode = StationeryThemeMode.neonHighlighter;
+                    } else if (_isDarkMode) {
+                      _selectedThemeMode =
+                          StationeryThemeMode.blueprintChalkboard;
+                    } else {
+                      _selectedThemeMode = StationeryThemeMode.classicDoodle;
+                    }
+                  });
                 },
                 onNext: _nextStep,
                 onBack: _previousStep,
@@ -228,7 +302,7 @@ class _WelcomeStep1 extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const Spacer(),
-          
+
           // Animated Logo
           AnimatedBuilder(
             animation: logoController,
@@ -239,16 +313,16 @@ class _WelcomeStep1 extends StatelessWidget {
                 scale: scale,
                 child: Opacity(
                   opacity: opacity,
-                  child: ToolerLogo(
+                  child: const ToolerLogo(
                     size: 180,
                   ),
                 ),
               );
             },
           ),
-          
+
           const SizedBox(height: 40),
-          
+
           // Welcome Text
           AnimatedBuilder(
             animation: logoController,
@@ -294,9 +368,9 @@ class _WelcomeStep1 extends StatelessWidget {
               );
             },
           ),
-          
+
           const Spacer(flex: 2),
-          
+
           // Next Button
           BouncyTap(
             onTap: onNext,
@@ -337,9 +411,9 @@ class _WelcomeStep1 extends StatelessWidget {
               ),
             ),
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Page Indicator
           _PageIndicator(current: 0, total: 5, theme: theme),
         ],
@@ -374,7 +448,7 @@ class _WelcomeStep2 extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 40),
-          
+
           // Header
           Text(
             'Permissions',
@@ -393,9 +467,9 @@ class _WelcomeStep2 extends StatelessWidget {
               color: theme.textSecondary,
             ),
           ),
-          
+
           const SizedBox(height: 32),
-          
+
           // Permissions List
           Expanded(
             child: ListView.separated(
@@ -412,9 +486,9 @@ class _WelcomeStep2 extends StatelessWidget {
               },
             ),
           ),
-          
+
           const SizedBox(height: 24),
-          
+
           // Buttons
           Row(
             children: [
@@ -466,7 +540,7 @@ class _WelcomeStep2 extends StatelessWidget {
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
           _PageIndicator(current: 1, total: 5, theme: theme),
         ],
@@ -545,12 +619,13 @@ class _PermissionTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  granted ? 'Permission granted' : 'Required for best experience',
+                  granted
+                      ? 'Permission granted'
+                      : 'Required for best experience',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
-                    color: granted
-                        ? const Color(0xFF10B981)
-                        : theme.textSecondary,
+                    color:
+                        granted ? const Color(0xFF10B981) : theme.textSecondary,
                   ),
                 ),
               ],
@@ -559,7 +634,7 @@ class _PermissionTile extends StatelessWidget {
           Switch(
             value: granted,
             onChanged: onToggle,
-            activeColor: theme.primary,
+            activeThumbColor: theme.primary,
           ),
         ],
       ),
@@ -575,8 +650,10 @@ class _WelcomeStep3 extends StatelessWidget {
   final StationeryTheme theme;
   final StationeryThemeMode selectedMode;
   final bool isDarkMode;
+  final ToolerAccent selectedAccent;
   final Function(StationeryThemeMode) onThemeModeChanged;
   final Function(bool) onDarkModeChanged;
+  final Function(ToolerAccent) onAccentChanged;
   final VoidCallback onNext;
   final VoidCallback onBack;
 
@@ -584,8 +661,10 @@ class _WelcomeStep3 extends StatelessWidget {
     required this.theme,
     required this.selectedMode,
     required this.isDarkMode,
+    required this.selectedAccent,
     required this.onThemeModeChanged,
     required this.onDarkModeChanged,
+    required this.onAccentChanged,
     required this.onNext,
     required this.onBack,
   });
@@ -597,7 +676,7 @@ class _WelcomeStep3 extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 40),
-          
+
           // Header
           Text(
             'Customize Your Look',
@@ -616,9 +695,9 @@ class _WelcomeStep3 extends StatelessWidget {
               color: theme.textSecondary,
             ),
           ),
-          
+
           const SizedBox(height: 32),
-          
+
           // Dark/Light Toggle
           Container(
             padding: const EdgeInsets.all(20),
@@ -635,7 +714,9 @@ class _WelcomeStep3 extends StatelessWidget {
                     Row(
                       children: [
                         Icon(
-                          isDarkMode ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                          isDarkMode
+                              ? Icons.dark_mode_rounded
+                              : Icons.light_mode_rounded,
                           color: theme.primary,
                           size: 28,
                         ),
@@ -653,16 +734,16 @@ class _WelcomeStep3 extends StatelessWidget {
                     Switch(
                       value: isDarkMode,
                       onChanged: onDarkModeChanged,
-                      activeColor: theme.primary,
+                      activeThumbColor: theme.primary,
                     ),
                   ],
                 ),
               ],
             ),
           ),
-          
+
           const SizedBox(height: 24),
-          
+
           // Theme Color Selection
           Text(
             'Theme Palette',
@@ -673,7 +754,7 @@ class _WelcomeStep3 extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          
+
           Expanded(
             child: GridView.count(
               crossAxisCount: 2,
@@ -691,9 +772,66 @@ class _WelcomeStep3 extends StatelessWidget {
               }).toList(),
             ),
           ),
-          
+
           const SizedBox(height: 24),
-          
+
+          // Accent Color Selection
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Color Palette',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: theme.text,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 54,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: ToolerAccent.values.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                final accent = ToolerAccent.values[index];
+                final isSelected = selectedAccent == accent;
+                return GestureDetector(
+                  onTap: () => onAccentChanged(accent),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: accent.swatchColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSelected ? theme.text : theme.border,
+                        width: isSelected ? 3 : 1,
+                      ),
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color:
+                                    accent.swatchColor.withValues(alpha: 0.45),
+                                blurRadius: 10,
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: isSelected
+                        ? const Icon(Icons.check_rounded,
+                            color: Colors.white, size: 22)
+                        : null,
+                  ),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
           // Buttons
           Row(
             children: [
@@ -745,7 +883,7 @@ class _WelcomeStep3 extends StatelessWidget {
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
           _PageIndicator(current: 2, total: 5, theme: theme),
         ],
@@ -770,7 +908,7 @@ class _ThemeModeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final previewTheme = StationeryTheme(mode);
-    
+
     return BouncyTap(
       onTap: onTap,
       child: Container(
@@ -863,13 +1001,13 @@ class _WelcomeStep4 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canProceed = privacyAccepted && termsAccepted;
-    
+
     return Padding(
       padding: const EdgeInsets.all(32),
       child: Column(
         children: [
           const SizedBox(height: 40),
-          
+
           // Header
           Text(
             'Legal & Privacy',
@@ -888,9 +1026,9 @@ class _WelcomeStep4 extends StatelessWidget {
               color: theme.textSecondary,
             ),
           ),
-          
+
           const SizedBox(height: 24),
-          
+
           // Privacy Policy
           Expanded(
             child: SingleChildScrollView(
@@ -936,9 +1074,9 @@ Tooler is provided "as is" without warranties of any kind. The developers are no
               ),
             ),
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Buttons
           Row(
             children: [
@@ -976,7 +1114,9 @@ Tooler is provided "as is" without warranties of any kind. The developers are no
                               colors: [theme.primary, theme.primaryDark],
                             )
                           : null,
-                      color: canProceed ? null : theme.border.withValues(alpha: 0.3),
+                      color: canProceed
+                          ? null
+                          : theme.border.withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
@@ -993,7 +1133,7 @@ Tooler is provided "as is" without warranties of any kind. The developers are no
               ),
             ],
           ),
-          
+
           const SizedBox(height: 16),
           _PageIndicator(current: 3, total: 5, theme: theme),
         ],
@@ -1033,9 +1173,8 @@ class _LegalSectionState extends State<_LegalSection> {
         color: widget.theme.cardBg,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: widget.accepted
-              ? const Color(0xFF10B981)
-              : widget.theme.border,
+          color:
+              widget.accepted ? const Color(0xFF10B981) : widget.theme.border,
           width: widget.accepted ? 2 : 1,
         ),
       ),
@@ -1069,13 +1208,11 @@ class _LegalSectionState extends State<_LegalSection> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (widget.accepted)
-                  Icon(
-                    Icons.check_circle_rounded,
-                    color: const Color(0xFF10B981),
-                    size: 24,
-                  ),
-                const SizedBox(width: 8),
+                Checkbox(
+                  value: widget.accepted,
+                  activeColor: const Color(0xFF10B981),
+                  onChanged: (value) => widget.onAccept(value ?? false),
+                ),
                 IconButton(
                   icon: Icon(
                     _expanded ? Icons.expand_less : Icons.expand_more,
@@ -1097,29 +1234,6 @@ class _LegalSectionState extends State<_LegalSection> {
                   fontSize: 13,
                   color: widget.theme.textSecondary,
                   height: 1.5,
-                ),
-              ),
-            ),
-          if (_expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: BouncyTap(
-                onTap: () => widget.onAccept(true),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF10B981),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'I Accept',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
                 ),
               ),
             ),
@@ -1182,7 +1296,7 @@ class _WelcomeStep5State extends State<_WelcomeStep5>
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const Spacer(),
-          
+
           // Success Icon
           AnimatedBuilder(
             animation: _scaleAnimation,
@@ -1193,10 +1307,10 @@ class _WelcomeStep5State extends State<_WelcomeStep5>
                   width: 120,
                   height: 120,
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                    gradient: const LinearGradient(
                       colors: [
-                        const Color(0xFF10B981),
-                        const Color(0xFF059669),
+                        Color(0xFF10B981),
+                        Color(0xFF059669),
                       ],
                     ),
                     shape: BoxShape.circle,
@@ -1217,9 +1331,9 @@ class _WelcomeStep5State extends State<_WelcomeStep5>
               );
             },
           ),
-          
+
           const SizedBox(height: 32),
-          
+
           // Ready Text
           Text(
             'You\'re All Set!',
@@ -1238,9 +1352,9 @@ class _WelcomeStep5State extends State<_WelcomeStep5>
               color: widget.theme.textSecondary,
             ),
           ),
-          
+
           const SizedBox(height: 48),
-          
+
           // Explore Button
           AnimatedBuilder(
             animation: _pulseAnimation,
@@ -1291,9 +1405,9 @@ class _WelcomeStep5State extends State<_WelcomeStep5>
               );
             },
           ),
-          
+
           const Spacer(),
-          
+
           _PageIndicator(current: 4, total: 5, theme: widget.theme),
         ],
       ),

@@ -1,9 +1,9 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.66+43005
+version: 1.0.67+43006
 # Use a single plain-text line keyed by build number for the in-app updater.
-tooler_release_notes_43005: Settings now shows the available version and release notes. Power cross-checks battery capacity to avoid doubling the mAh on single-cell phones.
+tooler_release_notes_43006: Cleaned Android Files stale-APK MediaStore sync, restored consistent release signing for Tooler.apk, and added full open-source docs & templates.
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -26,6 +26,7 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   timezone: ^0.10.0
   qr: ^4.0.1
+  permission_handler: ^12.0.1
 
 dev_dependencies:
   flutter_test:

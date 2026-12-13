@@ -2100,7 +2100,8 @@ class ToolerAppUpdater(
         }
     }
 
-    private fun pruneStaleDirectDownloads(keepFile: File) {
+    private fun pruneStaleDirectDownloads(keepFile: File): List<String> {
+        val removedPaths = mutableListOf<String>()
         try {
             val dlDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             val toolerDir = File(dlDir, "Tooler")
@@ -2115,7 +2116,10 @@ class ToolerAppUpdater(
                         }
                         ?.forEach { stale ->
                             try {
-                                stale.delete()
+                                val path = stale.absolutePath
+                                if (stale.delete()) {
+                                    removedPaths.add(path)
+                                }
                             } catch (_: Exception) {
                             }
                         }
@@ -2123,6 +2127,7 @@ class ToolerAppUpdater(
             }
         } catch (_: Exception) {
         }
+        return removedPaths
     }
 
     private fun writeDirectDownloadsApk(
@@ -2159,7 +2164,18 @@ class ToolerAppUpdater(
                         (apkSize <= 0L || dest.length() == apkSize) &&
                         isZipApkMagic(dest)
                     ) {
-                        pruneStaleDirectDownloads(dest)
+                        val removedPaths = pruneStaleDirectDownloads(dest)
+                        if (removedPaths.isNotEmpty()) {
+                            try {
+                                MediaScannerConnection.scanFile(
+                                    context,
+                                    removedPaths.toTypedArray(),
+                                    null,
+                                    null
+                                )
+                            } catch (_: Exception) {
+                            }
+                        }
                         scanFileAndAwait(dest.absolutePath, apkMime)
                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                             try {

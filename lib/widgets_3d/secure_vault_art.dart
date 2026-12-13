@@ -155,7 +155,7 @@ class _VaultCorePainter extends CustomPainter {
     canvas.drawCircle(center, r * 1.28, aura);
 
     // Floating particles around the vault
-    final particleCount = 12;
+    const particleCount = 12;
     for (int i = 0; i < particleCount; i++) {
       final angle = (i / particleCount) * math.pi * 2 + particleProgress * math.pi * 2;
       final dist = r * (0.85 + 0.35 * math.sin(particleProgress * math.pi * 2 + i * 0.5));
@@ -214,7 +214,7 @@ class _VaultCorePainter extends CustomPainter {
     canvas.drawCircle(center, r * 0.82, innerRingPaint);
 
     // Data dots on inner ring
-    final dotCount = 16;
+    const dotCount = 16;
     for (int i = 0; i < dotCount; i++) {
       final dotAngle = angleB + (i * (math.pi * 2 / dotCount));
       final dotX = center.dx + math.cos(dotAngle) * r * 0.82;

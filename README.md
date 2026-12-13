@@ -3,142 +3,210 @@
   <img src="assets/images/app_logo.png" alt="Tooler Logo" width="120" style="border-radius: 24px;" />
 
   # Tooler ✂️📏📎
-  **Aesthetic, Minimal & Ultra-Fast Multi-Utility Suite for Android**
 
+  **32 everyday tools & 14 arcade/board games in one ad-free, offline-first Android utility suite.**
+  Precision calculators, screen calipers & rulers, unit & currency converters, timers, compass, AES-256 Secure Folder, IR Remote, NFC, QR Studio, hardware diagnostics, weather, FM radio, and more — crafted with a tactile stationery aesthetic.
+
+  [![Download APK](https://img.shields.io/badge/Download-Tooler.apk-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler/raw/main/Tooler.apk)
+  [![Version](https://img.shields.io/badge/version-v1.0.67-8B5CF6?style=for-the-badge)](pubspec.yaml)
   [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
-  [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
-  [![Android](https://img.shields.io/badge/Platform-Android%20%7C%20Web-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler)
-  [![License](https://img.shields.io/badge/License-Proprietary-8B5CF6?style=for-the-badge)](LICENSE)
-  [![Version](https://img.shields.io/badge/Release-v1.0.64-10B981?style=for-the-badge)](Tooler.apk)
-  [![Author](https://img.shields.io/badge/Developer-Ayush%20Harinkhede-F59E0B?style=for-the-badge)](https://github.com/AyushHarinkhede)
+  [![Dart](https://img.shields.io/badge/Dart-%3E%3D3.0%20%3C4.0-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
 
-  <p align="center">
-    <b>Tooler</b> is a distraction-free, privacy-first mobile toolkit combining precision calculators, screen calipers, unit converters, sensor tools, and productivity helpers into one cohesive, tactile experience.
-  </p>
+  [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+  [![Platform](https://img.shields.io/badge/Android-API%2024%E2%80%9334%20(7.0%2B)-3DDC84?logo=android&logoColor=white)](#-quick-start)
+  [![Stars](https://img.shields.io/github/stars/AyushHarinkhede/Tooler?style=social)](https://github.com/AyushHarinkhede/Tooler/stargazers)
+  [![Last commit](https://img.shields.io/github/last-commit/AyushHarinkhede/Tooler)](https://github.com/AyushHarinkhede/Tooler/commits/main)
+  [![Issues](https://img.shields.io/github/issues/AyushHarinkhede/Tooler)](https://github.com/AyushHarinkhede/Tooler/issues)
+  [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+  [![Maintainer](https://img.shields.io/badge/Maintainer-%40AyushHarinkhede-F59E0B)](https://github.com/AyushHarinkhede)
+
+  [Download](#-quick-start) •
+  [Features](#-complete-feature-suite-32-tools--14-games) •
+  [Usage](#-usage-examples) •
+  [Build from source](#-build-from-source) •
+  [Privacy](#-privacy--permissions) •
+  [Contributing](#-contributing)
 
 </div>
 
 ---
 
-## 🌟 Highlights & Philosophy
+## Why Tooler?
 
-- **Zero Clutter & Zero Ads:** 100% free of advertisements, telemetry SDKs, and third-party trackers.
-- **100% Offline & Private:** All data, counters, notes, and calculation histories stay strictly on-device in sandboxed storage.
-- **Resilient Background Epoch Engine:** Active Timers and Stopwatches survive process kills and RAM clearing using wall-clock epoch synchronization.
-- **Tactile Sound & Spring Physics:** Satisfying click sounds, haptic feedback pulses, and spring tap micro-interactions on every tool.
-- **Universal Smart Search & Inline Calc:** Instant deep search across all tool sections plus live mathematical calculation answers right below the search bar with one-tap handoff into Calculator.
+Most phones end up cluttered with a dozen single-purpose utility apps filled with banner ads, trackers, or forced sign-ins. **Tooler** combines **32 modular tools** and **14 offline-ready games** into a single cohesive Flutter + native Kotlin workspace:
+
+- **Zero Ads & Zero Trackers:** Ships without advertising SDKs or behavioral analytics.
+- **Local-First & Private:** Notes, counters, calculation history, tasks, and encrypted vault items stay strictly on-device.
+- **Native Kotlin Hardware Engines:** 39 Kotlin platform modules power ConsumerIR & USB OTG IR blasters, Wi-Fi/Bluetooth appliance control, NFC memory inspection, PowerProfile/sysfs battery telemetry, 5G radio metrics, hardware pedometer, MediaStore Downloads export, and Android home-screen widgets.
+- **Resilient Background Engine:** Timers, stopwatches, alarms, and reminders stay synchronized across app kills via wall-clock epochs and local notifications.
+- **Tactile Stationery Experience:** 5-step welcome onboarding, spring tap bounce, subtle click audio & haptics, UI-matched hardware mouse pointers, and in-app self-updates directly from [`Tooler.apk`](Tooler.apk).
 
 ---
 
-## 🛠️ Core Feature Modules
+## ✨ Complete Feature Suite (32 Tools + 14 Games)
 
-### 🧮 1. Precision Calculators
-- **Standard & Scientific:** Trigonometry (`sin`, `cos`, `tan`), logarithms (`ln`, `log`), roots, powers (`x^y`), factorial (`!`), constants ($\pi$, $e$).
-- **Programmer Mode:** Real-time conversion across **BIN**, **OCT**, **DEC**, and **HEX** with bitwise operations (`AND`, `OR`, `XOR`, `NOT`, `LSH`, `RSH`).
-- **Interactive Easter Eggs:** Dynamic badges for notable answers (*Thala for a reason*, *Nothing*, *Never Settle*, *Ask your ChatBot*).
-- **Live Clock:** Hold the clear (`C`) key for 2–3 seconds to inspect the live real-time digital clock.
-- **Hardware Keyboard Support:** Full support for external physical keyboards with digit typing, Enter (`=`), Esc (`C`), and operators.
+| Category | Tools & Capabilities |
+|:---|:---|
+| **Math, Numbers & Reference** | **Calculator** (Basic, Scientific, Programmer `BIN`/`OCT`/`DEC`/`HEX` + bitwise ops, hold `C` for live digital clock, physical keyboard shortcuts, easter eggs) • **Age Calculator** (exact breakdown, direct age stepper, generation & legal eligibility milestones) • **Number** (Indian & International words, Roman w/ vinculum, Binary/Oct/Hex/Base36, prime factors, Hindi Devanagari, Morse, tally marks) • **Table** (Multiplication 1–1,00,000, Interactive 118-element Periodic Table w/ s/p/d/f blocks & Bohr shells, Roman, Binary, Greek, Logic Gates & Science constants) |
+| **Measure & Convert** | **Sizer & Caliper** (1:1 Ring Sizer, Bangle Sizer, Watch Strap Caliper, fullscreen scrollable Edge Ruler w/ pin markers) • **Unit Converters** (Length, Mass, Temperature, Area, Volume, Speed, Digital Storage & more) • **Currency Converter** (30+ currencies with live forex sync & SVG symbols) • **Compass** (magnetic azimuth dial + dual-axis pitch/roll Spirit Level) |
+| **Time & Productivity** | **Clock** (World Clock carousel, Adaptive horology sweep/quartz hand, Alarms w/ Math/Shake/Memory/Slide wake missions, Sleep Cycle & Power Naps) • **Stopwatch** (millisecond precision & split lap analytics) • **Timer** (presets, custom duration & continuous repeating ring across restarts) • **Calendar** (month swipe, red Sundays, international days, synced reminders) • **Tasks & Notes** • **Tally Counters** • **Password Generator** (CSPRNG entropy meter) • **Character Studio** (2D stationery vector mascots + copyable SVG) • **6 Home Screen Widgets** (4×1 Quick Bar, 1×1 Shortcut, 2×2 Counter, 3×2 Step Counter, Clock, Tasks & Notes + transparent hover popup overlay) |
+| **Hardware & Connectivity** | **IR Remote** (onboard `ConsumerIrManager`, USB OTG IR dongles, Wi-Fi LAN SSDP/mDNS/HTTP & Bluetooth HID/SPP/BLE control, 55+ brands w/ custom SVG brand logos, Cloud IRDB & Flipper-IRDB sync, `.ir`/Pronto/Hex importer) • **NFC Reader** (ISO 14443-A/B, NDEF write/clone, raw memory HEX, APDU, task automations) • **QR Scan & Studio** (Camera2 + ZXing scanner, API lookup, browser push, generator & free custom style/logo 4K PNG studio) • **Speed Test** (180° gauge, multi-CDN Ping/Jitter/DL/UL, Wi-Fi band/channel, 5G NR SA/NSA telemetry, nearest tower distance estimate, Force 5G shortcut) • **Power** (hardware-arbitrated battery capacity across PowerProfile/sysfs/ChargeCounter/2S packs, live wattage/amperes/voltage, VBUS cable segments, thermal ring) • **Device Test** (Speaker/Earpiece, Screen/Dead-pixel/Touch/Refresh Hz, Flash/Camera/Biometrics, Full Sensor Audit) |
+| **Privacy, Safety & Utility** | **Secure Folder** (Hardware Keystore AES-256-GCM vault for photos, videos, audio, docs, secret notes & APKs; Scramble/Ultra-Scramble PIN + BiometricPrompt; `FLAG_SECURE` screenshot shield; intruder alert banner; shake/auto-lock) • **Security** (kernel/SELinux/root/permission audit, phantom zero-byte & cache purge, active RAM optimizer) • **Browser** (AdBlock filter lists, Incognito cookie/storage purge, WebView `ProxyController` proxy relay, DOM/HLS media downloader) • **SOS** (hold-to-siren gauge, Morse/torch flash, local emergency & Cyber Cell directory, auto location `.txt` export to `Downloads/Tooler_SOS`) • **Clone** (scheduled Fake Call w/ Google/Apple/Samsung/Tooler call UIs & Fake Message direct notifications) |
+| **Lifestyle & Media** | **Weather** (14-day history & forecast, AQI reactive mascot, 8-phase moon cycle) • **Step Counter** (hardware pedometer + walk route GPS trail map) • **Noise Capture** (live dB radial meter, safety zones, waveform audio recorder) • **FM Radio** (retro 2D FM tuner deck, area scan, Bluetooth/wired antenna routing, 3D Global Earth radio & live stream recorder) |
+| **Games Arcade (14 Games)** | Turbo Racing, Flappy Bird, Space Shooter, Brick Breaker, Brain Games, 2048, Minesweeper, Connect Four, Tic-Tac-Toe, Retro Snake, Ludo, Snakes & Ladders, UNO Cards, and Tetris |
+| **Look, Search & Updates** | **5-Step Welcome Onboarding** • **3 Theme Modes** (`Classic Doodle`, `Blueprint Chalkboard`, `Neon Highlighter`) • **19 Accent Palettes + Material You** • **Universal Smart Search** with live inline math & one-tap Calculator handoff • **Built-in GitHub Self-Updater** (`Settings → Update App` with `Downloads/Tooler_v*.apk` export) |
 
-### 🎂 2. Age Calculator & Life Milestones
-- **Precise Chronology:** Computes exact age down to years, months, days, hours, minutes, and seconds.
-- **Dynamic Legal Eligibility:** Clear visual indicator badges (Drive at 18+, Vote at 18+, Marriage at 18+/21+, Alcohol at 21+).
-- **Milestone Badges:** Celebrates *Quarter Century* (25y), *Half Century* (50y), *Full Century* (100y), and *Immortal* (150y+).
-- **Direct Age Selector:** Instant numerical picker for birthdate configuration.
+---
 
-### 📏 3. Physical Sizers & Calibrated Ruler
-- **Ring Sizer Caliper:** Calibrate physical rings against on-screen benchmark circles with formula reference:
-  $$\text{Circumference} = \text{Diameter} \times \pi$$
-- **Bangle Sizer:** Circular screen guide to measure bangle diameter directly.
-- **Watch Strap Scale:** High-precision SVG visual ruler for watch strap sizing.
-- **Fullscreen Scrollable Ruler:** Real-time edge ruler extending beyond 300+ cm with mm, cm, inches, and meter scales. Includes bookmark pin drops and coordinate readout.
+## 🚀 Quick Start
 
-### ⏱️ 4. Stopwatch & Countdown Timer
-- **Background Persistence:** Computes elapsed time upon relaunch even if the app was swiped from RAM or the device restarted.
-- **Repeating Alarm Ring:** Distinct continuous alarm tone rings when timer expires with a dedicated "Stop Alarm" action.
-- **Split Lap Analytics:** Stopwatch with dual-ring analogue dial, split laps, and fastest/slowest highlight splits.
-- **System Notifications:** High-priority heads-up background alerts on timer completion and stopwatch milestones.
+### Option 1 — Install the Prebuilt APK (Android 7.0+, arm64)
 
-### 🔄 5. Universal Unit Converters
-- **17 Precision Categories:** Length, Mass/Weight, Temperature, Area, Volume, Speed, Time, Digital Storage, Pressure, Energy, Power, Fuel Economy, Angle, Frequency, Typography, Density, and Height.
-- **Instant Two-Way Sync:** Real-time updates across source and target units with copyable results.
+1. On your Android device, download **[`Tooler.apk`](https://github.com/AyushHarinkhede/Tooler/raw/main/Tooler.apk)** directly from the root of `main`.
+2. Open the downloaded `.apk` and allow **Install unknown apps** for your browser or file manager when prompted.
+3. Tap **Install**, then launch **Tooler**.
 
-### 🧭 6. Compass & Dual-Axis Spirit Level
-- **Real-Time Magnetic Azimuth:** Smooth compass dial with cardinal headings (N, NE, E, SE, S, SW, W, NW).
-- **Surface Leveler:** Calibrated pitch and roll bubble indicators with angle inclination readouts.
+> **Note on signing certificates:** If you previously installed an APK built with a different signing certificate (for example, an older local debug build vs. a CI-built APK), Android will require uninstalling the existing app before installing the new package.
 
-### 🎙️ 7. Sound Studio & Audio Memos
-- **Live Waveform Visualizer:** Real-time audio waveform rendering during microphone recording.
-- **Memo Player:** Playback speed control ($0.5\times$ to $2.0\times$), bookmark scrubbers, and category tags.
+Once installed, future updates can be pulled and exported to Android **Files / Downloads** right inside **Settings → Update App**.
 
-### 📌 8. Tasks & Due Date Reminders
-- **Date & Time Picker:** Schedule exact due dates and times for your tasks and assignments.
-- **Timely System Alerts:** Local notification alerts prompt you to mark tasks complete when due.
-- **Task Complete Chime:** Celebratory audio chime and tactile haptic pulse upon checking off items.
+### Option 2 — Build & Run from Source
 
-### 🎨 9. Aesthetic Theme Customization
-- **Modern Obsidian Dark & Clean Light Modes.**
-- **5 Accent Palettes:** Lilac Violet, Soft Blush Rose, Sage Mint, Ocean Sky, and Sunset Amber.
-- **Bouncy Physics:** Tactile button bounce on every tap with smooth cubic page transitions.
+```bash
+# 1. Clone into an ASCII directory path (recommended on Windows for Gradle/Dart LSP)
+git clone https://github.com/AyushHarinkhede/Tooler.git tooler-app
+cd tooler-app
+
+# 2. Install Flutter packages
+flutter pub get
+
+# 3. Verify static analysis & automated tests
+dart analyze lib test
+flutter test
+
+# 4. Run on a connected Android device or emulator
+flutter run
+```
+
+---
+
+## 📖 Usage Examples
+
+| I want to... | Do this |
+|:---|:---|
+| Calculate something instantly | Type an expression like `12*8+4` or `sqrt(144)` in the **home search bar** to see a live inline answer and open **Calculator** with one tap. |
+| Convert number bases | Open **Calculator → Programmer** and switch across **BIN**, **OCT**, **DEC**, and **HEX** with bitwise operations (`AND`, `OR`, `XOR`, `NOT`, `LSH`, `RSH`). |
+| Size a ring, bangle, or edge | Open **Sizer & Caliper**, select **Ring**, **Bangle**, **Watch Strap**, or **Edge Ruler**, and align directly on screen. |
+| Hide private media or APKs | Open **Secure Folder** → configure PIN/fingerprint → import files into the hardware-keystore-backed AES-256 vault. |
+| Control a TV, AC, or fan | Open **IR Remote** → use onboard ConsumerIR, plug in a USB OTG IR dongle, or switch to **Wi-Fi** / **Bluetooth** control. |
+| Check real battery capacity | Open **Power** to inspect live wattage, current, VBUS cable segments, thermal ring, and kernel-arbitrated battery design capacity. |
+| Update or save APK to Files | Open **Settings → Update App** to pull the latest [`Tooler.apk`](Tooler.apk) or tap the **Export** button to save `Tooler_v*.apk` to `Downloads/`. |
+
+---
+
+## 🛠️ Build from Source
+
+### Prerequisites
+
+| Tool | Version |
+|:---|:---|
+| Flutter SDK | `3.x` stable (`Dart >=3.0.0 <4.0.0`) |
+| Android SDK | Compile SDK 34+ (`targetSdk 34`, `minSdk 24`), NDK `28.2.13676358` |
+| Java | JDK 17 |
+
+### Release APK Command
+
+```bash
+# Build arm64-only release APK (stays well under GitHub's 100 MB file limit)
+flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
+cp build/app/outputs/flutter-apk/app-release.apk Tooler.apk
+```
+
+> **Windows Note:** If your workspace path contains spaces or emoji characters (such as `Tooler✂️📏📎`), map an ASCII drive letter before running `flutter analyze` or `flutter build`:
+> ```powershell
+> subst T: "C:\path\to\Tooler✂️📏📎"
+> cd T:\
+> flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
+> ```
+
+### Repository Structure
+
+```text
+lib/
+├── main.dart                # Edge-to-edge startup, onboarding gate & /widget_popup/ router
+├── data/                    # Static datasets (periodic table, IR brand catalog, reference tables)
+├── games/                   # Arcade & puzzle mini-games embedded in GamesScreen
+├── models/                  # Data models for Secure Vault, IR/wireless transports & tools
+├── screens/                 # 39 tool, viewer, onboarding & widget popup screens
+├── services/                # Platform channel bridges, storage, sensors, notifications, updater
+├── theme/                   # StationeryTheme modes (3 modes, 19 accents, Material You)
+├── utils/                   # Pure-Dart math parser & keyboard helpers
+└── widgets_3d/              # ToolerHoverSheet, SmoothRadialGauge, vault art & custom SVG icons
+android/
+└── app/src/main/kotlin/com/tooler/tooler/
+    ├── MainActivity.kt               # Channel wiring & Android permission dispatch
+    ├── ToolerAppUpdater.kt           # GitHub self-updater, cert check & Downloads MediaStore export
+    ├── ToolerSecureVaultEngine.kt    # Hardware Keystore AES-256-GCM vault & biometrics
+    ├── ToolerPowerTelemetryEngine.kt # PowerProfile/sysfs/ChargeCounter battery arbitration
+    ├── ToolerIrEngine.kt             # ConsumerIR & USB OTG IR transmitter
+    ├── ToolerWirelessRemoteEngine.kt # Wi-Fi SSDP/mDNS/WebSocket & Bluetooth HID/SPP/BLE
+    ├── ToolerBrowserDownloader.kt    # MediaStore Downloads/Gallery/APK saver
+    ├── ToolerBrowserPrivacyEngine.kt # WebView ProxyController relay & Incognito purge
+    └── ...                           # Security, SOS, Network, NFC, Step, Widget providers
+test/                                 # 24 Flutter test suites (+ Kotlin JVM tests in android/)
+```
 
 ---
 
 ## 🔒 Privacy & Permissions
 
-| Permission | Purpose |
+Tooler stores user data locally (`shared_preferences` and app-private encrypted storage for Secure Folder) and contains no advertising or telemetry SDKs. Network-connected tools only make outbound requests when used:
+
+| Permission | Used by |
 |:---|:---|
-| `POST_NOTIFICATIONS` | Alerts you when a countdown timer finishes or a scheduled task is due. |
-| `VIBRATE` | Provides tactile haptic feedback during button taps and dial interactions. |
-| `RECORD_AUDIO` | Used strictly on-device inside the Audio Memo tool (no internet transmission). |
-| `ACCESS_COARSE/FINE_LOCATION` | Required by Android for the digital magnetic compass sensor calibration. |
+| `POST_NOTIFICATIONS` | Timers, alarms, calendar reminders, and foreground service alerts |
+| `RECORD_AUDIO` | Noise Capture decibel meter & audio recorder (processed on-device) |
+| `CAMERA` | QR Scan and Device Test camera check |
+| `ACCESS_FINE/COARSE_LOCATION` | Compass calibration, Weather, Speed Test cellular/Wi-Fi info, Step route map, SOS location `.txt` |
+| `ACTIVITY_RECOGNITION` | Hardware Step Counter pedometer |
+| `NFC` / `TRANSMIT_IR` | NFC Reader/Writer and IR Remote |
+| `INTERNET` | Weather, Currency forex rates, FM Radio streams, Speed Test, QR API, Cloud IRDB, Browser, and In-App Updater |
+| `REQUEST_INSTALL_PACKAGES` | Installing downloaded updates via **Update App** |
 
-> **Privacy Commitment:** Tooler does **not** collect, store, or transmit your personal data. Everything is processed strictly on your device.
-
----
-
-## 🏗️ Tech Stack
-
-- **Framework:** [Flutter](https://flutter.dev) (v3.x / Dart 3.x)
-- **State & Local Storage:** `shared_preferences` with custom key persistence
-- **Sensors:** `sensors_plus`
-- **Audio & Haptics:** `audioplayers`, `record`, `flutter/services`
-- **Notifications:** `flutter_local_notifications` with timezone awareness
-- **Styling & Fonts:** Google Fonts (`Plus Jakarta Sans`, `Roboto Mono`, `Patrick Hand`)
-- **Graphics:** Custom SVG rendering (`flutter_svg`) & custom canvas painters
+> **Transparency note:** Some diagnostic, vault-backup, and cleanup features declare elevated Android permissions (`QUERY_ALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`, `PACKAGE_USAGE_STATS`, `SYSTEM_ALERT_WINDOW`, `KILL_BACKGROUND_PROCESSES`) in [`AndroidManifest.xml`](android/app/src/main/AndroidManifest.xml). In **Browser**, the proxy mode routes WebView traffic via Android `ProxyController` through public proxy nodes rather than a system-wide VPN tunnel.
 
 ---
 
-## 🚀 Building & Running
+## 🤝 Contributing
 
-### Prerequisites
-- Flutter SDK `>=3.0.0 <4.0.0`
-- Android SDK (API 34/35) with Java 17
-- Dart SDK 3.x
+Contributions of any size are welcome — from bug fixes and tests to new tools and UI polish.
 
-### Build Release APK
-```bash
-# Clone the repository
-git clone https://github.com/AyushHarinkhede/Tooler.git
-cd Tooler
+1. **Fork** the repository and create a branch from `main`:
+   ```bash
+   git checkout -b feat/my-new-tool
+   ```
+2. Run static checks and tests before pushing:
+   ```bash
+   dart format lib test
+   dart analyze lib test
+   flutter test
+   ```
+3. Commit using [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat(timer): add lap export`).
+4. **Open a Pull Request** using the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 
-# Install dependencies
-flutter pub get
-
-# Build standalone arm64 release APK (keeps versionCode aligned with pubspec.yaml)
-flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
-```
-The compiled binaries are generated in `build/app/outputs/flutter-apk/`.
+Read **[CONTRIBUTING.md](CONTRIBUTING.md)** for full setup instructions, or [open an issue](https://github.com/AyushHarinkhede/Tooler/issues/new/choose) using our bug/feature templates.
 
 ---
 
-## 👨‍💻 Developer & Feedback
+## 👨‍💻 Author & Credits
 
-Created with passion by **Ayush Harinkhede**.
+Created and maintained by **Ayush Harinkhede** ([@AyushHarinkhede](https://github.com/AyushHarinkhede)).
 
-- **GitHub:** [@AyushHarinkhede](https://github.com/AyushHarinkhede)
-- **Feedback:** Available directly inside the app under **Settings → Developer & Support → Send Feedback**.
+- **In-App Feedback:** Available under **Settings → Developer & Support → Send Feedback**.
+- **Support the Project:** If Tooler saves you from installing ten separate apps, consider starring the repository!
 
 ---
 
-<div align="center">
-  <sub>Built with precision and care • © 2026 Ayush Harinkhede. All rights reserved.</sub>
-</div>
+## 📄 License
+
+Released under the [MIT License](LICENSE). © 2026 [Ayush Harinkhede](https://github.com/AyushHarinkhede).

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Contributing guide
+    url: https://github.com/AyushHarinkhede/Tooler/blob/main/CONTRIBUTING.md
+    about: Read this before opening a pull request.
