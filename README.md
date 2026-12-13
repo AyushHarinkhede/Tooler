@@ -58,6 +58,18 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
 
 ---
 
+## 📌 At a Glance
+
+| | |
+|:---|:---|
+| **Best for** | Android users who want multiple offline utilities in one app |
+| **Architecture** | Flutter UI + Dart services + native Kotlin platform engines |
+| **Distribution** | Ready-to-install arm64 APK or build from source |
+| **Privacy** | No ads, analytics SDKs, forced sign-in, or cloud vault sync |
+| **Community** | MIT licensed, issue templates, PR template, and contribution guide |
+
+---
+
 ## 🚀 Quick Start
 
 ### Option 1 — Install the Prebuilt APK (Android 7.0+, arm64)
