@@ -150,6 +150,7 @@ void main() {
         home: SettingsScreen(
           theme: darkTheme,
           onThemeChanged: (_) {},
+          onRestartToWelcome: () async {},
         ),
       ),
     );
@@ -385,6 +386,7 @@ void main() {
         home: HomeScreen(
           theme: darkTheme,
           onThemeChanged: (_) {},
+          onRestartToWelcome: () async {},
         ),
       ),
     );

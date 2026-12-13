@@ -737,6 +737,25 @@ class ToolerFakeCallActivity : Activity(), SensorEventListener {
                 contentContainer.addView(v, FrameLayout.LayoutParams(-1, -1))
             }
         }
+
+        val simulationBadge = TextView(this).apply {
+            text = "TOOLER SIMULATION · NOT A REAL CALL"
+            textSize = 10.5f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            background = roundedShape(Color.parseColor("#B91C1C"), 16)
+            contentDescription = "Tooler simulation. This is not a real phone call."
+            isClickable = false
+            isFocusable = false
+        }
+        contentContainer.addView(
+            simulationBadge,
+            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                topMargin = topInsetPx + dp(2)
+            }
+        )
     }
 
     private fun refreshLiveTimers() {

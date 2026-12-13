@@ -48,7 +48,8 @@ void _applySystemUiStyle(bool isDark) {
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarDividerColor: Colors.transparent,
-      systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness:
+          isDark ? Brightness.light : Brightness.dark,
       systemNavigationBarContrastEnforced: false,
       systemStatusBarContrastEnforced: false,
     ),
@@ -80,7 +81,8 @@ class _ToolerAppState extends State<ToolerApp> {
   void initState() {
     super.initState();
     _currentTheme = widget.initialTheme ??
-        StationeryTheme(widget.initialThemeMode ?? StationeryThemeMode.classicDoodle);
+        StationeryTheme(
+            widget.initialThemeMode ?? StationeryThemeMode.classicDoodle);
     ToolerPointerBridge.syncTheme(_currentTheme);
     _checkOnboardingStatus();
   }
@@ -111,6 +113,12 @@ class _ToolerAppState extends State<ToolerApp> {
     ToolerPointerBridge.syncTheme(_currentTheme);
   }
 
+  Future<void> _restartToWelcome() async {
+    await StorageService().setOnboardingCompleted(false);
+    if (!mounted) return;
+    setState(() => _showOnboarding = true);
+  }
+
   void _onThemeChanged(StationeryThemeMode mode) async {
     final theme = await StorageService().loadTheme();
     if (!mounted) return;
@@ -124,7 +132,8 @@ class _ToolerAppState extends State<ToolerApp> {
   @override
   Widget build(BuildContext context) {
     ToolerPointerBridge.syncTheme(_currentTheme);
-    final bool isPopup = widget.popupToolId != null && widget.popupToolId!.isNotEmpty;
+    final bool isPopup =
+        widget.popupToolId != null && widget.popupToolId!.isNotEmpty;
     final bool isDark = _currentTheme.isDark;
     final overlayStyle = SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -132,7 +141,8 @@ class _ToolerAppState extends State<ToolerApp> {
       statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: Colors.transparent,
       systemNavigationBarDividerColor: Colors.transparent,
-      systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness:
+          isDark ? Brightness.light : Brightness.dark,
       systemNavigationBarContrastEnforced: false,
       systemStatusBarContrastEnforced: false,
     );
@@ -193,6 +203,7 @@ class _ToolerAppState extends State<ToolerApp> {
                 child: HomeScreen(
                   theme: _currentTheme,
                   onThemeChanged: _onThemeChanged,
+                  onRestartToWelcome: _restartToWelcome,
                 ),
               ),
       ),

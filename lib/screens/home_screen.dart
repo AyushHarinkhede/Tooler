@@ -68,11 +68,13 @@ import 'secure_folder_screen.dart';
 class HomeScreen extends StatefulWidget {
   final StationeryTheme theme;
   final Function(StationeryThemeMode mode) onThemeChanged;
+  final Future<void> Function() onRestartToWelcome;
 
   const HomeScreen({
     super.key,
     required this.theme,
     required this.onThemeChanged,
+    required this.onRestartToWelcome,
   });
 
   @override
@@ -140,7 +142,8 @@ class _HomeScreenState extends State<HomeScreen>
   Timer? _autoScrollTimer;
   Timer? _scrollIdleResumeTimer;
   double _autoScrollVelocity = 0.0;
-  final ValueNotifier<DateTime> _clockNotifier = ValueNotifier<DateTime>(DateTime.now());
+  final ValueNotifier<DateTime> _clockNotifier =
+      ValueNotifier<DateTime>(DateTime.now());
   final ValueNotifier<int> _stepTickNotifier = ValueNotifier<int>(0);
   final ValueNotifier<bool> _heroAnimateNotifier = ValueNotifier<bool>(true);
   bool _isAppResumed = true;
@@ -444,24 +447,111 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'calc',
         'isFeatured': true,
         'features': [
-          {'name': 'Programmer Mode', 'desc': 'BIN, HEX, DEC, OCT conversions, 8/16/32/64-bit word sizes & bitwise operations (AND, OR, XOR, NOT, LSH, RSH, MOD)'},
-          {'name': 'Scientific Functions', 'desc': 'Trigonometry (sin, cos, tan, asin, acos, atan), log, ln, sqrt, powers & pi/e constants'},
-          {'name': 'Live Digital Clock', 'desc': 'Hold C button for 2-3 seconds to transform screen into live digital clock'},
-          {'name': 'Easter Eggs & Logic', 'desc': 'Thala #7 for a reason, Nothing 0, Never Settle 1+, Ask your ChatBot on 0/0 and errors'},
-          {'name': 'Keyboard Shortcuts', 'desc': 'Full physical keyboard input (0-9, operators, Enter for answer, Backspace, ESC)'},
-          {'name': 'Basic Arithmetic', 'desc': 'Animated digit expressions with smooth pop-up answer resizing'},
+          {
+            'name': 'Programmer Mode',
+            'desc':
+                'BIN, HEX, DEC, OCT conversions, 8/16/32/64-bit word sizes & bitwise operations (AND, OR, XOR, NOT, LSH, RSH, MOD)'
+          },
+          {
+            'name': 'Scientific Functions',
+            'desc':
+                'Trigonometry (sin, cos, tan, asin, acos, atan), log, ln, sqrt, powers & pi/e constants'
+          },
+          {
+            'name': 'Live Digital Clock',
+            'desc':
+                'Hold C button for 2-3 seconds to transform screen into live digital clock'
+          },
+          {
+            'name': 'Easter Eggs & Logic',
+            'desc':
+                'Thala #7 for a reason, Nothing 0, Never Settle 1+, Ask your ChatBot on 0/0 and errors'
+          },
+          {
+            'name': 'Keyboard Shortcuts',
+            'desc':
+                'Full physical keyboard input (0-9, operators, Enter for answer, Backspace, ESC)'
+          },
+          {
+            'name': 'Basic Arithmetic',
+            'desc':
+                'Animated digit expressions with smooth pop-up answer resizing'
+          },
         ],
         'keywords': [
-          'calculator', 'calc', 'basic', 'scientific', 'programmer', 'prog',
-          'binary', 'bin', 'hex', 'hexadecimal', 'octal', 'oct', 'dec', 'decimal',
-          'bitwise', 'and', 'or', 'xor', 'not', 'lsh', 'rsh', 'mod',
-          'qword', 'dword', 'word', 'byte', '64-bit', '32-bit', '16-bit', '8-bit',
-          'trigonometry', 'trig', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
-          'sqrt', 'root', 'square root', 'cube', 'power', 'log', 'ln', 'pi', 'e',
-          'easter egg', 'thala', 'thala for a reason', '7', 'nothing', '0',
-          'never settle', '1+', '67', '911', '404', '0xdeadbeef', '0xcafebabe',
-          'clock', 'digital clock', 'real time clock', 'hold c', 'shortcuts',
-          'esc', 'backspace', 'enter', 'ask your chatbot', 'error', 'math', 'ganit', 'hisaab',
+          'calculator',
+          'calc',
+          'basic',
+          'scientific',
+          'programmer',
+          'prog',
+          'binary',
+          'bin',
+          'hex',
+          'hexadecimal',
+          'octal',
+          'oct',
+          'dec',
+          'decimal',
+          'bitwise',
+          'and',
+          'or',
+          'xor',
+          'not',
+          'lsh',
+          'rsh',
+          'mod',
+          'qword',
+          'dword',
+          'word',
+          'byte',
+          '64-bit',
+          '32-bit',
+          '16-bit',
+          '8-bit',
+          'trigonometry',
+          'trig',
+          'sin',
+          'cos',
+          'tan',
+          'asin',
+          'acos',
+          'atan',
+          'sqrt',
+          'root',
+          'square root',
+          'cube',
+          'power',
+          'log',
+          'ln',
+          'pi',
+          'e',
+          'easter egg',
+          'thala',
+          'thala for a reason',
+          '7',
+          'nothing',
+          '0',
+          'never settle',
+          '1+',
+          '67',
+          '911',
+          '404',
+          '0xdeadbeef',
+          '0xcafebabe',
+          'clock',
+          'digital clock',
+          'real time clock',
+          'hold c',
+          'shortcuts',
+          'esc',
+          'backspace',
+          'enter',
+          'ask your chatbot',
+          'error',
+          'math',
+          'ganit',
+          'hisaab',
         ],
         'builder': (context) => CalculatorScreen(theme: widget.theme),
       },
@@ -474,25 +564,114 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'converters',
         'isFeatured': true,
         'features': [
-          {'name': 'Length & Distance', 'desc': 'Meter, kilometer, centimeter, millimeter, inch, foot, yard, mile'},
-          {'name': 'Mass & Weight', 'desc': 'Kilogram, gram, milligram, pound (lbs), ounce (oz), metric ton, quintal'},
-          {'name': 'Temperature', 'desc': 'Celsius (°C), Fahrenheit (°F), Kelvin (K), Rankine (°R), Réaumur (°Re)'},
-          {'name': 'Digital Data Storage', 'desc': 'Bytes, Kilobytes (KB), Megabytes (MB), Gigabytes (GB), Terabytes (TB), Petabytes (PB)'},
-          {'name': 'Speed & Velocity', 'desc': 'Kilometers per hour (km/h), miles per hour (mph), meters per second (m/s), knots'},
-          {'name': 'Area & Land Measurement', 'desc': 'Square meter, square kilometer, acre, hectare, square foot, square yard'},
-          {'name': 'Volume & Liquid', 'desc': 'Liter, milliliter, cubic meter, US gallon, imperial gallon, fluid ounce'},
+          {
+            'name': 'Length & Distance',
+            'desc':
+                'Meter, kilometer, centimeter, millimeter, inch, foot, yard, mile'
+          },
+          {
+            'name': 'Mass & Weight',
+            'desc':
+                'Kilogram, gram, milligram, pound (lbs), ounce (oz), metric ton, quintal'
+          },
+          {
+            'name': 'Temperature',
+            'desc':
+                'Celsius (°C), Fahrenheit (°F), Kelvin (K), Rankine (°R), Réaumur (°Re)'
+          },
+          {
+            'name': 'Digital Data Storage',
+            'desc':
+                'Bytes, Kilobytes (KB), Megabytes (MB), Gigabytes (GB), Terabytes (TB), Petabytes (PB)'
+          },
+          {
+            'name': 'Speed & Velocity',
+            'desc':
+                'Kilometers per hour (km/h), miles per hour (mph), meters per second (m/s), knots'
+          },
+          {
+            'name': 'Area & Land Measurement',
+            'desc':
+                'Square meter, square kilometer, acre, hectare, square foot, square yard'
+          },
+          {
+            'name': 'Volume & Liquid',
+            'desc':
+                'Liter, milliliter, cubic meter, US gallon, imperial gallon, fluid ounce'
+          },
         ],
         'keywords': [
-          'unit converters', 'converters', 'converter', 'length', 'distance',
-          'meter', 'metre', 'kilometer', 'km', 'centimeter', 'cm', 'millimeter', 'mm',
-          'inch', 'inches', 'foot', 'feet', 'yard', 'mile',
-          'mass', 'weight', 'kilogram', 'kg', 'gram', 'g', 'milligram', 'mg',
-          'pound', 'lbs', 'ounce', 'oz', 'ton', 'tonne', 'quintal',
-          'temperature', 'temp', 'celsius', 'fahrenheit', 'kelvin', 'rankine', 'reaumur', 'heat',
-          'speed', 'velocity', 'kmh', 'mph', 'knot',
-          'data', 'storage', 'byte', 'kb', 'mb', 'gb', 'tb', 'pb', 'gigabyte', 'megabyte', 'terabyte',
-          'area', 'acre', 'hectare', 'sqft',
-          'volume', 'liter', 'litre', 'ml', 'gallon', 'pint', 'conversion', 'naap', 'badalna',
+          'unit converters',
+          'converters',
+          'converter',
+          'length',
+          'distance',
+          'meter',
+          'metre',
+          'kilometer',
+          'km',
+          'centimeter',
+          'cm',
+          'millimeter',
+          'mm',
+          'inch',
+          'inches',
+          'foot',
+          'feet',
+          'yard',
+          'mile',
+          'mass',
+          'weight',
+          'kilogram',
+          'kg',
+          'gram',
+          'g',
+          'milligram',
+          'mg',
+          'pound',
+          'lbs',
+          'ounce',
+          'oz',
+          'ton',
+          'tonne',
+          'quintal',
+          'temperature',
+          'temp',
+          'celsius',
+          'fahrenheit',
+          'kelvin',
+          'rankine',
+          'reaumur',
+          'heat',
+          'speed',
+          'velocity',
+          'kmh',
+          'mph',
+          'knot',
+          'data',
+          'storage',
+          'byte',
+          'kb',
+          'mb',
+          'gb',
+          'tb',
+          'pb',
+          'gigabyte',
+          'megabyte',
+          'terabyte',
+          'area',
+          'acre',
+          'hectare',
+          'sqft',
+          'volume',
+          'liter',
+          'litre',
+          'ml',
+          'gallon',
+          'pint',
+          'conversion',
+          'naap',
+          'badalna',
         ],
         'builder': (context) => ConvertersScreen(theme: widget.theme),
       },
@@ -505,17 +684,56 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'compass',
         'isFeatured': true,
         'features': [
-          {'name': 'Magnetic Compass', 'desc': 'Real-time azimuth degrees, cardinal headings (N, NE, E, SE, S, SW, W, NW)'},
-          {'name': 'Spirit Bubble Leveler', 'desc': 'Surface leveling with dual circular bubble gauge, pitch & roll tilt angles'},
-          {'name': 'Inclinometer & Angle Gauge', 'desc': 'Precision tilt measurement in degrees for horizontal & vertical surfaces'},
-          {'name': 'Live Sensor Calibration', 'desc': 'Real-time magnetometer and gyroscope hardware sensor integration'},
+          {
+            'name': 'Magnetic Compass',
+            'desc':
+                'Real-time azimuth degrees, cardinal headings (N, NE, E, SE, S, SW, W, NW)'
+          },
+          {
+            'name': 'Spirit Bubble Leveler',
+            'desc':
+                'Surface leveling with dual circular bubble gauge, pitch & roll tilt angles'
+          },
+          {
+            'name': 'Inclinometer & Angle Gauge',
+            'desc':
+                'Precision tilt measurement in degrees for horizontal & vertical surfaces'
+          },
+          {
+            'name': 'Live Sensor Calibration',
+            'desc':
+                'Real-time magnetometer and gyroscope hardware sensor integration'
+          },
         ],
         'keywords': [
-          'compass', 'digital compass', 'spirit level', 'bubble level', 'leveler',
-          'surface level', 'gyro', 'gyroscope', 'azimuth', 'heading', 'degrees',
-          'north', 'south', 'east', 'west', 'pitch', 'roll', 'tilt', 'inclinometer',
-          'angle', 'horizontal level', 'vertical level', 'sensor', 'magnetometer',
-          'magnetic field', 'calibration', 'disha', 'diksudhar',
+          'compass',
+          'digital compass',
+          'spirit level',
+          'bubble level',
+          'leveler',
+          'surface level',
+          'gyro',
+          'gyroscope',
+          'azimuth',
+          'heading',
+          'degrees',
+          'north',
+          'south',
+          'east',
+          'west',
+          'pitch',
+          'roll',
+          'tilt',
+          'inclinometer',
+          'angle',
+          'horizontal level',
+          'vertical level',
+          'sensor',
+          'magnetometer',
+          'magnetic field',
+          'calibration',
+          'disha',
+          'diksudhar',
         ],
         'builder': (context) => CompassScreen(theme: widget.theme),
       },
@@ -528,24 +746,93 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'age',
         'isFeatured': false,
         'features': [
-          {'name': 'Compact 2-Line Age Breakdown', 'desc': 'Real-time ticker showing exact Years, Months, Days and Hours, Minutes, Seconds'},
-          {'name': 'Direct Age Selector', 'desc': 'Tap [-] and [+] or tap number to pick direct age (0-160+ years) with zero typing'},
-          {'name': 'Generation & Citizen Status', 'desc': 'Instant identification of Gen Alpha, Gen Z, Millennial, Gen X, and Citizen classification'},
-          {'name': 'Eligibility Checklist', 'desc': 'Clean status for Legal Adulthood (18+), Voting Rights (18+), Driving License (18+), Marriage, and Employment'},
-          {'name': 'Next Birthday Countdown', 'desc': 'Days and day of week until your next birthday celebration'},
+          {
+            'name': 'Compact 2-Line Age Breakdown',
+            'desc':
+                'Real-time ticker showing exact Years, Months, Days and Hours, Minutes, Seconds'
+          },
+          {
+            'name': 'Direct Age Selector',
+            'desc':
+                'Tap [-] and [+] or tap number to pick direct age (0-160+ years) with zero typing'
+          },
+          {
+            'name': 'Generation & Citizen Status',
+            'desc':
+                'Instant identification of Gen Alpha, Gen Z, Millennial, Gen X, and Citizen classification'
+          },
+          {
+            'name': 'Eligibility Checklist',
+            'desc':
+                'Clean status for Legal Adulthood (18+), Voting Rights (18+), Driving License (18+), Marriage, and Employment'
+          },
+          {
+            'name': 'Next Birthday Countdown',
+            'desc': 'Days and day of week until your next birthday celebration'
+          },
         ],
         'keywords': [
-          'age calculator', 'age', 'birthday', 'birth date', 'dob', 'years', 'months', 'days',
-          'hours', 'minutes', 'seconds', 'live age', 'precision clock', 'direct age selector',
-          'stepper', 'slider', 'number selector', 'legal eligibility', 'criteria',
-          'voting rights', 'vote', '18+', 'driving license', 'driver license', 'marriage age',
-          'marriage', '21+', 'employment', 'full time job', 'military enlistment', 'armed forces',
-          'army', 'mla', 'mp', 'member of parliament', 'rajya sabha', 'president', 'governor',
-          'alcohol age', 'senior citizen', 'super senior citizen', 'milestone', 'era',
-          'half century', 'full century', '25yr silver jubilee', '50yr golden jubilee',
-          '75yr platinum', '100yr century', 'supercentenarian', '100+', '150+', 'immortal',
-          'male blue', 'female pink', 'other red', 'gender', 'next birthday countdown',
-          'janamdin', 'aayu', 'umar',
+          'age calculator',
+          'age',
+          'birthday',
+          'birth date',
+          'dob',
+          'years',
+          'months',
+          'days',
+          'hours',
+          'minutes',
+          'seconds',
+          'live age',
+          'precision clock',
+          'direct age selector',
+          'stepper',
+          'slider',
+          'number selector',
+          'legal eligibility',
+          'criteria',
+          'voting rights',
+          'vote',
+          '18+',
+          'driving license',
+          'driver license',
+          'marriage age',
+          'marriage',
+          '21+',
+          'employment',
+          'full time job',
+          'military enlistment',
+          'armed forces',
+          'army',
+          'mla',
+          'mp',
+          'member of parliament',
+          'rajya sabha',
+          'president',
+          'governor',
+          'alcohol age',
+          'senior citizen',
+          'super senior citizen',
+          'milestone',
+          'era',
+          'half century',
+          'full century',
+          '25yr silver jubilee',
+          '50yr golden jubilee',
+          '75yr platinum',
+          '100yr century',
+          'supercentenarian',
+          '100+',
+          '150+',
+          'immortal',
+          'male blue',
+          'female pink',
+          'other red',
+          'gender',
+          'next birthday countdown',
+          'janamdin',
+          'aayu',
+          'umar',
         ],
         'builder': (context) => AgeCalculatorScreen(theme: widget.theme),
       },
@@ -558,14 +845,36 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'stopwatch',
         'isFeatured': false,
         'features': [
-          {'name': 'Millisecond Precision Timer', 'desc': 'Accurate split-second stopwatch with smooth ticking display'},
-          {'name': 'Split Lap Recording', 'desc': 'Record unlimited laps with instant lap delta calculations'},
-          {'name': 'Lap History & Highlights', 'desc': 'Color-coded fastest and slowest lap comparisons'},
+          {
+            'name': 'Millisecond Precision Timer',
+            'desc':
+                'Accurate split-second stopwatch with smooth ticking display'
+          },
+          {
+            'name': 'Split Lap Recording',
+            'desc': 'Record unlimited laps with instant lap delta calculations'
+          },
+          {
+            'name': 'Lap History & Highlights',
+            'desc': 'Color-coded fastest and slowest lap comparisons'
+          },
         ],
         'keywords': [
-          'stopwatch', 'split lap', 'lap timer', 'laps', 'millisecond timer',
-          'precision timer', 'accurate timer', 'lap history', 'chronometer',
-          'workout timer', 'race timer', 'sports timer', 'running', 'timer', 'samay',
+          'stopwatch',
+          'split lap',
+          'lap timer',
+          'laps',
+          'millisecond timer',
+          'precision timer',
+          'accurate timer',
+          'lap history',
+          'chronometer',
+          'workout timer',
+          'race timer',
+          'sports timer',
+          'running',
+          'timer',
+          'samay',
         ],
         'builder': (context) => StopwatchScreen(theme: widget.theme),
       },
@@ -578,14 +887,35 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'timer',
         'isFeatured': false,
         'features': [
-          {'name': 'Preset Countdowns', 'desc': 'Quick one-tap presets for 1m, 5m, 15m, 25m, 45m & 60m'},
-          {'name': 'Custom Duration Picker', 'desc': 'Flexible hours, minutes, and seconds countdown selector'},
-          {'name': 'Circular Progress Ring', 'desc': 'Visual countdown ring with remaining time animation and completion chime'},
+          {
+            'name': 'Preset Countdowns',
+            'desc': 'Quick one-tap presets for 1m, 5m, 15m, 25m, 45m & 60m'
+          },
+          {
+            'name': 'Custom Duration Picker',
+            'desc': 'Flexible hours, minutes, and seconds countdown selector'
+          },
+          {
+            'name': 'Circular Progress Ring',
+            'desc':
+                'Visual countdown ring with remaining time animation and completion chime'
+          },
         ],
         'keywords': [
-          'timer', 'countdown', 'countdown timer', 'preset timers', 'pomodoro',
-          'focus timer', 'study timer', 'work timer', 'kitchen timer', 'circular progress',
-          'alarm', 'alert', 'interval timer', 'background timer',
+          'timer',
+          'countdown',
+          'countdown timer',
+          'preset timers',
+          'pomodoro',
+          'focus timer',
+          'study timer',
+          'work timer',
+          'kitchen timer',
+          'circular progress',
+          'alarm',
+          'alert',
+          'interval timer',
+          'background timer',
         ],
         'builder': (context) => TimerScreen(theme: widget.theme),
       },
@@ -598,20 +928,71 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'alarm',
         'isFeatured': true,
         'features': [
-          {'name': 'World Clock Carousel', 'desc': 'Search & swipe seamlessly across global city clocks with animated transitions'},
-          {'name': 'Adaptive Horology Second Hand', 'desc': 'Mechanical automatic sweep normally, switching to crisp quartz tick on low battery'},
-          {'name': 'Interactive Wake Missions', 'desc': 'Math Challenge, Shake to Wake (accelerometer), Mind Memory Pattern & Smooth Slide'},
-          {'name': 'Sleep Cycle Calculator', 'desc': 'Calculates optimal wake-up times based on 90-minute REM sleep cycles to prevent grogginess'},
-          {'name': 'Quick Power Naps', 'desc': 'One-tap alarms for 15m Power Boost, 25m Focus Rest, 45m Recharge, and 90m Full REM'},
-          {'name': 'Loud High-Attention Ringtone & Haptics', 'desc': 'Urgent wake-up chime and continuous hardware vibration bypassing silent mode'},
-          {'name': 'Custom Repeat & Snooze', 'desc': 'Daily, weekday, weekend recurrence with 5m/10m snooze options'},
+          {
+            'name': 'World Clock Carousel',
+            'desc':
+                'Search & swipe seamlessly across global city clocks with animated transitions'
+          },
+          {
+            'name': 'Adaptive Horology Second Hand',
+            'desc':
+                'Mechanical automatic sweep normally, switching to crisp quartz tick on low battery'
+          },
+          {
+            'name': 'Interactive Wake Missions',
+            'desc':
+                'Math Challenge, Shake to Wake (accelerometer), Mind Memory Pattern & Smooth Slide'
+          },
+          {
+            'name': 'Sleep Cycle Calculator',
+            'desc':
+                'Calculates optimal wake-up times based on 90-minute REM sleep cycles to prevent grogginess'
+          },
+          {
+            'name': 'Quick Power Naps',
+            'desc':
+                'One-tap alarms for 15m Power Boost, 25m Focus Rest, 45m Recharge, and 90m Full REM'
+          },
+          {
+            'name': 'Loud High-Attention Ringtone & Haptics',
+            'desc':
+                'Urgent wake-up chime and continuous hardware vibration bypassing silent mode'
+          },
+          {
+            'name': 'Custom Repeat & Snooze',
+            'desc':
+                'Daily, weekday, weekend recurrence with 5m/10m snooze options'
+          },
         ],
         'keywords': [
-          'clock', 'world clock', 'world time', 'timezone', 'alarm', 'wake up', 'wake',
-          'alarm clock', 'math alarm', 'shake to wake', 'memory pattern', 'sleep cycle',
-          'rem sleep', 'power nap', 'nap', 'sleep calculator', 'sunrise alarm',
-          'gentle wake', 'snooze', 'soona', 'uthna', 'ghanti', 'wake-up', 'missions',
-          'samay', 'ghadi', 'sweep', 'quartz',
+          'clock',
+          'world clock',
+          'world time',
+          'timezone',
+          'alarm',
+          'wake up',
+          'wake',
+          'alarm clock',
+          'math alarm',
+          'shake to wake',
+          'memory pattern',
+          'sleep cycle',
+          'rem sleep',
+          'power nap',
+          'nap',
+          'sleep calculator',
+          'sunrise alarm',
+          'gentle wake',
+          'snooze',
+          'soona',
+          'uthna',
+          'ghanti',
+          'wake-up',
+          'missions',
+          'samay',
+          'ghadi',
+          'sweep',
+          'quartz',
         ],
         'builder': (context) => AlarmScreen(theme: widget.theme),
       },
@@ -624,21 +1005,77 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'speed_test',
         'isFeatured': true,
         'features': [
-          {'name': '180° Half-Speedometer Gauge', 'desc': 'Silky animated needle measuring Gigabit speeds from 0 to 1000+ Mbps'},
-          {'name': 'Real Multi-CDN Engine', 'desc': 'Accurate Ping latency, Jitter, Download and Upload bandwidth testing'},
-          {'name': 'Hardware Wi-Fi Telemetry', 'desc': 'SSID, exact Band GHz, Channel frequency, Wi-Fi 6/7 generation, and Link Speed'},
-          {'name': '5G NR Cellular Specs', 'desc': 'NR State (SA/NSA), Frequency band (n78/n28), RSRP dBm, SINR, and Cell ID'},
-          {'name': 'Nearest Cell Tower Distance', 'desc': 'Real-time estimated distance in meters via Timing Advance & RF path-loss'},
-          {'name': 'Force 5G (Phone Info Menu)', 'desc': 'Direct launcher to lock device on NR only so it never drops back to 4G'},
-          {'name': 'Turbo Network Refresh', 'desc': 'Flushes DNS/sockets and toggles radio to re-register on the strongest tower'},
+          {
+            'name': '180° Half-Speedometer Gauge',
+            'desc':
+                'Silky animated needle measuring Gigabit speeds from 0 to 1000+ Mbps'
+          },
+          {
+            'name': 'Real Multi-CDN Engine',
+            'desc':
+                'Accurate Ping latency, Jitter, Download and Upload bandwidth testing'
+          },
+          {
+            'name': 'Hardware Wi-Fi Telemetry',
+            'desc':
+                'SSID, exact Band GHz, Channel frequency, Wi-Fi 6/7 generation, and Link Speed'
+          },
+          {
+            'name': '5G NR Cellular Specs',
+            'desc':
+                'NR State (SA/NSA), Frequency band (n78/n28), RSRP dBm, SINR, and Cell ID'
+          },
+          {
+            'name': 'Nearest Cell Tower Distance',
+            'desc':
+                'Real-time estimated distance in meters via Timing Advance & RF path-loss'
+          },
+          {
+            'name': 'Force 5G (Phone Info Menu)',
+            'desc':
+                'Direct launcher to lock device on NR only so it never drops back to 4G'
+          },
+          {
+            'name': 'Turbo Network Refresh',
+            'desc':
+                'Flushes DNS/sockets and toggles radio to re-register on the strongest tower'
+          },
         ],
         'keywords': [
-          'speed test', 'speedtest', 'wifi speed', 'internet speed', 'network',
-          '5g', '4g', 'lte', 'nr only', 'force 5g', 'nearest tower', 'tower distance',
-          'cell tower', 'ping', 'latency', 'jitter', 'download speed', 'upload speed',
-          'bandwidth', 'mbps', 'wifi band', '5 ghz', '2.4 ghz', 'channel',
-          'link speed', 'signal strength', 'rsrp', 'sinr', 'refresh network',
-          'airplane mode', 'speedometer', 'gauges', 'speed test meter', 'net speed',
+          'speed test',
+          'speedtest',
+          'wifi speed',
+          'internet speed',
+          'network',
+          '5g',
+          '4g',
+          'lte',
+          'nr only',
+          'force 5g',
+          'nearest tower',
+          'tower distance',
+          'cell tower',
+          'ping',
+          'latency',
+          'jitter',
+          'download speed',
+          'upload speed',
+          'bandwidth',
+          'mbps',
+          'wifi band',
+          '5 ghz',
+          '2.4 ghz',
+          'channel',
+          'link speed',
+          'signal strength',
+          'rsrp',
+          'sinr',
+          'refresh network',
+          'airplane mode',
+          'speedometer',
+          'gauges',
+          'speed test meter',
+          'net speed',
         ],
         'builder': (context) => SpeedTestScreen(theme: widget.theme),
       },
@@ -651,22 +1088,84 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'power',
         'isFeatured': true,
         'features': [
-          {'name': 'Direct Brand & Model Hardware', 'desc': 'Direct device hardware identification with battery health and chemistry specs'},
-          {'name': 'Factory Battery Capacity (mAh)', 'desc': 'Dual-cell design capacity with dedicated custom vector SVG architectural icon'},
-          {'name': 'Dynamic-Filling Battery Level (%)', 'desc': 'Dynamic SVG battery casing that physically fills up to match your exact live percentage'},
-          {'name': 'Real-Time Wattage & Amperes', 'desc': 'Live delivered power in Watts (W), Current (A/mA), and Voltage (V)'},
-          {'name': 'Charger Rated vs Delivered Output', 'desc': 'Real-time throughput comparison showing charger rating and current delivery efficiency'},
-          {'name': 'Cable & Link Segmented Bars', 'desc': 'Mini segmented bars for 6A throughput, PD protocol, impedance, and thermal channels'},
-          {'name': 'Circular Temperature Gauge', 'desc': 'Sleek circular ring meter displaying battery/system thermal state in Celsius'},
-          {'name': 'Accurate Time Remaining', 'desc': 'High-precision CC-CV charging curve calculations and active discharge longevity predictions'},
+          {
+            'name': 'Direct Brand & Model Hardware',
+            'desc':
+                'Direct device hardware identification with battery health and chemistry specs'
+          },
+          {
+            'name': 'Factory Battery Capacity (mAh)',
+            'desc':
+                'Dual-cell design capacity with dedicated custom vector SVG architectural icon'
+          },
+          {
+            'name': 'Dynamic-Filling Battery Level (%)',
+            'desc':
+                'Dynamic SVG battery casing that physically fills up to match your exact live percentage'
+          },
+          {
+            'name': 'Real-Time Wattage & Amperes',
+            'desc':
+                'Live delivered power in Watts (W), Current (A/mA), and Voltage (V)'
+          },
+          {
+            'name': 'Charger Rated vs Delivered Output',
+            'desc':
+                'Real-time throughput comparison showing charger rating and current delivery efficiency'
+          },
+          {
+            'name': 'Cable & Link Segmented Bars',
+            'desc':
+                'Mini segmented bars for 6A throughput, PD protocol, impedance, and thermal channels'
+          },
+          {
+            'name': 'Circular Temperature Gauge',
+            'desc':
+                'Sleek circular ring meter displaying battery/system thermal state in Celsius'
+          },
+          {
+            'name': 'Accurate Time Remaining',
+            'desc':
+                'High-precision CC-CV charging curve calculations and active discharge longevity predictions'
+          },
         ],
         'keywords': [
-          'power', 'battery', 'charge', 'charger', 'watt', 'watts', 'wattage', 'mah',
-          'capacity', 'battery capacity', 'current', 'amperes', 'amp', 'ma', 'volts', 'voltage',
-          'fast charge', 'turbo charge', 'supervooc', 'hypercharge', 'power delivery', 'pd',
-          'usb-pd', 'cable', 'cable test', 'temperature', 'battery temp', 'phone temp',
-          'time to full', 'charge time', 'battery health', 'battery life', 'charging status',
-          'bijli', 'urja', 'battery kitna hai',
+          'power',
+          'battery',
+          'charge',
+          'charger',
+          'watt',
+          'watts',
+          'wattage',
+          'mah',
+          'capacity',
+          'battery capacity',
+          'current',
+          'amperes',
+          'amp',
+          'ma',
+          'volts',
+          'voltage',
+          'fast charge',
+          'turbo charge',
+          'supervooc',
+          'hypercharge',
+          'power delivery',
+          'pd',
+          'usb-pd',
+          'cable',
+          'cable test',
+          'temperature',
+          'battery temp',
+          'phone temp',
+          'time to full',
+          'charge time',
+          'battery health',
+          'battery life',
+          'charging status',
+          'bijli',
+          'urja',
+          'battery kitna hai',
         ],
         'builder': (context) => PowerScreen(theme: widget.theme),
       },
@@ -679,18 +1178,62 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'security',
         'isFeatured': true,
         'features': [
-          {'name': 'Deep Hardware & Software Scan', 'desc': 'Audits Kernel SELinux, Root status, Bootloader, and sensitive app permissions'},
-          {'name': 'Central Radar Orb & 5-Color Waves', 'desc': 'Concentric undulating waves utilizing all signature app theme colors with expansion finish'},
-          {'name': 'Phantom Zero-Byte & Cache Purge', 'desc': 'Detects and eliminates zero-byte empty nodes, corrupted buffers, and temporary storage junk'},
-          {'name': 'Active RAM Optimizer', 'desc': 'Reclaims inactive heap allocations and background ghost processes via memory compaction'},
-          {'name': 'Blue Knife Slash Animation', 'desc': 'Tactical blue knife slicing animation with red strikeout termination for resolved hazards'},
-          {'name': 'Firmware & Patch Level Audit', 'desc': 'Live Android OS release, Security Patch date, and kernel integrity verification'},
+          {
+            'name': 'Deep Hardware & Software Scan',
+            'desc':
+                'Audits Kernel SELinux, Root status, Bootloader, and sensitive app permissions'
+          },
+          {
+            'name': 'Central Radar Orb & 5-Color Waves',
+            'desc':
+                'Concentric undulating waves utilizing all signature app theme colors with expansion finish'
+          },
+          {
+            'name': 'Phantom Zero-Byte & Cache Purge',
+            'desc':
+                'Detects and eliminates zero-byte empty nodes, corrupted buffers, and temporary storage junk'
+          },
+          {
+            'name': 'Active RAM Optimizer',
+            'desc':
+                'Reclaims inactive heap allocations and background ghost processes via memory compaction'
+          },
+          {
+            'name': 'Blue Knife Slash Animation',
+            'desc':
+                'Tactical blue knife slicing animation with red strikeout termination for resolved hazards'
+          },
+          {
+            'name': 'Firmware & Patch Level Audit',
+            'desc':
+                'Live Android OS release, Security Patch date, and kernel integrity verification'
+          },
         ],
         'keywords': [
-          'security', 'antivirus', 'virus', 'malware', 'cleaner', 'ram cleaner', 'ram',
-          'cache', 'clear cache', 'storage clean', 'junk cleaner', 'deep scan', 'scan phone',
-          'android update', 'security patch', 'root check', 'permissions', 'corrupted files',
-          'zero byte', 'phantom files', 'blue knife', 'kill virus', 'suraksha', 'safai',
+          'security',
+          'antivirus',
+          'virus',
+          'malware',
+          'cleaner',
+          'ram cleaner',
+          'ram',
+          'cache',
+          'clear cache',
+          'storage clean',
+          'junk cleaner',
+          'deep scan',
+          'scan phone',
+          'android update',
+          'security patch',
+          'root check',
+          'permissions',
+          'corrupted files',
+          'zero byte',
+          'phantom files',
+          'blue knife',
+          'kill virus',
+          'suraksha',
+          'safai',
         ],
         'builder': (context) => SecurityScreen(theme: widget.theme),
       },
@@ -703,16 +1246,50 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'secure_folder',
         'isFeatured': true,
         'features': [
-          {'name': 'Hardware Keystore AES-256-GCM Vault', 'desc': 'Encrypts every file & thumbnail in app-private storage invisible to system Gallery & Files'},
-          {'name': 'Scramble PIN & Ultra-Scramble + Fingerprint', 'desc': 'CSPRNG randomizes 0–9 digit positions on every unlock or tap plus hardware BiometricPrompt'},
-          {'name': 'Photos, Videos, Audio, Docs & Apps', 'desc': 'Hide & stream encrypted videos/audio, RAM-render PDFs, write secret notes, and backup APKs'},
-          {'name': 'Screenshot Shield, Shake & Auto-Lock', 'desc': 'Blocks screenshots & Recents snapshots via FLAG_SECURE and wipes RAM keys on lock/background'},
+          {
+            'name': 'Hardware Keystore AES-256-GCM Vault',
+            'desc':
+                'Encrypts every file & thumbnail in app-private storage invisible to system Gallery & Files'
+          },
+          {
+            'name': 'Scramble PIN & Ultra-Scramble + Fingerprint',
+            'desc':
+                'CSPRNG randomizes 0–9 digit positions on every unlock or tap plus hardware BiometricPrompt'
+          },
+          {
+            'name': 'Photos, Videos, Audio, Docs & Apps',
+            'desc':
+                'Hide & stream encrypted videos/audio, RAM-render PDFs, write secret notes, and backup APKs'
+          },
+          {
+            'name': 'Screenshot Shield, Shake & Auto-Lock',
+            'desc':
+                'Blocks screenshots & Recents snapshots via FLAG_SECURE and wipes RAM keys on lock/background'
+          },
         ],
         'keywords': [
-          'secure folder', 'vault', 'hide photos', 'hide videos', 'hide audio', 'hide apps',
-          'hide documents', 'private folder', 'locker', 'app lock', 'scramble pin',
-          'scramble password', 'fingerprint lock', 'pin lock', 'encryption', 'aes',
-          'secret folder', 'secret note', 'chupana', 'gupt', 'tijori', 'lock',
+          'secure folder',
+          'vault',
+          'hide photos',
+          'hide videos',
+          'hide audio',
+          'hide apps',
+          'hide documents',
+          'private folder',
+          'locker',
+          'app lock',
+          'scramble pin',
+          'scramble password',
+          'fingerprint lock',
+          'pin lock',
+          'encryption',
+          'aes',
+          'secret folder',
+          'secret note',
+          'chupana',
+          'gupt',
+          'tijori',
+          'lock',
         ],
         'builder': (context) => SecureFolderScreen(theme: widget.theme),
       },
@@ -725,22 +1302,82 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'sizer',
         'isFeatured': false,
         'features': [
-          {'name': 'Ring Sizer Graph', 'desc': '1:1 precision millimeter coordinate graph, clean micro-stepper adjustment, cm size selector & international standards'},
-          {'name': 'Bangle Sizer Graph', 'desc': '1:1 edge-reaching millimeter coordinate graph, clean micro-stepper adjustment & standard Indian/global sizes'},
-          {'name': 'Watch Strap Caliper', 'desc': '1:1 realistic leather watch strap & physical caliper with 12–26mm slider position bar'},
-          {'name': 'Vertical Edge & Tape Ruler', 'desc': 'True 1:1 vertical ruler with mm/cm & inch scales, fullscreen mode & interactive pin markers'},
+          {
+            'name': 'Ring Sizer Graph',
+            'desc':
+                '1:1 precision millimeter coordinate graph, clean micro-stepper adjustment, cm size selector & international standards'
+          },
+          {
+            'name': 'Bangle Sizer Graph',
+            'desc':
+                '1:1 edge-reaching millimeter coordinate graph, clean micro-stepper adjustment & standard Indian/global sizes'
+          },
+          {
+            'name': 'Watch Strap Caliper',
+            'desc':
+                '1:1 realistic leather watch strap & physical caliper with 12–26mm slider position bar'
+          },
+          {
+            'name': 'Vertical Edge & Tape Ruler',
+            'desc':
+                'True 1:1 vertical ruler with mm/cm & inch scales, fullscreen mode & interactive pin markers'
+          },
         ],
         'keywords': [
-          'sizer', 'caliper', 'ruler', 'ring sizer', 'ring size', 'ring',
-          'hollow circle', 'ring diameter', 'ring circumference', 'ring formula',
-          '6.1*3.140', 'c = d * 3.1416', 'finger size', 'bangle sizer', 'bangle size',
-          'bangle', 'kangan', 'kada', 'bangle diameter', 'knuckle tape formula',
-          'watch strap', 'strap', 'strap size', 'lug width', 'strap visualizer',
-          'leather strap', 'buckle', 'stitching', 'phone edge ruler', 'flush ruler',
-          'edge ruler', 'full screen ruler', 'scrollable ruler', 'scroll ruler',
-          'tape measure', '100cm', '200cm', '300cm', '320cm', 'meter banner',
-          'inch scale', 'millimeter', 'mm', 'centimeter', 'cm', 'meter', 'inch',
-          'pin point', 'drop pin', 'checkpoint', 'screen calibration', 'naap', 'scale', 'paimana',
+          'sizer',
+          'caliper',
+          'ruler',
+          'ring sizer',
+          'ring size',
+          'ring',
+          'hollow circle',
+          'ring diameter',
+          'ring circumference',
+          'ring formula',
+          '6.1*3.140',
+          'c = d * 3.1416',
+          'finger size',
+          'bangle sizer',
+          'bangle size',
+          'bangle',
+          'kangan',
+          'kada',
+          'bangle diameter',
+          'knuckle tape formula',
+          'watch strap',
+          'strap',
+          'strap size',
+          'lug width',
+          'strap visualizer',
+          'leather strap',
+          'buckle',
+          'stitching',
+          'phone edge ruler',
+          'flush ruler',
+          'edge ruler',
+          'full screen ruler',
+          'scrollable ruler',
+          'scroll ruler',
+          'tape measure',
+          '100cm',
+          '200cm',
+          '300cm',
+          '320cm',
+          'meter banner',
+          'inch scale',
+          'millimeter',
+          'mm',
+          'centimeter',
+          'cm',
+          'meter',
+          'inch',
+          'pin point',
+          'drop pin',
+          'checkpoint',
+          'screen calibration',
+          'naap',
+          'scale',
+          'paimana',
         ],
         'builder': (context) => SizerScreen(theme: widget.theme),
       },
@@ -753,14 +1390,36 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'counters',
         'isFeatured': false,
         'features': [
-          {'name': 'Multi-Counter System', 'desc': 'Create and manage multiple named tally counters simultaneously'},
-          {'name': 'Custom Step Increments', 'desc': 'Tap +1, +5, +10 or custom step values with haptic clicks'},
-          {'name': 'Persistent Local Storage', 'desc': 'Counts automatically saved and preserved across app sessions'},
+          {
+            'name': 'Multi-Counter System',
+            'desc':
+                'Create and manage multiple named tally counters simultaneously'
+          },
+          {
+            'name': 'Custom Step Increments',
+            'desc': 'Tap +1, +5, +10 or custom step values with haptic clicks'
+          },
+          {
+            'name': 'Persistent Local Storage',
+            'desc':
+                'Counts automatically saved and preserved across app sessions'
+          },
         ],
         'keywords': [
-          'tally counters', 'tally counter', 'counter', 'clicker', 'multi counter',
-          'step counter', 'tasbeeh', 'mantra counter', 'attendance counter', 'lap counter',
-          'persistent count', 'counting', 'ginti', 'ginna',
+          'tally counters',
+          'tally counter',
+          'counter',
+          'clicker',
+          'multi counter',
+          'step counter',
+          'tasbeeh',
+          'mantra counter',
+          'attendance counter',
+          'lap counter',
+          'persistent count',
+          'counting',
+          'ginti',
+          'ginna',
         ],
         'builder': (context) => CountersScreen(theme: widget.theme),
       },
@@ -773,14 +1432,37 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'tasks',
         'isFeatured': false,
         'features': [
-          {'name': 'Clean Checklist', 'desc': 'Add, complete, and organize daily tasks with strike-through animations'},
-          {'name': 'Daily Quick Memo', 'desc': 'Fast scratchpad notes with timestamped entries'},
-          {'name': 'Active & Completed Filters', 'desc': 'Easily filter completed items or clear finished tasks'},
+          {
+            'name': 'Clean Checklist',
+            'desc':
+                'Add, complete, and organize daily tasks with strike-through animations'
+          },
+          {
+            'name': 'Daily Quick Memo',
+            'desc': 'Fast scratchpad notes with timestamped entries'
+          },
+          {
+            'name': 'Active & Completed Filters',
+            'desc': 'Easily filter completed items or clear finished tasks'
+          },
         ],
         'keywords': [
-          'tasks', 'notes', 'todo', 'to-do', 'checklist', 'daily memo',
-          'task organizer', 'memo', 'quick notes', 'scratchpad', 'completed tasks',
-          'productivity', 'planner', 'reminders', 'suchi', 'kaam',
+          'tasks',
+          'notes',
+          'todo',
+          'to-do',
+          'checklist',
+          'daily memo',
+          'task organizer',
+          'memo',
+          'quick notes',
+          'scratchpad',
+          'completed tasks',
+          'productivity',
+          'planner',
+          'reminders',
+          'suchi',
+          'kaam',
         ],
         'builder': (context) => TasksScreen(theme: widget.theme),
       },
@@ -793,19 +1475,69 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'calendar',
         'isFeatured': true,
         'features': [
-          {'name': 'Horizontal Month Swipe', 'desc': 'Slide smoothly between months with exact mathematical weekday alignment'},
-          {'name': 'Pure Red Sundays', 'desc': 'All Sunday dates rendered in striking pure red typography matching calendar conventions'},
-          {'name': 'Universal Celebration Days', 'desc': 'Fixed annual worldwide international days with vector icons & themed containers'},
-          {'name': 'Personal Event & Note Reminders', 'desc': 'Add birthdays, anniversaries, meetings with alarm notifications and repeat cycles'},
-          {'name': 'Annual & Monthly Recurrence', 'desc': 'Configurable repeat rules (yearly, monthly, weekly) for recurring events'},
-          {'name': 'Tasks Checklist Synchronization', 'desc': 'Personal calendar events automatically sync with your Tasks & Notes checklist'},
+          {
+            'name': 'Horizontal Month Swipe',
+            'desc':
+                'Slide smoothly between months with exact mathematical weekday alignment'
+          },
+          {
+            'name': 'Pure Red Sundays',
+            'desc':
+                'All Sunday dates rendered in striking pure red typography matching calendar conventions'
+          },
+          {
+            'name': 'Universal Celebration Days',
+            'desc':
+                'Fixed annual worldwide international days with vector icons & themed containers'
+          },
+          {
+            'name': 'Personal Event & Note Reminders',
+            'desc':
+                'Add birthdays, anniversaries, meetings with alarm notifications and repeat cycles'
+          },
+          {
+            'name': 'Annual & Monthly Recurrence',
+            'desc':
+                'Configurable repeat rules (yearly, monthly, weekly) for recurring events'
+          },
+          {
+            'name': 'Tasks Checklist Synchronization',
+            'desc':
+                'Personal calendar events automatically sync with your Tasks & Notes checklist'
+          },
         ],
         'keywords': [
-          'calendar', 'calender', 'date', 'month', 'year', 'swipe calendar', 'horizontal swipe',
-          'sunday', 'pure red sunday', 'red sunday', 'international days', 'world days', 'un days',
-          'celebration', 'observance', 'birthday', 'anniversary', 'reminder', 'personal note',
-          'instruction', 'repeat', 'annual reminder', 'monthly reminder', 'task sync', 'schedule',
-          'panchang', 'tarikh', 'mahina', 'sal', 'din', 'event reminder',
+          'calendar',
+          'calender',
+          'date',
+          'month',
+          'year',
+          'swipe calendar',
+          'horizontal swipe',
+          'sunday',
+          'pure red sunday',
+          'red sunday',
+          'international days',
+          'world days',
+          'un days',
+          'celebration',
+          'observance',
+          'birthday',
+          'anniversary',
+          'reminder',
+          'personal note',
+          'instruction',
+          'repeat',
+          'annual reminder',
+          'monthly reminder',
+          'task sync',
+          'schedule',
+          'panchang',
+          'tarikh',
+          'mahina',
+          'sal',
+          'din',
+          'event reminder',
         ],
         'builder': (context) => CalendarScreen(theme: widget.theme),
       },
@@ -818,17 +1550,64 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'currency',
         'isFeatured': false,
         'features': [
-          {'name': 'Real-Time Forex API', 'desc': 'Live exchange rates automatically synced when device has active internet'},
-          {'name': 'Last Updated Timestamp', 'desc': 'Clean small font timestamp displaying exact last sync time & date'},
-          {'name': 'Currency Names & SVG Symbols', 'desc': 'Full currency names with stylized vector SVG symbols (\$, ₹, €, £, ¥, ₩)'},
-          {'name': 'Global Currency Exchange', 'desc': 'USD, INR, EUR, GBP, JPY, AUD, CAD, CNY, SGD, CHF, AED & 30+ currencies'},
+          {
+            'name': 'Real-Time Forex API',
+            'desc':
+                'Live exchange rates automatically synced when device has active internet'
+          },
+          {
+            'name': 'Last Updated Timestamp',
+            'desc':
+                'Clean small font timestamp displaying exact last sync time & date'
+          },
+          {
+            'name': 'Currency Names & SVG Symbols',
+            'desc':
+                'Full currency names with stylized vector SVG symbols (\$, ₹, €, £, ¥, ₩)'
+          },
+          {
+            'name': 'Global Currency Exchange',
+            'desc':
+                'USD, INR, EUR, GBP, JPY, AUD, CAD, CNY, SGD, CHF, AED & 30+ currencies'
+          },
         ],
         'keywords': [
-          'currency converter', 'currency', 'forex', 'exchange rate', 'foreign exchange',
-          'live rate', 'real time currency', 'real time exchange', 'forex api', 'last updated',
-          'currency name', 'currency sign', 'svg symbol', 'usd', 'dollar', 'inr', 'rupee',
-          'eur', 'euro', 'gbp', 'pound', 'jpy', 'yen', 'aud', 'cad', 'cny', 'sgd',
-          'chf', 'aed', 'dirham', 'money', 'cash', 'rate', 'money converter', 'paisa', 'mudra',
+          'currency converter',
+          'currency',
+          'forex',
+          'exchange rate',
+          'foreign exchange',
+          'live rate',
+          'real time currency',
+          'real time exchange',
+          'forex api',
+          'last updated',
+          'currency name',
+          'currency sign',
+          'svg symbol',
+          'usd',
+          'dollar',
+          'inr',
+          'rupee',
+          'eur',
+          'euro',
+          'gbp',
+          'pound',
+          'jpy',
+          'yen',
+          'aud',
+          'cad',
+          'cny',
+          'sgd',
+          'chf',
+          'aed',
+          'dirham',
+          'money',
+          'cash',
+          'rate',
+          'money converter',
+          'paisa',
+          'mudra',
         ],
         'builder': (context) => CurrencyScreen(theme: widget.theme),
       },
@@ -841,16 +1620,42 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'password',
         'isFeatured': false,
         'features': [
-          {'name': 'Cryptographic Random Generator', 'desc': 'High-entropy secure password generation using CSPRNG'},
-          {'name': 'Custom Rule Sliders', 'desc': 'Configure uppercase, lowercase, numbers, special symbols & length (4-64 chars)'},
-          {'name': 'Password Strength Meter', 'desc': 'Real-time bit-entropy evaluation and visual strength bar'},
-          {'name': 'One-Tap Secure Copy', 'desc': 'Instant clipboard copy with safety clearing'},
+          {
+            'name': 'Cryptographic Random Generator',
+            'desc': 'High-entropy secure password generation using CSPRNG'
+          },
+          {
+            'name': 'Custom Rule Sliders',
+            'desc':
+                'Configure uppercase, lowercase, numbers, special symbols & length (4-64 chars)'
+          },
+          {
+            'name': 'Password Strength Meter',
+            'desc': 'Real-time bit-entropy evaluation and visual strength bar'
+          },
+          {
+            'name': 'One-Tap Secure Copy',
+            'desc': 'Instant clipboard copy with safety clearing'
+          },
         ],
         'keywords': [
-          'password generator', 'password', 'secure password', 'random password',
-          'security', 'cryptographic entropy', 'entropy', 'pin generator', 'strong password',
-          'custom rules', 'symbols', 'digits', 'copy password', 'credentials', 'passcode',
-          'suraksha', 'chabhi',
+          'password generator',
+          'password',
+          'secure password',
+          'random password',
+          'security',
+          'cryptographic entropy',
+          'entropy',
+          'pin generator',
+          'strong password',
+          'custom rules',
+          'symbols',
+          'digits',
+          'copy password',
+          'credentials',
+          'passcode',
+          'suraksha',
+          'chabhi',
         ],
         'builder': (context) => PasswordGeneratorScreen(theme: widget.theme),
       },
@@ -863,18 +1668,60 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'browser',
         'isFeatured': false,
         'features': [
-          {'name': 'Direct Web Search', 'desc': 'Enlarged address bar with instant search and responsive send action button'},
-          {'name': 'Built-in Encrypted VPN', 'desc': 'Ultra-fast private relay tunnel with encrypted DNS, masked virtual IP and zero device history'},
-          {'name': 'Full Screen & Hover Modes', 'desc': 'Toggle instantly between sleek hover bottom sheet and edge-to-edge full device screen'},
-          {'name': 'Web Media Downloader', 'desc': 'Direct device downloader to stream and save videos, images, and files with live download manager'},
+          {
+            'name': 'Direct Web Search',
+            'desc':
+                'Enlarged address bar with instant search and responsive send action button'
+          },
+          {
+            'name': 'Built-in Encrypted VPN',
+            'desc':
+                'Ultra-fast private relay tunnel with encrypted DNS, masked virtual IP and zero device history'
+          },
+          {
+            'name': 'Full Screen & Hover Modes',
+            'desc':
+                'Toggle instantly between sleek hover bottom sheet and edge-to-edge full device screen'
+          },
+          {
+            'name': 'Web Media Downloader',
+            'desc':
+                'Direct device downloader to stream and save videos, images, and files with live download manager'
+          },
         ],
         'keywords': [
-          'browser', 'web browser', 'web search', 'search web', 'web', 'internet',
-          'vpn', 'encrypted vpn', 'private relay', 'full screen browser', 'secure browser',
-          'url', 'search engine', 'google', 'download video', 'download image',
-          'video downloader', 'image downloader', 'media downloader', 'download manager',
-          'save to device', 'save to files', 'save image', 'save video', 'clean browser',
-          'no suggestions', 'private browsing', 'incognito', 'zero history', 'webview', 'surf', 'net',
+          'browser',
+          'web browser',
+          'web search',
+          'search web',
+          'web',
+          'internet',
+          'vpn',
+          'encrypted vpn',
+          'private relay',
+          'full screen browser',
+          'secure browser',
+          'url',
+          'search engine',
+          'google',
+          'download video',
+          'download image',
+          'video downloader',
+          'image downloader',
+          'media downloader',
+          'download manager',
+          'save to device',
+          'save to files',
+          'save image',
+          'save video',
+          'clean browser',
+          'no suggestions',
+          'private browsing',
+          'incognito',
+          'zero history',
+          'webview',
+          'surf',
+          'net',
         ],
         'builder': (context) => BrowserScreen(theme: widget.theme),
       },
@@ -887,21 +1734,80 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'games',
         'isFeatured': false,
         'features': [
-          {'name': 'Ludo Board Game', 'desc': 'Classic board game with animated token movement paths, animated dice roll & multi-color pawns'},
-          {'name': 'UNO Card Game', 'desc': 'Full card deck with animated card drops, draw 2, draw 4, skip, reverse & opponent animations'},
-          {'name': 'Snake & Ladder', 'desc': 'Realistic SVG snakes with defined mouths & tails, authentic step ladders, and animated piece movement'},
-          {'name': 'Tic-Tac-Toe', 'desc': 'Clean 3x3 grid with win/lose/draw modal popups, custom player icons & bot difficulty'},
-          {'name': 'Retro Snake Arcade', 'desc': 'Classic arcade snake with golden apple power-ups, smooth controls & score tracking'},
-          {'name': 'Tetris Block Puzzle', 'desc': 'Block falling puzzle arcade with line clearing and score levels'},
-          {'name': 'Player Selection & Options', 'desc': 'Pick your player side, bot vs human mode & toggle game options with hide/unhide button'},
+          {
+            'name': 'Ludo Board Game',
+            'desc':
+                'Classic board game with animated token movement paths, animated dice roll & multi-color pawns'
+          },
+          {
+            'name': 'UNO Card Game',
+            'desc':
+                'Full card deck with animated card drops, draw 2, draw 4, skip, reverse & opponent animations'
+          },
+          {
+            'name': 'Snake & Ladder',
+            'desc':
+                'Realistic SVG snakes with defined mouths & tails, authentic step ladders, and animated piece movement'
+          },
+          {
+            'name': 'Tic-Tac-Toe',
+            'desc':
+                'Clean 3x3 grid with win/lose/draw modal popups, custom player icons & bot difficulty'
+          },
+          {
+            'name': 'Retro Snake Arcade',
+            'desc':
+                'Classic arcade snake with golden apple power-ups, smooth controls & score tracking'
+          },
+          {
+            'name': 'Tetris Block Puzzle',
+            'desc':
+                'Block falling puzzle arcade with line clearing and score levels'
+          },
+          {
+            'name': 'Player Selection & Options',
+            'desc':
+                'Pick your player side, bot vs human mode & toggle game options with hide/unhide button'
+          },
         ],
         'keywords': [
-          'game', 'games', 'mini game', 'ludo', 'uno', 'snake and ladder', 'snakes and ladders',
-          'saanp seedhi', 'snake & ladder', 'tic tac toe', 'tic-tac-toe', 'noughts and crosses',
-          'xo', 'tetris', 'brick game', 'retro snake', 'snake game', 'snake', 'golden apple',
-          'arcade', 'board game', 'dice', 'dice roll', 'animated tokens', 'opponent animation',
-          'card animation', 'svg snake', 'svg ladder', 'win popup', 'lose popup', 'draw popup',
-          'player selection', 'hide unhide options', 'bot', 'multiplayer', 'khel', 'maza',
+          'game',
+          'games',
+          'mini game',
+          'ludo',
+          'uno',
+          'snake and ladder',
+          'snakes and ladders',
+          'saanp seedhi',
+          'snake & ladder',
+          'tic tac toe',
+          'tic-tac-toe',
+          'noughts and crosses',
+          'xo',
+          'tetris',
+          'brick game',
+          'retro snake',
+          'snake game',
+          'snake',
+          'golden apple',
+          'arcade',
+          'board game',
+          'dice',
+          'dice roll',
+          'animated tokens',
+          'opponent animation',
+          'card animation',
+          'svg snake',
+          'svg ladder',
+          'win popup',
+          'lose popup',
+          'draw popup',
+          'player selection',
+          'hide unhide options',
+          'bot',
+          'multiplayer',
+          'khel',
+          'maza',
         ],
         'builder': (context) => GamesScreen(theme: widget.theme),
       },
@@ -914,39 +1820,112 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'recorder',
         'isFeatured': false,
         'features': [
-          {'name': 'Live Decibel (dB) Meter', 'desc': 'Real-time acoustic loudness measurement with circular needle gauge'},
-          {'name': 'Noise Safety & Harm Levels', 'desc': 'Color-coded safety zones (Quiet <40dB, Normal 40-70dB, Loud 70-85dB, Dangerous >85dB)'},
-          {'name': 'Live Waveform Visualizer', 'desc': 'Dynamic sound wave visualizer reflecting ambient microphone amplitude'},
-          {'name': 'High-Fidelity Audio Recorder', 'desc': 'Crystal clear voice and audio recording with pause, resume & instant playback'},
+          {
+            'name': 'Live Decibel (dB) Meter',
+            'desc':
+                'Real-time acoustic loudness measurement with circular needle gauge'
+          },
+          {
+            'name': 'Noise Safety & Harm Levels',
+            'desc':
+                'Color-coded safety zones (Quiet <40dB, Normal 40-70dB, Loud 70-85dB, Dangerous >85dB)'
+          },
+          {
+            'name': 'Live Waveform Visualizer',
+            'desc':
+                'Dynamic sound wave visualizer reflecting ambient microphone amplitude'
+          },
+          {
+            'name': 'High-Fidelity Audio Recorder',
+            'desc':
+                'Crystal clear voice and audio recording with pause, resume & instant playback'
+          },
         ],
         'keywords': [
-          'noisecapture', 'noise capture', 'noise meter', 'decibel meter', 'decibel', 'db', 'sound level', 'noise check',
-          'sound meter', 'audio recorder', 'voice recorder', 'microphone', 'mic',
-          'sound wave', 'waveform', 'harm level', 'safe level', 'hearing protection',
-          'acoustic', 'loudness', 'volume meter', 'audio recording', 'voice memo',
-          'awaaz', 'shor', 'dhwani',
+          'noisecapture',
+          'noise capture',
+          'noise meter',
+          'decibel meter',
+          'decibel',
+          'db',
+          'sound level',
+          'noise check',
+          'sound meter',
+          'audio recorder',
+          'voice recorder',
+          'microphone',
+          'mic',
+          'sound wave',
+          'waveform',
+          'harm level',
+          'safe level',
+          'hearing protection',
+          'acoustic',
+          'loudness',
+          'volume meter',
+          'audio recording',
+          'voice memo',
+          'awaaz',
+          'shor',
+          'dhwani',
         ],
         'builder': (context) => SoundRecorderScreen(theme: widget.theme),
       },
       {
         'id': 'radio',
         'title': 'FM Radio',
-        'subtitle': 'Retro FM tuner, area auto-scan, recording & 3D Global Globe',
+        'subtitle':
+            'Retro FM tuner, area auto-scan, recording & 3D Global Globe',
         'category': 'Time & Tasks',
         'tag': 'Global FM',
         'iconType': 'radio',
         'isFeatured': false,
         'features': [
-          {'name': 'Retro 2D FM Radio Deck', 'desc': 'Theme-matched retro radio with telescopic antenna, analog 87.5-108 MHz dial & channel switches'},
-          {'name': 'Area Auto-Scan & Manual Add', 'desc': 'One-tap area station finder, direct station switch, manual station add & favorites'},
-          {'name': 'Wired Antenna / BT / Speaker Routing', 'desc': 'Live output routing between wired earphone antenna, Bluetooth headset & phone speaker'},
-          {'name': 'Global 3D Globe & Live Recorder', 'desc': 'Interactive rotating 3D Earth map with live worldwide radio API & direct MP3 stream recorder'},
+          {
+            'name': 'Retro 2D FM Radio Deck',
+            'desc':
+                'Theme-matched retro radio with telescopic antenna, analog 87.5-108 MHz dial & channel switches'
+          },
+          {
+            'name': 'Area Auto-Scan & Manual Add',
+            'desc':
+                'One-tap area station finder, direct station switch, manual station add & favorites'
+          },
+          {
+            'name': 'Wired Antenna / BT / Speaker Routing',
+            'desc':
+                'Live output routing between wired earphone antenna, Bluetooth headset & phone speaker'
+          },
+          {
+            'name': 'Global 3D Globe & Live Recorder',
+            'desc':
+                'Interactive rotating 3D Earth map with live worldwide radio API & direct MP3 stream recorder'
+          },
         ],
         'keywords': [
-          'fm radio', 'radio', 'fm', 'tuner', 'antenna', 'wired radio', 'bluetooth radio',
-          'global radio', 'world radio', '3d globe', 'globe', 'stations', 'auto scan',
-          'record radio', 'mirchi', 'red fm', 'radio city', 'akashvani', 'vividh bharati',
-          'music', 'live radio', 'gaana', 'channel',
+          'fm radio',
+          'radio',
+          'fm',
+          'tuner',
+          'antenna',
+          'wired radio',
+          'bluetooth radio',
+          'global radio',
+          'world radio',
+          '3d globe',
+          'globe',
+          'stations',
+          'auto scan',
+          'record radio',
+          'mirchi',
+          'red fm',
+          'radio city',
+          'akashvani',
+          'vividh bharati',
+          'music',
+          'live radio',
+          'gaana',
+          'channel',
         ],
         'builder': (context) => FmRadioScreen(theme: widget.theme),
       },
@@ -959,16 +1938,41 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'illustrations',
         'isFeatured': true,
         'features': [
-          {'name': '2D Stationery Mascots', 'desc': 'Interactive Pen, Pencil, Ruler, Compass & Paperclip mascot illustrations'},
-          {'name': 'Vector SVG Code Viewer', 'desc': 'Inspect clean SVG source code for each stationery illustration'},
-          {'name': 'Copy Vector Code', 'desc': 'One-tap SVG export to clipboard for web & graphic design'},
+          {
+            'name': '2D Stationery Mascots',
+            'desc':
+                'Interactive Pen, Pencil, Ruler, Compass & Paperclip mascot illustrations'
+          },
+          {
+            'name': 'Vector SVG Code Viewer',
+            'desc':
+                'Inspect clean SVG source code for each stationery illustration'
+          },
+          {
+            'name': 'Copy Vector Code',
+            'desc': 'One-tap SVG export to clipboard for web & graphic design'
+          },
         ],
         'keywords': [
-          'character studio', 'character', 'illustrations', 'stationery 2d', 'stationery 3d',
-          'vector art', 'svg code', 'svg', 'pencil', 'pen', 'ruler', 'compass', 'paperclip',
-          'mascot', 'doodle', 'chitra',
+          'character studio',
+          'character',
+          'illustrations',
+          'stationery 2d',
+          'stationery 3d',
+          'vector art',
+          'svg code',
+          'svg',
+          'pencil',
+          'pen',
+          'ruler',
+          'compass',
+          'paperclip',
+          'mascot',
+          'doodle',
+          'chitra',
         ],
-        'builder': (context) => CharacterIllustrationsScreen(theme: widget.theme),
+        'builder': (context) =>
+            CharacterIllustrationsScreen(theme: widget.theme),
       },
       {
         'id': 'steps',
@@ -979,15 +1983,46 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'steps',
         'isFeatured': true,
         'features': [
-          {'name': 'Hardware Step Tracking', 'desc': 'Real-time step counter synced with device accelerometer & pedometer sensors'},
-          {'name': 'Distance & Avg Speed', 'desc': 'Precision walking distance, active calories burned & average walking speed'},
-          {'name': 'Historical Activity Graph', 'desc': 'Clean single-bar toggle for 7D, 1M, 3M, 6M & 1Y activity trends'},
-          {'name': 'Walk Trail Map', 'desc': 'Precision GPS street trail with speed-colored segments & waypoints'},
+          {
+            'name': 'Hardware Step Tracking',
+            'desc':
+                'Real-time step counter synced with device accelerometer & pedometer sensors'
+          },
+          {
+            'name': 'Distance & Avg Speed',
+            'desc':
+                'Precision walking distance, active calories burned & average walking speed'
+          },
+          {
+            'name': 'Historical Activity Graph',
+            'desc':
+                'Clean single-bar toggle for 7D, 1M, 3M, 6M & 1Y activity trends'
+          },
+          {
+            'name': 'Walk Trail Map',
+            'desc':
+                'Precision GPS street trail with speed-colored segments & waypoints'
+          },
         ],
         'keywords': [
-          'step counter', 'steps', 'pedometer', 'walk', 'walking', 'distance', 'speed',
-          'calories', 'fitness', 'health', 'tracker', 'walk trail', 'route map', 'trajectory', 'gps',
-          'kadam', 'chalna', 'speed meter',
+          'step counter',
+          'steps',
+          'pedometer',
+          'walk',
+          'walking',
+          'distance',
+          'speed',
+          'calories',
+          'fitness',
+          'health',
+          'tracker',
+          'walk trail',
+          'route map',
+          'trajectory',
+          'gps',
+          'kadam',
+          'chalna',
+          'speed meter',
         ],
         'builder': (context) => StepCounterScreen(theme: widget.theme),
       },
@@ -1000,16 +2035,54 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'weather',
         'isFeatured': true,
         'features': [
-          {'name': 'Atmospheric Dynamic Landscape', 'desc': 'Bold SVG Sun trajectory, 8-phase lunar cycle, gently drifting scattered clouds, rain streaks, lightning bolts & tornado disasters'},
-          {'name': 'AQI Reactive Tooler Character', 'desc': 'Custom vector character reacting to AQI (Smiling -> Coughing -> N95 Mask -> Oxygen Cylinder & Mask)'},
-          {'name': '14-Day Past & Forecast Visualizer', 'desc': 'Interactive 7-day past history + 7-day future weather trends with °C and °F unit toggle'},
-          {'name': 'Astronomical Moon Phase Engine', 'desc': 'Accurate moon phase rendering (New Moon, Crescents, Quarters, Gibbous, Full Moon) with illumination %'},
-          {'name': 'Dynamic Ecology & AQI Trees', 'desc': 'Lush swaying trees & flying birds during clean air vs. bare dry branches & heavy smog during high AQI'},
+          {
+            'name': 'Atmospheric Dynamic Landscape',
+            'desc':
+                'Bold SVG Sun trajectory, 8-phase lunar cycle, gently drifting scattered clouds, rain streaks, lightning bolts & tornado disasters'
+          },
+          {
+            'name': 'AQI Reactive Tooler Character',
+            'desc':
+                'Custom vector character reacting to AQI (Smiling -> Coughing -> N95 Mask -> Oxygen Cylinder & Mask)'
+          },
+          {
+            'name': '14-Day Past & Forecast Visualizer',
+            'desc':
+                'Interactive 7-day past history + 7-day future weather trends with °C and °F unit toggle'
+          },
+          {
+            'name': 'Astronomical Moon Phase Engine',
+            'desc':
+                'Accurate moon phase rendering (New Moon, Crescents, Quarters, Gibbous, Full Moon) with illumination %'
+          },
+          {
+            'name': 'Dynamic Ecology & AQI Trees',
+            'desc':
+                'Lush swaying trees & flying birds during clean air vs. bare dry branches & heavy smog during high AQI'
+          },
         ],
         'keywords': [
-          'weather', 'mausam', 'climate', 'temperature', 'aqi', 'air quality', 'forecast',
-          'sun', 'moon', 'moon phase', 'rain', 'clouds', 'thunder', 'lightning',
-          'tornado', 'twister', 'disaster', 'atmosphere', 'hawa', 'badal', 'garaj',
+          'weather',
+          'mausam',
+          'climate',
+          'temperature',
+          'aqi',
+          'air quality',
+          'forecast',
+          'sun',
+          'moon',
+          'moon phase',
+          'rain',
+          'clouds',
+          'thunder',
+          'lightning',
+          'tornado',
+          'twister',
+          'disaster',
+          'atmosphere',
+          'hawa',
+          'badal',
+          'garaj',
         ],
         'builder': (context) => WeatherScreen(theme: widget.theme),
       },
@@ -1022,17 +2095,58 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'number',
         'isFeatured': true,
         'features': [
-          {'name': 'Proper Count Names (Indian & International)', 'desc': 'Instant Ten, Hundred, Thousand, Lakh, Crore, Arab, Kharab & Million/Billion word readout'},
-          {'name': 'Roman Numeral Converter', 'desc': 'Standard Roman numerals plus vinculum overline notation for large numbers'},
-          {'name': 'Binary & Base Conversion', 'desc': 'Grouped Base-2 Binary, Octal, Hexadecimal, Base 36, Scientific Notation & Ordinals'},
-          {'name': 'Math & Cultural Forms', 'desc': 'Prime factorization, exact roots, digit sum, Hindi Devanagari, Morse code & Tally marks'},
+          {
+            'name': 'Proper Count Names (Indian & International)',
+            'desc':
+                'Instant Ten, Hundred, Thousand, Lakh, Crore, Arab, Kharab & Million/Billion word readout'
+          },
+          {
+            'name': 'Roman Numeral Converter',
+            'desc':
+                'Standard Roman numerals plus vinculum overline notation for large numbers'
+          },
+          {
+            'name': 'Binary & Base Conversion',
+            'desc':
+                'Grouped Base-2 Binary, Octal, Hexadecimal, Base 36, Scientific Notation & Ordinals'
+          },
+          {
+            'name': 'Math & Cultural Forms',
+            'desc':
+                'Prime factorization, exact roots, digit sum, Hindi Devanagari, Morse code & Tally marks'
+          },
         ],
         'keywords': [
-          'number', 'numbers', 'number system', 'count', 'count name', 'words', 'spelling',
-          'ten', 'hundred', 'thousand', 'lakh', 'crore', 'million', 'billion',
-          'roman', 'roman numeral', 'binary', 'hex', 'hexadecimal', 'octal',
-          'prime', 'factors', 'scientific notation', 'hindi', 'devanagari', 'morse',
-          'tally', 'ginti', 'ank', 'sankhya',
+          'number',
+          'numbers',
+          'number system',
+          'count',
+          'count name',
+          'words',
+          'spelling',
+          'ten',
+          'hundred',
+          'thousand',
+          'lakh',
+          'crore',
+          'million',
+          'billion',
+          'roman',
+          'roman numeral',
+          'binary',
+          'hex',
+          'hexadecimal',
+          'octal',
+          'prime',
+          'factors',
+          'scientific notation',
+          'hindi',
+          'devanagari',
+          'morse',
+          'tally',
+          'ginti',
+          'ank',
+          'sankhya',
         ],
         'builder': (context) => NumberScreen(theme: widget.theme),
       },
@@ -1045,15 +2159,49 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'nfc',
         'isFeatured': true,
         'features': [
-          {'name': 'Full Tag Hardware Reader', 'desc': 'Reads ISO 14443-A/B, NTAG213/215/216, UID, ATQA, SAK, Memory Pages & NDEF Records'},
-          {'name': 'Universal NDEF Writer', 'desc': 'Write URLs, Text, Wi-Fi auto-join (WFA), Business Cards (vCard), Phone, SMS, Email & Apps'},
-          {'name': 'Tag Tools & Raw Memory HEX', 'desc': 'Copy Tag, Copy to Infinity, Erase, Lock Read-Only, NTAG Password, Raw HEX Dump & APDU'},
-          {'name': 'NFC Task Automations', 'desc': 'Conditional scan counter routines, URL triggers, clipboard & tooler:// task launcher tags'},
+          {
+            'name': 'Full Tag Hardware Reader',
+            'desc':
+                'Reads ISO 14443-A/B, NTAG213/215/216, UID, ATQA, SAK, Memory Pages & NDEF Records'
+          },
+          {
+            'name': 'Universal NDEF Writer',
+            'desc':
+                'Write URLs, Text, Wi-Fi auto-join (WFA), Business Cards (vCard), Phone, SMS, Email & Apps'
+          },
+          {
+            'name': 'Tag Tools & Raw Memory HEX',
+            'desc':
+                'Copy Tag, Copy to Infinity, Erase, Lock Read-Only, NTAG Password, Raw HEX Dump & APDU'
+          },
+          {
+            'name': 'NFC Task Automations',
+            'desc':
+                'Conditional scan counter routines, URL triggers, clipboard & tooler:// task launcher tags'
+          },
         ],
         'keywords': [
-          'nfc', 'nfc reader', 'nfc writer', 'rfid', 'tag', 'ndef', 'ntag', 'ntag213',
-          'ntag215', 'business card', 'vcard', 'wifi tag', 'clone', 'copy tag', 'hex',
-          'memory dump', 'apdu', 'password lock', 'contactless', 'smart card', 'task tag',
+          'nfc',
+          'nfc reader',
+          'nfc writer',
+          'rfid',
+          'tag',
+          'ndef',
+          'ntag',
+          'ntag213',
+          'ntag215',
+          'business card',
+          'vcard',
+          'wifi tag',
+          'clone',
+          'copy tag',
+          'hex',
+          'memory dump',
+          'apdu',
+          'password lock',
+          'contactless',
+          'smart card',
+          'task tag',
         ],
         'builder': (context) => NfcReaderScreen(theme: widget.theme),
       },
@@ -1066,18 +2214,77 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'ir_remote',
         'isFeatured': true,
         'features': [
-          {'name': 'Hardware IR Sensor Sync', 'desc': 'Detects & syncs device IR Blaster (30-60 kHz ConsumerIrManager) with 1-tap diode test'},
-          {'name': 'Universal Home Brand Catalog', 'desc': 'Controls TV, AC, Set-Top Box, BLDC Fan, Soundbar, Projector, LED & DSLR across 55+ brands'},
-          {'name': 'Cloud IRDB & Flipper-IRDB API', 'desc': 'Live sync with global probonopd/irdb & Flipper-IRDB APIs plus offline profile caching'},
-          {'name': 'Wi-Fi IR Bridge & Code Importer', 'desc': 'Custom REST/Webhook API relay, Pair Wizard & Pronto/Flipper .ir/CSV/Hex code import'},
+          {
+            'name': 'Hardware IR Sensor Sync',
+            'desc':
+                'Detects & syncs device IR Blaster (30-60 kHz ConsumerIrManager) with 1-tap diode test'
+          },
+          {
+            'name': 'Universal Home Brand Catalog',
+            'desc':
+                'Controls TV, AC, Set-Top Box, BLDC Fan, Soundbar, Projector, LED & DSLR across 55+ brands'
+          },
+          {
+            'name': 'Cloud IRDB & Flipper-IRDB API',
+            'desc':
+                'Live sync with global probonopd/irdb & Flipper-IRDB APIs plus offline profile caching'
+          },
+          {
+            'name': 'Wi-Fi IR Bridge & Code Importer',
+            'desc':
+                'Custom REST/Webhook API relay, Pair Wizard & Pronto/Flipper .ir/CSV/Hex code import'
+          },
         ],
         'keywords': [
-          'ir remote', 'ir', 'remote', 'infrared', 'ir blaster', 'ir sensor', 'universal remote',
-          'tv remote', 'ac remote', 'fan remote', 'set top box', 'dth', 'projector', 'soundbar',
-          'samsung', 'lg', 'sony', 'mi', 'xiaomi', 'redmi', 'tcl', 'hisense', 'panasonic', 'daikin',
-          'voltas', 'bluestar', 'lloyd', 'carrier', 'hitachi', 'haier', 'whirlpool', 'godrej',
-          'atomberg', 'orient', 'crompton', 'havells', 'tata play', 'airtel', 'dish tv', 'jio',
-          'epson', 'benq', 'jbl', 'boat', 'rgb led', 'canon', 'nikon', 'irdb', 'flipper',
+          'ir remote',
+          'ir',
+          'remote',
+          'infrared',
+          'ir blaster',
+          'ir sensor',
+          'universal remote',
+          'tv remote',
+          'ac remote',
+          'fan remote',
+          'set top box',
+          'dth',
+          'projector',
+          'soundbar',
+          'samsung',
+          'lg',
+          'sony',
+          'mi',
+          'xiaomi',
+          'redmi',
+          'tcl',
+          'hisense',
+          'panasonic',
+          'daikin',
+          'voltas',
+          'bluestar',
+          'lloyd',
+          'carrier',
+          'hitachi',
+          'haier',
+          'whirlpool',
+          'godrej',
+          'atomberg',
+          'orient',
+          'crompton',
+          'havells',
+          'tata play',
+          'airtel',
+          'dish tv',
+          'jio',
+          'epson',
+          'benq',
+          'jbl',
+          'boat',
+          'rgb led',
+          'canon',
+          'nikon',
+          'irdb',
+          'flipper',
         ],
         'builder': (context) => IrRemoteScreen(theme: widget.theme),
       },
@@ -1090,19 +2297,63 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'device_test',
         'isFeatured': true,
         'features': [
-          {'name': 'Main Speaker & Earpiece Test', 'desc': 'Plays randomized chime tones routed distinctly to main speaker or call earpiece'},
-          {'name': 'Screen, Pixel, Touch & Refresh Bar', 'desc': 'Color banding, dead/stuck pixel check, multi-touch grid & scrollable FPS rate verify'},
-          {'name': 'Flash, Camera & Biometrics', 'desc': 'Torch Blink/Pulse/SOS patterns, real Back & Front Camera previews, Fingerprint & Face Lock'},
-          {'name': 'Full Sensor Audit & Haptics', 'desc': 'Start audit checks Gyro, Accel, GPS, BT, Wi-Fi, NFC, IR, Temp, Light, Vibration & Fold hinge'},
+          {
+            'name': 'Main Speaker & Earpiece Test',
+            'desc':
+                'Plays randomized chime tones routed distinctly to main speaker or call earpiece'
+          },
+          {
+            'name': 'Screen, Pixel, Touch & Refresh Bar',
+            'desc':
+                'Color banding, dead/stuck pixel check, multi-touch grid & scrollable FPS rate verify'
+          },
+          {
+            'name': 'Flash, Camera & Biometrics',
+            'desc':
+                'Torch Blink/Pulse/SOS patterns, real Back & Front Camera previews, Fingerprint & Face Lock'
+          },
+          {
+            'name': 'Full Sensor Audit & Haptics',
+            'desc':
+                'Start audit checks Gyro, Accel, GPS, BT, Wi-Fi, NFC, IR, Temp, Light, Vibration & Fold hinge'
+          },
         ],
         'keywords': [
-          'device test', 'hardware test', 'phone check', 'speaker test', 'earpiece',
-          'screen test', 'color banding', 'dead pixel', 'stuck pixel', 'touch test',
-          'refresh rate', 'hz test', 'fps', 'flash test', 'torch', 'sos flash',
-          'camera test', 'front camera', 'back camera', 'fingerprint', 'face lock',
-          'sensor test', 'gyroscope', 'accelerometer', 'gps test', 'bluetooth', 'wifi',
-          'nfc sensor', 'ir blaster', 'temp sensor', 'light sensor', 'fold test',
-          'hinge', 'vibration', 'haptics',
+          'device test',
+          'hardware test',
+          'phone check',
+          'speaker test',
+          'earpiece',
+          'screen test',
+          'color banding',
+          'dead pixel',
+          'stuck pixel',
+          'touch test',
+          'refresh rate',
+          'hz test',
+          'fps',
+          'flash test',
+          'torch',
+          'sos flash',
+          'camera test',
+          'front camera',
+          'back camera',
+          'fingerprint',
+          'face lock',
+          'sensor test',
+          'gyroscope',
+          'accelerometer',
+          'gps test',
+          'bluetooth',
+          'wifi',
+          'nfc sensor',
+          'ir blaster',
+          'temp sensor',
+          'light sensor',
+          'fold test',
+          'hinge',
+          'vibration',
+          'haptics',
         ],
         'builder': (context) => DeviceTestScreen(theme: widget.theme),
       },
@@ -1115,39 +2366,122 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'sos',
         'isFeatured': true,
         'features': [
-          {'name': 'First-Open Country Emergency Sync', 'desc': 'Syncs once on app open to show local Police, Fire, Ambulance, Cyber Cell & US 911'},
-          {'name': 'Hold-to-Siren Big Red SOS Button', 'desc': 'Hold for loud max-volume alarm siren, perimeter screen glow & Slide-to-Stop lock'},
-          {'name': 'Flash & Morse Signal Toggle', 'desc': 'Continuous blink, SOS, HELP, or DANGER patterns via camera torch & screen blink'},
-          {'name': 'Auto Location .TXT Download', 'desc': 'Automatically saves your last coordinates and Maps link into Downloads/Tooler_SOS'},
+          {
+            'name': 'First-Open Country Emergency Sync',
+            'desc':
+                'Syncs once on app open to show local Police, Fire, Ambulance, Cyber Cell & US 911'
+          },
+          {
+            'name': 'Hold-to-Siren Big Red SOS Button',
+            'desc':
+                'Hold for loud max-volume alarm siren, perimeter screen glow & Slide-to-Stop lock'
+          },
+          {
+            'name': 'Flash & Morse Signal Toggle',
+            'desc':
+                'Continuous blink, SOS, HELP, or DANGER patterns via camera torch & screen blink'
+          },
+          {
+            'name': 'Auto Location .TXT Download',
+            'desc':
+                'Automatically saves your last coordinates and Maps link into Downloads/Tooler_SOS'
+          },
         ],
         'keywords': [
-          'sos', 'emergency', 'help', 'danger', 'police', 'ambulance', 'fire',
-          '911', '112', '100', 'cyber cell', 'cyber crime', '1930', 'cert-in',
-          'siren', 'alarm', 'morse code', 'flash sos', 'screen glow', 'location txt',
-          'safety', 'bacchao', 'madad', 'women helpline', 'child helpline',
+          'sos',
+          'emergency',
+          'help',
+          'danger',
+          'police',
+          'ambulance',
+          'fire',
+          '911',
+          '112',
+          '100',
+          'cyber cell',
+          'cyber crime',
+          '1930',
+          'cert-in',
+          'siren',
+          'alarm',
+          'morse code',
+          'flash sos',
+          'screen glow',
+          'location txt',
+          'safety',
+          'bacchao',
+          'madad',
+          'women helpline',
+          'child helpline',
         ],
         'builder': (context) => SosScreen(theme: widget.theme),
       },
       {
         'id': 'table',
         'title': 'Table',
-        'subtitle': 'Multiply 1–1L, Periodic 118, Roman, Binary, Greek & Science',
+        'subtitle':
+            'Multiply 1–1L, Periodic 118, Roman, Binary, Greek & Science',
         'category': 'Calculate',
         'tag': 'Reference',
         'iconType': 'table',
         'isFeatured': true,
         'features': [
-          {'name': 'Multiplication Tables (1 to 1,00,000)', 'desc': 'Type any digit or pick suggestions for instant clean Material list tables'},
-          {'name': 'Interactive 118 Periodic Table + Blocks', 'desc': 'Side-swipe chart with s/p/d/f block filters, category highlights & Bohr electron shells'},
-          {'name': 'Roman, Binary, Greek & Even/Odd Tables', 'desc': 'Alpha-Beta-Gamma-Delta letters, Binary bases, Logic Gates & Parity pairs up to 1 Lakh'},
-          {'name': 'Math, Physics & Biology Reference', 'desc': 'Squares/Cubes, Trig, Primes, CODATA Constants, EM Spectrum, Blood Groups & Vitamins'},
+          {
+            'name': 'Multiplication Tables (1 to 1,00,000)',
+            'desc':
+                'Type any digit or pick suggestions for instant clean Material list tables'
+          },
+          {
+            'name': 'Interactive 118 Periodic Table + Blocks',
+            'desc':
+                'Side-swipe chart with s/p/d/f block filters, category highlights & Bohr electron shells'
+          },
+          {
+            'name': 'Roman, Binary, Greek & Even/Odd Tables',
+            'desc':
+                'Alpha-Beta-Gamma-Delta letters, Binary bases, Logic Gates & Parity pairs up to 1 Lakh'
+          },
+          {
+            'name': 'Math, Physics & Biology Reference',
+            'desc':
+                'Squares/Cubes, Trig, Primes, CODATA Constants, EM Spectrum, Blood Groups & Vitamins'
+          },
         ],
         'keywords': [
-          'table', 'tables', 'pahada', 'multiplication', 'multiply', '1 lakh', '100000',
-          'periodic table', 'chemistry', 'elements', 's block', 'p block', 'd block', 'f block',
-          'electron shell', 'bohr', 'roman table', 'binary table', 'greek', 'alpha', 'beta',
-          'gamma', 'delta', 'omega', 'even odd', 'math table', 'physics constants',
-          'biology', 'blood group', 'vitamins', 'dna', 'trig table', 'squares', 'cubes',
+          'table',
+          'tables',
+          'pahada',
+          'multiplication',
+          'multiply',
+          '1 lakh',
+          '100000',
+          'periodic table',
+          'chemistry',
+          'elements',
+          's block',
+          'p block',
+          'd block',
+          'f block',
+          'electron shell',
+          'bohr',
+          'roman table',
+          'binary table',
+          'greek',
+          'alpha',
+          'beta',
+          'gamma',
+          'delta',
+          'omega',
+          'even odd',
+          'math table',
+          'physics constants',
+          'biology',
+          'blood group',
+          'vitamins',
+          'dna',
+          'trig table',
+          'squares',
+          'cubes',
         ],
         'builder': (context) => TableScreen(theme: widget.theme),
       },
@@ -1160,15 +2494,44 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'qr_scan',
         'isFeatured': true,
         'features': [
-          {'name': 'Animated Laser Scanner + Internet API', 'desc': 'Hardware Camera2 + ZXing decoder with redirect resolution & OpenFoodFacts lookup'},
-          {'name': 'Direct Browser Push & Universal Payloads', 'desc': 'Instantly moves scanned websites, UPI, Wi-Fi, contacts & events into action'},
-          {'name': 'QR Generator (Link, Text, Wi-Fi, Contact, UPI, Event)', 'desc': 'Full payload creation with Share, Save, Gallery Export & Copy Text actions'},
-          {'name': 'Free Custom QR Style Studio', 'desc': 'Custom colours, dot shapes, center logo/image & 4K high-resolution PNG unlocked free'},
+          {
+            'name': 'Animated Laser Scanner + Internet API',
+            'desc':
+                'Hardware Camera2 + ZXing decoder with redirect resolution & OpenFoodFacts lookup'
+          },
+          {
+            'name': 'Direct Browser Push & Universal Payloads',
+            'desc':
+                'Instantly moves scanned websites, UPI, Wi-Fi, contacts & events into action'
+          },
+          {
+            'name': 'QR Generator (Link, Text, Wi-Fi, Contact, UPI, Event)',
+            'desc':
+                'Full payload creation with Share, Save, Gallery Export & Copy Text actions'
+          },
+          {
+            'name': 'Free Custom QR Style Studio',
+            'desc':
+                'Custom colours, dot shapes, center logo/image & 4K high-resolution PNG unlocked free'
+          },
         ],
         'keywords': [
-          'qr', 'qr scan', 'qr code', 'scanner', 'barcode', 'qr generator',
-          'make qr', 'create qr', 'wifi qr', 'upi qr', 'vcard', 'link qr',
-          'browser push', 'api scanner', 'custom logo qr', 'free style',
+          'qr',
+          'qr scan',
+          'qr code',
+          'scanner',
+          'barcode',
+          'qr generator',
+          'make qr',
+          'create qr',
+          'wifi qr',
+          'upi qr',
+          'vcard',
+          'link qr',
+          'browser push',
+          'api scanner',
+          'custom logo qr',
+          'free style',
         ],
         'builder': (context) => QrScanScreen(theme: widget.theme),
       },
@@ -1181,15 +2544,44 @@ class _HomeScreenState extends State<HomeScreen>
         'iconType': 'clone',
         'isFeatured': true,
         'features': [
-          {'name': 'Fake Call Assign & Exact Scheduler', 'desc': 'Schedule fake incoming calls for any date & time with Google, Apple, Samsung & Tooler Call UIs'},
-          {'name': 'Multiple Fake Users with DP & Call BG', 'desc': 'Create 1 or multiple fake profiles with custom Fake Name, Fake Number, DP avatar & Call BG wallpaper'},
-          {'name': 'Full Working In-Call Screen', 'desc': 'Live duration timer, DTMF Keypad, Mute, Speaker, Hold, Record, Bluetooth, Notes & Proximity ear screen-off'},
-          {'name': 'Fake Message Direct Notification', 'desc': 'Direct notification only with DP, Mark as read & inline Reply without opening any app'},
+          {
+            'name': 'Fake Call Assign & Exact Scheduler',
+            'desc':
+                'Schedule fake incoming calls for any date & time with Google, Apple, Samsung & Tooler Call UIs'
+          },
+          {
+            'name': 'Multiple Fake Users with DP & Call BG',
+            'desc':
+                'Create 1 or multiple fake profiles with custom Fake Name, Fake Number, DP avatar & Call BG wallpaper'
+          },
+          {
+            'name': 'Full Working In-Call Screen',
+            'desc':
+                'Live duration timer, DTMF Keypad, Mute, Speaker, Hold, Record, Bluetooth, Notes & Proximity ear screen-off'
+          },
+          {
+            'name': 'Fake Message Direct Notification',
+            'desc':
+                'Direct notification only with DP, Mark as read & inline Reply without opening any app'
+          },
         ],
         'keywords': [
-          'clone', 'fake call', 'fake message', 'fake sms', 'prank call', 'call assign',
-          'message assign', 'schedule call', 'google dialer', 'apple call ui', 'samsung call ui',
-          'caller dp', 'background image', 'mark read', 'reply notification', 'simulator',
+          'clone',
+          'fake call',
+          'fake message',
+          'fake sms',
+          'prank call',
+          'call assign',
+          'message assign',
+          'schedule call',
+          'google dialer',
+          'apple call ui',
+          'samsung call ui',
+          'caller dp',
+          'background image',
+          'mark read',
+          'reply notification',
+          'simulator',
         ],
         'builder': (context) => CloneScreen(theme: widget.theme),
       },
@@ -1218,7 +2610,8 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     final query = _searchQuery.trim().toLowerCase();
-    final queryTokens = query.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+    final queryTokens =
+        query.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
 
     final List<Map<String, dynamic>> scored = [];
 
@@ -1227,8 +2620,11 @@ class _HomeScreenState extends State<HomeScreen>
       final title = (tool['title'] as String? ?? '').toLowerCase();
       final subtitle = (tool['subtitle'] as String? ?? '').toLowerCase();
       final tag = (tool['tag'] as String? ?? '').toLowerCase();
-      final keywords = (tool['keywords'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
-      final features = (tool['features'] as List<dynamic>? ?? []).cast<Map<String, String>>();
+      final keywords = (tool['keywords'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList();
+      final features = (tool['features'] as List<dynamic>? ?? [])
+          .cast<Map<String, String>>();
 
       int score = 0;
       String? matchedSnippet;
@@ -1259,7 +2655,9 @@ class _HomeScreenState extends State<HomeScreen>
         } else if (featDesc.contains(query)) {
           score += 650;
           matchedSnippet ??= '${feat['name']} (${feat['desc']})';
-        } else if (queryTokens.isNotEmpty && queryTokens.every((t) => featName.contains(t) || featDesc.contains(t))) {
+        } else if (queryTokens.isNotEmpty &&
+            queryTokens
+                .every((t) => featName.contains(t) || featDesc.contains(t))) {
           score += 550;
           matchedSnippet ??= '${feat['name']}';
         }
@@ -1295,7 +2693,9 @@ class _HomeScreenState extends State<HomeScreen>
               subtitle.contains(token) ||
               tag.contains(token) ||
               keywords.any((kw) => kw.toLowerCase().contains(token)) ||
-              features.any((f) => (f['name'] ?? '').toLowerCase().contains(token) || (f['desc'] ?? '').toLowerCase().contains(token))) {
+              features.any((f) =>
+                  (f['name'] ?? '').toLowerCase().contains(token) ||
+                  (f['desc'] ?? '').toLowerCase().contains(token))) {
             tokenMatches++;
           }
         }
@@ -1343,9 +2743,7 @@ class _HomeScreenState extends State<HomeScreen>
     FocusScope.of(context).unfocus();
 
     Widget? resolvedChild = childOverride;
-    if (resolvedChild == null &&
-        tool['id'] == 'calc' &&
-        _isSearchMathQuery) {
+    if (resolvedChild == null && tool['id'] == 'calc' && _isSearchMathQuery) {
       final String? expr = _searchCalcSuggestion?.expression ??
           CalculatorMath.normalizeSearchExpression(_searchController.text);
       if (expr != null && expr.isNotEmpty) {
@@ -1387,6 +2785,7 @@ class _HomeScreenState extends State<HomeScreen>
         builder: (context) => SettingsScreen(
           theme: widget.theme,
           onThemeChanged: widget.onThemeChanged,
+          onRestartToWelcome: widget.onRestartToWelcome,
         ),
       ),
     ).then((_) {
@@ -1425,7 +2824,8 @@ class _HomeScreenState extends State<HomeScreen>
                 onNotification: _handleScrollNotification,
                 child: SingleChildScrollView(
                   controller: _scrollController,
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   physics: const AlwaysScrollableScrollPhysics(
                     parent: BouncingScrollPhysics(
                       decelerationRate: ScrollDecelerationRate.normal,
@@ -1489,7 +2889,8 @@ class _HomeScreenState extends State<HomeScreen>
 
   // Strictly non-overlapping horizontal blur slices sharing one BackdropGroup snapshot
   // (avoids cascading 7-layer GPU saveLayer blur passes per scroll frame).
-  static const List<({double topFrac, double bottomFrac, double sigma})> _headerBlurBands = [
+  static const List<({double topFrac, double bottomFrac, double sigma})>
+      _headerBlurBands = [
     (topFrac: 0.00, bottomFrac: 0.44, sigma: 8.5),
     (topFrac: 0.44, bottomFrac: 0.58, sigma: 6.2),
     (topFrac: 0.58, bottomFrac: 0.70, sigma: 4.4),
@@ -1515,8 +2916,9 @@ class _HomeScreenState extends State<HomeScreen>
               child: BackdropGroup(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final double h =
-                        constraints.maxHeight.isFinite ? constraints.maxHeight : 110.0;
+                    final double h = constraints.maxHeight.isFinite
+                        ? constraints.maxHeight
+                        : 110.0;
                     return Stack(
                       fit: StackFit.expand,
                       children: [
@@ -1532,7 +2934,8 @@ class _HomeScreenState extends State<HomeScreen>
                                   sigmaX: band.sigma,
                                   sigmaY: band.sigma,
                                 ),
-                                child: const ColoredBox(color: Colors.transparent),
+                                child:
+                                    const ColoredBox(color: Colors.transparent),
                               ),
                             ),
                           ),
@@ -1542,14 +2945,22 @@ class _HomeScreenState extends State<HomeScreen>
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [
-                                theme.bg.withValues(alpha: isDark ? 0.74 : 0.80),
-                                theme.bg.withValues(alpha: isDark ? 0.64 : 0.70),
-                                theme.bg.withValues(alpha: isDark ? 0.50 : 0.56),
-                                theme.bg.withValues(alpha: isDark ? 0.34 : 0.40),
-                                theme.bg.withValues(alpha: isDark ? 0.20 : 0.25),
-                                theme.bg.withValues(alpha: isDark ? 0.10 : 0.13),
-                                theme.bg.withValues(alpha: isDark ? 0.035 : 0.05),
-                                theme.bg.withValues(alpha: isDark ? 0.01 : 0.015),
+                                theme.bg
+                                    .withValues(alpha: isDark ? 0.74 : 0.80),
+                                theme.bg
+                                    .withValues(alpha: isDark ? 0.64 : 0.70),
+                                theme.bg
+                                    .withValues(alpha: isDark ? 0.50 : 0.56),
+                                theme.bg
+                                    .withValues(alpha: isDark ? 0.34 : 0.40),
+                                theme.bg
+                                    .withValues(alpha: isDark ? 0.20 : 0.25),
+                                theme.bg
+                                    .withValues(alpha: isDark ? 0.10 : 0.13),
+                                theme.bg
+                                    .withValues(alpha: isDark ? 0.035 : 0.05),
+                                theme.bg
+                                    .withValues(alpha: isDark ? 0.01 : 0.015),
                                 theme.bg.withValues(alpha: 0.0),
                               ],
                               stops: const [
@@ -1604,7 +3015,8 @@ class _HomeScreenState extends State<HomeScreen>
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: theme.cardBg.withValues(alpha: isDark ? 0.78 : 0.88),
+                      color:
+                          theme.cardBg.withValues(alpha: isDark ? 0.78 : 0.88),
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: theme.border.withValues(alpha: 0.78),
@@ -1678,13 +3090,16 @@ class _HomeScreenState extends State<HomeScreen>
                                       ),
                                     ),
                                     Padding(
-                                      padding: const EdgeInsets.only(bottom: 2.5),
+                                      padding:
+                                          const EdgeInsets.only(bottom: 2.5),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           AnimatedOpacity(
-                                            duration: const Duration(milliseconds: 250),
-                                            opacity: now.second % 2 == 0 ? 1.0 : 0.4,
+                                            duration: const Duration(
+                                                milliseconds: 250),
+                                            opacity:
+                                                now.second % 2 == 0 ? 1.0 : 0.4,
                                             child: Text(
                                               ':',
                                               style: GoogleFonts.jetBrainsMono(
@@ -1696,11 +3111,14 @@ class _HomeScreenState extends State<HomeScreen>
                                           ),
                                           ClipRect(
                                             child: AnimatedSwitcher(
-                                              duration: const Duration(milliseconds: 320),
-                                              transitionBuilder: (child, animation) {
+                                              duration: const Duration(
+                                                  milliseconds: 320),
+                                              transitionBuilder:
+                                                  (child, animation) {
                                                 return SlideTransition(
                                                   position: Tween<Offset>(
-                                                    begin: const Offset(0.0, -0.45),
+                                                    begin: const Offset(
+                                                        0.0, -0.45),
                                                     end: Offset.zero,
                                                   ).animate(CurvedAnimation(
                                                     parent: animation,
@@ -1715,7 +3133,8 @@ class _HomeScreenState extends State<HomeScreen>
                                               child: Text(
                                                 DateFormat('ss').format(now),
                                                 key: ValueKey<int>(now.second),
-                                                style: GoogleFonts.jetBrainsMono(
+                                                style:
+                                                    GoogleFonts.jetBrainsMono(
                                                   fontSize: 15.5,
                                                   fontWeight: FontWeight.w800,
                                                   color: theme.primary,
@@ -1728,12 +3147,16 @@ class _HomeScreenState extends State<HomeScreen>
                                     ),
                                     const SizedBox(width: 6),
                                     Padding(
-                                      padding: const EdgeInsets.only(bottom: 4.5),
+                                      padding:
+                                          const EdgeInsets.only(bottom: 4.5),
                                       child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 5, vertical: 1.5),
                                         decoration: BoxDecoration(
-                                          color: theme.primary.withValues(alpha: 0.12),
-                                          borderRadius: BorderRadius.circular(5),
+                                          color: theme.primary
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(5),
                                         ),
                                         child: Text(
                                           DateFormat('a').format(now),
@@ -1772,7 +3195,8 @@ class _HomeScreenState extends State<HomeScreen>
                       animation: WeatherTelemetryService(),
                       builder: (context, _) {
                         final weather = WeatherTelemetryService().data;
-                        final isRefreshing = WeatherTelemetryService().isFetching;
+                        final isRefreshing =
+                            WeatherTelemetryService().isFetching;
 
                         return FittedBox(
                           fit: BoxFit.scaleDown,
@@ -1783,11 +3207,14 @@ class _HomeScreenState extends State<HomeScreen>
                               WeatherTelemetryService().fetchTelemetry();
                               _isRouteVisible = false;
                               _syncHomeBackgroundActivity();
-                              Navigator.of(context).push(
+                              Navigator.of(context)
+                                  .push(
                                 MaterialPageRoute(
-                                  builder: (_) => WeatherScreen(theme: widget.theme),
+                                  builder: (_) =>
+                                      WeatherScreen(theme: widget.theme),
                                 ),
-                              ).then((_) {
+                              )
+                                  .then((_) {
                                 if (mounted) {
                                   _isRouteVisible = true;
                                   _syncHomeBackgroundActivity();
@@ -1795,9 +3222,12 @@ class _HomeScreenState extends State<HomeScreen>
                               });
                             },
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1E1E22) : Colors.white.withValues(alpha: 0.85),
+                                color: isDark
+                                    ? const Color(0xFF1E1E22)
+                                    : Colors.white.withValues(alpha: 0.85),
                                 borderRadius: BorderRadius.circular(10),
                                 boxShadow: [
                                   BoxShadow(
@@ -1812,9 +3242,12 @@ class _HomeScreenState extends State<HomeScreen>
                                 children: [
                                   // Pulsing Weather Icon
                                   Icon(
-                                    WeatherTelemetryService().getWeatherIcon(weather.weatherCode, weather.isDay),
+                                    WeatherTelemetryService().getWeatherIcon(
+                                        weather.weatherCode, weather.isDay),
                                     size: 14,
-                                    color: weather.isDay ? const Color(0xFFF59E0B) : theme.primary,
+                                    color: weather.isDay
+                                        ? const Color(0xFFF59E0B)
+                                        : theme.primary,
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
@@ -1828,12 +3261,15 @@ class _HomeScreenState extends State<HomeScreen>
                                   const SizedBox(width: 4),
                                   Text(
                                     '•',
-                                    style: TextStyle(fontSize: 10, color: theme.textSecondary),
+                                    style: TextStyle(
+                                        fontSize: 10,
+                                        color: theme.textSecondary),
                                   ),
                                   const SizedBox(width: 4),
                                   // Location City
                                   ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 105),
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 105),
                                     child: Text(
                                       weather.city,
                                       style: GoogleFonts.plusJakartaSans(
@@ -1848,7 +3284,9 @@ class _HomeScreenState extends State<HomeScreen>
                                   const SizedBox(width: 4),
                                   Text(
                                     '•',
-                                    style: TextStyle(fontSize: 10, color: theme.textSecondary),
+                                    style: TextStyle(
+                                        fontSize: 10,
+                                        color: theme.textSecondary),
                                   ),
                                   const SizedBox(width: 4),
                                   // Real-time Open AQI Data (open text, borderless)
@@ -1900,13 +3338,17 @@ class _HomeScreenState extends State<HomeScreen>
                                 }
                               },
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: isDark ? const Color(0xFF1E1E22) : Colors.white.withValues(alpha: 0.85),
+                                  color: isDark
+                                      ? const Color(0xFF1E1E22)
+                                      : Colors.white.withValues(alpha: 0.85),
                                   borderRadius: BorderRadius.circular(10),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.03),
+                                      color:
+                                          Colors.black.withValues(alpha: 0.03),
                                       blurRadius: 4,
                                       offset: const Offset(0, 1),
                                     ),
@@ -1923,7 +3365,8 @@ class _HomeScreenState extends State<HomeScreen>
                                     ),
                                     const SizedBox(width: 3.5),
                                     Text(
-                                      NumberFormat('#,###').format(PedometerSensorService().todaySteps),
+                                      NumberFormat('#,###').format(
+                                          PedometerSensorService().todaySteps),
                                       style: GoogleFonts.jetBrainsMono(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w800,
@@ -1933,7 +3376,9 @@ class _HomeScreenState extends State<HomeScreen>
                                     const SizedBox(width: 4),
                                     Text(
                                       '•',
-                                      style: TextStyle(fontSize: 10, color: theme.textSecondary),
+                                      style: TextStyle(
+                                          fontSize: 10,
+                                          color: theme.textSecondary),
                                     ),
                                     const SizedBox(width: 4),
 
@@ -1955,7 +3400,9 @@ class _HomeScreenState extends State<HomeScreen>
                                     const SizedBox(width: 4),
                                     Text(
                                       '•',
-                                      style: TextStyle(fontSize: 10, color: theme.textSecondary),
+                                      style: TextStyle(
+                                          fontSize: 10,
+                                          color: theme.textSecondary),
                                     ),
                                     const SizedBox(width: 4),
 
@@ -2137,7 +3584,9 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     _autoScrollTimer ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
-      if (!mounted || !_scrollController.hasClients || _autoScrollVelocity == 0.0) {
+      if (!mounted ||
+          !_scrollController.hasClients ||
+          _autoScrollVelocity == 0.0) {
         _stopAutoScroll();
         return;
       }
@@ -2279,9 +3728,8 @@ class _HomeScreenState extends State<HomeScreen>
       builder: (context, constraints) {
         final double itemWidth = (constraints.maxWidth - spacing) / 2.0;
         final int rows = (list.length / 2.0).ceil();
-        final double totalHeight = rows == 0
-            ? 0.0
-            : (rows * itemHeight) + ((rows - 1) * spacing);
+        final double totalHeight =
+            rows == 0 ? 0.0 : (rows * itemHeight) + ((rows - 1) * spacing);
 
         return SizedBox(
           height: totalHeight,
@@ -2312,55 +3760,55 @@ class _HomeScreenState extends State<HomeScreen>
                 height: itemHeight,
                 child: RepaintBoundary(
                   child: LongPressDraggable<String>(
-                  key: ValueKey<String>('tool_card_$id'),
-                  data: id,
-                  delay: const Duration(milliseconds: 260),
-                  hapticFeedbackOnStart: false,
-                  onDragStarted: () => _handleGridDragStarted(id),
-                  onDragUpdate: (details) => _handleGridDragUpdate(
-                    details,
-                    id,
-                    itemWidth,
-                    itemHeight,
-                    spacing,
-                    list.length,
-                  ),
-                  onDragEnd: (_) => _handleGridDragFinished(),
-                  onDraggableCanceled: (_, __) => _handleGridDragFinished(),
-                  feedback: Material(
-                    color: Colors.transparent,
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(begin: 0.96, end: 1.05),
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutBack,
-                      builder: (_, scale, child) =>
-                          Transform.scale(scale: scale, child: child),
+                    key: ValueKey<String>('tool_card_$id'),
+                    data: id,
+                    delay: const Duration(milliseconds: 260),
+                    hapticFeedbackOnStart: false,
+                    onDragStarted: () => _handleGridDragStarted(id),
+                    onDragUpdate: (details) => _handleGridDragUpdate(
+                      details,
+                      id,
+                      itemWidth,
+                      itemHeight,
+                      spacing,
+                      list.length,
+                    ),
+                    onDragEnd: (_) => _handleGridDragFinished(),
+                    onDraggableCanceled: (_, __) => _handleGridDragFinished(),
+                    feedback: Material(
+                      color: Colors.transparent,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(begin: 0.96, end: 1.05),
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutBack,
+                        builder: (_, scale, child) =>
+                            Transform.scale(scale: scale, child: child),
+                        child: _buildSideBySideToolTile(
+                          tool,
+                          width: itemWidth,
+                          height: itemHeight,
+                          isDraggingFeedback: true,
+                          isAnyDragging: true,
+                        ),
+                      ),
+                    ),
+                    childWhenDragging: _buildDragPlaceholderSlot(
+                      theme,
+                      width: itemWidth,
+                      height: itemHeight,
+                    ),
+                    child: AnimatedScale(
+                      scale: (isAnyDragging && !isSelfDragging) ? 0.965 : 1.0,
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
                       child: _buildSideBySideToolTile(
                         tool,
                         width: itemWidth,
                         height: itemHeight,
-                        isDraggingFeedback: true,
-                        isAnyDragging: true,
+                        isAnyDragging: isAnyDragging,
                       ),
                     ),
                   ),
-                  childWhenDragging: _buildDragPlaceholderSlot(
-                    theme,
-                    width: itemWidth,
-                    height: itemHeight,
-                  ),
-                  child: AnimatedScale(
-                    scale: (isAnyDragging && !isSelfDragging) ? 0.965 : 1.0,
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    child: _buildSideBySideToolTile(
-                      tool,
-                      width: itemWidth,
-                      height: itemHeight,
-                      isAnyDragging: isAnyDragging,
-                    ),
-                  ),
-                ),
                 ),
               );
             }).toList(),
@@ -2590,7 +4038,8 @@ class _HomeScreenState extends State<HomeScreen>
     );
 
     return BouncyTap(
-      onTap: isDraggingFeedback || isAnyDragging ? () {} : () => _openTool(tool),
+      onTap:
+          isDraggingFeedback || isAnyDragging ? () {} : () => _openTool(tool),
       scaleFraction: 0.94,
       child: (isDraggingFeedback || isAnyDragging)
           ? AnimatedContainer(
