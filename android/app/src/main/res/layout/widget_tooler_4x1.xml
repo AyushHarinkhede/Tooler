@@ -3,23 +3,35 @@
     android:id="@+id/widget_4x1_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="2dp">
+    android:padding="@dimen/widget_outer_padding">
 
+    <!-- Vector-crisp rounded card fill & border (zero aspect-ratio stretching) -->
     <ImageView
         android:id="@+id/widget_4x1_bg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:contentDescription="@string/widget_4x1_label"
         android:scaleType="fitXY"
-        android:contentDescription="Tooler Quick Bar" />
+        android:src="@drawable/widget_card_fill"
+        android:tint="@color/widget_card_bg" />
+
+    <ImageView
+        android:id="@+id/widget_4x1_border"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_stroke"
+        android:tint="@color/widget_card_border" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="horizontal"
         android:gravity="center"
+        android:orientation="horizontal"
         android:paddingStart="10dp"
-        android:paddingEnd="10dp"
         android:paddingTop="8dp"
+        android:paddingEnd="10dp"
         android:paddingBottom="8dp">
 
         <ImageView
@@ -27,48 +39,55 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:scaleType="fitCenter"
-            android:padding="3dp"
             android:background="@drawable/widget_tile_ripple"
             android:clickable="true"
+            android:contentDescription="Calculator"
             android:focusable="true"
-            android:contentDescription="Calculator" />
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_calc" />
 
         <ImageView
             android:id="@+id/widget_btn_calendar"
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:scaleType="fitCenter"
-            android:padding="3dp"
             android:background="@drawable/widget_tile_ripple"
             android:clickable="true"
+            android:contentDescription="Calendar"
             android:focusable="true"
-            android:contentDescription="Calendar" />
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_calendar" />
 
         <ImageView
             android:id="@+id/widget_btn_weather"
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:scaleType="fitCenter"
-            android:padding="3dp"
             android:background="@drawable/widget_tile_ripple"
             android:clickable="true"
+            android:contentDescription="Weather"
             android:focusable="true"
-            android:contentDescription="Weather" />
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_weather" />
 
         <ImageView
             android:id="@+id/widget_btn_all"
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:scaleType="fitCenter"
-            android:padding="3dp"
             android:background="@drawable/widget_tile_ripple"
             android:clickable="true"
+            android:contentDescription="All Tools"
             android:focusable="true"
-            android:contentDescription="All Tools" />
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_all" />
 
     </LinearLayout>
 </FrameLayout>

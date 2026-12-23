@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/widget_card_bg" />
+    <item
+        android:bottom="14dp"
+        android:left="14dp"
+        android:right="14dp"
+        android:top="14dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/widget_bubble_bg" />
+        </shape>
+    </item>
+    <item
+        android:width="38dp"
+        android:height="38dp"
+        android:drawable="@drawable/ic_widget_calc"
+        android:gravity="center" />
+    <item android:width="84dp" android:height="84dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+</layer-list>

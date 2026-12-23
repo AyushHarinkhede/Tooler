@@ -90,35 +90,57 @@ class ToolerCounterWidgetProvider : AppWidgetProvider() {
                 val name = ToolerWidgetRenderer.getCounterName(context)
                 val value = ToolerWidgetRenderer.getCounterValue(context)
 
-                // Compact, high-efficiency dimensions (well below Android Binder 1MB transaction ceiling)
-                val bgW = 240
-                val bgH = 240
-                val radius = 32f
-
-                // Render supersampled background card
-                val bgBmp = ToolerWidgetRenderer.renderRoundedCardBackground(bgW, bgH, radius, palette)
-                views.setImageViewBitmap(R.id.widget_2x2_bg, bgBmp)
+                // Vector-crisp rounded card fill & border
+                ToolerWidgetRenderer.applyCardStyle(
+                    views = views,
+                    fillId = R.id.widget_2x2_bg,
+                    borderId = R.id.widget_2x2_border,
+                    palette = palette
+                )
 
                 // Small counter icon in header
-                val iconBmp = ToolerWidgetRenderer.renderSmallCounterIconBitmap(40, palette)
+                val iconBmp = ToolerWidgetRenderer.renderSmallCounterIconBitmap(56, palette)
                 views.setImageViewBitmap(R.id.widget_counter_icon, iconBmp)
 
-                // Counter name & colors
+                // Counter name, pill badge & colors
                 views.setTextViewText(R.id.widget_counter_name, name)
                 views.setTextColor(R.id.widget_counter_name, palette.ink)
                 views.setTextColor(R.id.widget_counter_badge, palette.primary)
+                ToolerWidgetRenderer.applyBadgeStyle(
+                    views = views,
+                    fillId = R.id.widget_counter_badge_bg,
+                    primaryColor = palette.primary,
+                    isDark = palette.isDark
+                )
 
                 // Counter value & color
                 views.setTextViewText(R.id.widget_counter_value, value.toString())
                 views.setTextColor(R.id.widget_counter_value, palette.primary)
 
-                // Button bitmaps
-                val btnW = 90
-                val btnH = 44
-                val minusBmp = ToolerWidgetRenderer.renderCounterButtonBitmap(false, btnW, btnH, palette)
-                val plusBmp = ToolerWidgetRenderer.renderCounterButtonBitmap(true, btnW, btnH, palette)
-                views.setImageViewBitmap(R.id.widget_btn_minus, minusBmp)
-                views.setImageViewBitmap(R.id.widget_btn_plus, plusBmp)
+                // Vector-crisp rounded Minus & Plus buttons (zero distortion)
+                ToolerWidgetRenderer.applyInnerBoxStyle(
+                    views = views,
+                    fillId = R.id.widget_btn_minus_bg,
+                    borderId = R.id.widget_btn_minus_border,
+                    fillColor = palette.bubbleBg,
+                    borderColor = palette.border
+                )
+                views.setImageViewResource(R.id.widget_btn_minus_icon, R.drawable.ic_widget_minus)
+                ToolerWidgetRenderer.applyShapeTint(views, R.id.widget_btn_minus_icon, palette.primary)
+
+                ToolerWidgetRenderer.applyInnerBoxStyle(
+                    views = views,
+                    fillId = R.id.widget_btn_plus_bg,
+                    borderId = null,
+                    fillColor = palette.primary,
+                    borderColor = null
+                )
+                views.setImageViewResource(R.id.widget_btn_plus_icon, R.drawable.ic_widget_plus)
+                ToolerWidgetRenderer.applyShapeTint(
+                    views,
+                    R.id.widget_btn_plus_icon,
+                    ToolerWidgetRenderer.onColorFor(palette.primary)
+                )
 
                 // Minus Broadcast intent
                 val decIntent = Intent(context, ToolerCounterWidgetProvider::class.java).apply {

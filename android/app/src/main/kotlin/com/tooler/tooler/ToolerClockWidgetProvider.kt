@@ -99,7 +99,7 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                         views.setViewVisibility(R.id.widget_clock_analog_light, View.VISIBLE)
                         views.setViewVisibility(R.id.widget_clock_analog_dark, View.GONE)
 
-                        val dialSize = 160
+                        val dialSize = 168
                         val dialBmp = ToolerWidgetRenderer.renderClockDialBitmap(dialSize, palette)
                         val hourBmp = ToolerWidgetRenderer.renderClockHandBitmap(
                             dialSize, 0.036f, 0.24f, palette.ink
@@ -133,30 +133,32 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_clock_circular_container, View.GONE)
                 views.setViewVisibility(R.id.widget_clock_digital_container, View.VISIBLE)
 
-                val bgBmp = ToolerWidgetRenderer.renderRoundedCardBackground(360, 210, 28f, palette)
-                views.setImageViewBitmap(R.id.widget_clock_bg, bgBmp)
+                ToolerWidgetRenderer.applyCardStyle(
+                    views = views,
+                    fillId = R.id.widget_clock_bg,
+                    borderId = R.id.widget_clock_border,
+                    palette = palette
+                )
 
                 views.setTextColor(R.id.widget_clock_time, palette.ink)
                 views.setTextColor(R.id.widget_clock_sec, palette.primary)
                 views.setTextColor(R.id.widget_clock_ampm, palette.primary)
 
-                val amPmTint = Color.argb(
-                    36,
-                    Color.red(palette.primary),
-                    Color.green(palette.primary),
-                    Color.blue(palette.primary)
+                val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+                views.setViewVisibility(
+                    R.id.widget_clock_ampm_container,
+                    if (is24Hour) View.GONE else View.VISIBLE
                 )
-                views.setImageViewBitmap(
-                    R.id.widget_clock_ampm_bg,
-                    ToolerWidgetRenderer.renderSolidPillBitmap(64, 28, 10f, amPmTint)
-                )
+                if (!is24Hour) {
+                    ToolerWidgetRenderer.applyBadgeStyle(
+                        views = views,
+                        fillId = R.id.widget_clock_ampm_bg,
+                        primaryColor = palette.primary,
+                        isDark = palette.isDark
+                    )
+                }
 
-                val secondaryInk = Color.argb(
-                    168,
-                    Color.red(palette.ink),
-                    Color.green(palette.ink),
-                    Color.blue(palette.ink)
-                )
+                val secondaryInk = ToolerWidgetRenderer.withAlpha(palette.ink, 180)
 
                 // 2. Day & Date toggle
                 val showDate = ToolerWidgetRenderer.getClockShowDate(context)
@@ -168,7 +170,7 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
 
                 val flutterPrefs =
                     context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                val pillFill = if (palette.isDark) Color.parseColor("#1E1E22") else palette.bubbleBg
+                val pillFill = if (palette.isDark) Color.parseColor("#242733") else palette.bubbleBg
 
                 // 3. Weather toggle (below Day & Date)
                 val showWeather = ToolerWidgetRenderer.getClockShowWeather(context)
@@ -197,13 +199,16 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                         }
                     } catch (_: Exception) {}
 
-                    views.setImageViewBitmap(
-                        R.id.widget_clock_weather_bg,
-                        ToolerWidgetRenderer.renderSolidPillBitmap(240, 36, 12f, pillFill, palette.border)
+                    ToolerWidgetRenderer.applyPillStyle(
+                        views = views,
+                        fillId = R.id.widget_clock_weather_bg,
+                        borderId = R.id.widget_clock_weather_border,
+                        fillColor = pillFill,
+                        borderColor = palette.border
                     )
                     views.setImageViewBitmap(
                         R.id.widget_clock_weather_icon,
-                        ToolerWidgetRenderer.renderWeatherStatusIconBitmap(32, isDay, palette.primary)
+                        ToolerWidgetRenderer.renderWeatherStatusIconBitmap(36, isDay, palette.primary)
                     )
                     views.setTextViewText(R.id.widget_clock_weather_temp, "$tempRound°C")
                     views.setTextColor(R.id.widget_clock_weather_temp, palette.ink)
@@ -241,9 +246,12 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                     }
                     val calories = (steps * 0.042).roundToInt()
 
-                    views.setImageViewBitmap(
-                        R.id.widget_clock_steps_bg,
-                        ToolerWidgetRenderer.renderSolidPillBitmap(240, 36, 12f, pillFill, palette.border)
+                    ToolerWidgetRenderer.applyPillStyle(
+                        views = views,
+                        fillId = R.id.widget_clock_steps_bg,
+                        borderId = R.id.widget_clock_steps_border,
+                        fillColor = pillFill,
+                        borderColor = palette.border
                     )
                     views.setImageViewBitmap(
                         R.id.widget_clock_steps_walk_icon,

@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tooler</string>
+
+    <!-- Widget Picker Labels (concise to avoid launcher ellipsis truncation) -->
+    <string name="widget_1x1_label">Tooler Shortcut</string>
+    <string name="widget_4x1_label">Tooler Quick Bar</string>
+    <string name="widget_2x2_label">Tooler Tally Counter</string>
+    <string name="widget_step_label">Tooler Step Counter</string>
+    <string name="widget_clock_label">Tooler Clock</string>
+    <string name="widget_tasks_label">Tooler Tasks &amp; Notes</string>
+
+    <!-- Widget Picker Descriptions -->
+    <string name="widget_1x1_desc">Launch your favorite Tooler utility in one tap</string>
+    <string name="widget_4x1_desc">Quick access bar for Calculator, Calendar, Weather, and all tools</string>
+    <string name="widget_2x2_desc">Tap + or − right from your home screen to track any tally</string>
+    <string name="widget_step_desc">Today’s steps, distance, pace, and calories burned</string>
+    <string name="widget_clock_desc">Analog dial or digital clock with date, weather, and steps</string>
+    <string name="widget_tasks_desc">View, check off, and add pending tasks and quick notes</string>
 </resources>

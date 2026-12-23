@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="@dimen/widget_outer_padding">
+
+    <AnalogClock
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:dial="@drawable/widget_clock_dial_themed"
+        android:hand_hour="@drawable/widget_clock_hand_hour_themed"
+        android:hand_minute="@drawable/widget_clock_hand_minute_themed" />
+
+</FrameLayout>

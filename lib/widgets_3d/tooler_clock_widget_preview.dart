@@ -235,12 +235,12 @@ class _ToolerClockWidgetPreviewState extends State<ToolerClockWidgetPreview> {
                         const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
                     decoration: BoxDecoration(
                       color: widget.isDark
-                          ? const Color(0xFF1E1E22)
+                          ? const Color(0xFF242733)
                           : widget.bubbleBg.withValues(alpha: 0.72),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: widget.border.withValues(alpha: 0.65),
-                        width: 0.9,
+                        color: widget.border.withValues(alpha: 0.72),
+                        width: 1.0,
                       ),
                     ),
                     child: Row(
@@ -317,12 +317,12 @@ class _ToolerClockWidgetPreviewState extends State<ToolerClockWidgetPreview> {
                         const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
                     decoration: BoxDecoration(
                       color: widget.isDark
-                          ? const Color(0xFF1E1E22)
+                          ? const Color(0xFF242733)
                           : widget.bubbleBg.withValues(alpha: 0.72),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: widget.border.withValues(alpha: 0.65),
-                        width: 0.9,
+                        color: widget.border.withValues(alpha: 0.72),
+                        width: 1.0,
                       ),
                     ),
                     child: Row(

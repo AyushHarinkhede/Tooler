@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_outer_padding">3dp</dimen>
+    <dimen name="widget_card_radius">24dp</dimen>
+    <dimen name="widget_tile_radius">16dp</dimen>
+    <dimen name="widget_inner_radius">14dp</dimen>
+    <dimen name="widget_pill_radius">12dp</dimen>
+    <dimen name="widget_row_radius">10dp</dimen>
+    <dimen name="widget_badge_radius">7dp</dimen>
+    <dimen name="widget_card_stroke">1.25dp</dimen>
+    <dimen name="widget_pill_stroke">1dp</dimen>
+    <dimen name="widget_content_padding">14dp</dimen>
+</resources>

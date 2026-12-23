@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="180dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="@color/widget_card_bg"
+        android:strokeColor="@color/widget_card_border"
+        android:strokeWidth="3"
+        android:pathData="M90,4 A86,86 0 1,0 90,176 A86,86 0 1,0 90,4 Z" />
+    <!-- 12, 3, 6, 9 cardinal ticks -->
+    <path android:strokeColor="@color/widget_primary" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M90,13 L90,26" />
+    <path android:strokeColor="@color/widget_primary" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M167,90 L154,90" />
+    <path android:strokeColor="@color/widget_primary" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M90,167 L90,154" />
+    <path android:strokeColor="@color/widget_primary" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M13,90 L26,90" />
+    <!-- Remaining 8 hour ticks -->
+    <path android:strokeColor="@color/widget_ink_secondary" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M128.5,23.3 L123,32.8" />
+    <path android:strokeColor="@color/widget_ink_secondary" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M156.7,51.5 L147.2,57" />
+    <path android:strokeColor="@color/widget_ink_secondary" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M156.7,128.5 L147.2,123" />
+    <path android:strokeColor="@color/widget_ink_secondary" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M128.5,156.7 L123,147.2" />
+    <path android:strokeColor="@color/widget_ink_secondary" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M51.5,156.7 L57,147.2" />
+    <path android:strokeColor="@color/widget_ink_secondary" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M23.3,128.5 L32.8,123" />
+    <path android:strokeColor="@color/widget_ink_secondary" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M23.3,51.5 L32.8,57" />
+    <path android:strokeColor="@color/widget_ink_secondary" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M51.5,23.3 L57,32.8" />
+</vector>

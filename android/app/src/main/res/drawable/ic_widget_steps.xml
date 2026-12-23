@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/widget_bubble_bg"
+        android:pathData="M5.5,2 L18.5,2 A3.5,3.5 0 0,1 22,5.5 L22,18.5 A3.5,3.5 0 0,1 18.5,22 L5.5,22 A3.5,3.5 0 0,1 2,18.5 L2,5.5 A3.5,3.5 0 0,1 5.5,2 Z" />
+    <path
+        android:strokeColor="@color/widget_primary"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M6.2,16.2 L18.0,16.2 C19.1,16.2 19.6,15.3 19.1,14.1 L15.2,11.4 L11.8,8.5 L8.8,9.8 L6.2,13.6 Z" />
+    <path android:fillColor="@color/widget_primary" android:pathData="M4.3,11.3 A0.9,0.9 0 1,0 4.3,13.1 A0.9,0.9 0 1,0 4.3,11.3 Z" />
+    <path android:fillColor="@color/widget_primary" android:pathData="M3.8,14.6 A0.8,0.8 0 1,0 3.8,16.2 A0.8,0.8 0 1,0 3.8,14.6 Z" />
+</vector>

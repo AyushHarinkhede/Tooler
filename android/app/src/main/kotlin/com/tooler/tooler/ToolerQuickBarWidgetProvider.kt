@@ -50,21 +50,16 @@ class ToolerQuickBarWidgetProvider : AppWidgetProvider() {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_4x1)
                 val palette = ToolerWidgetRenderer.resolvePalette(context)
 
-                // Compact, high-efficiency dimensions (well below Android Binder 1MB transaction ceiling)
-                val bgW = 380
-                val bgH = 100
-                val radius = 28f
-
-                val bgBmp = ToolerWidgetRenderer.renderRoundedCardBackground(
-                    widthPx = bgW,
-                    heightPx = bgH,
-                    radiusPx = radius,
+                // Vector-crisp rounded card fill & border (zero aspect-ratio distortion on resize)
+                ToolerWidgetRenderer.applyCardStyle(
+                    views = views,
+                    fillId = R.id.widget_4x1_bg,
+                    borderId = R.id.widget_4x1_border,
                     palette = palette
                 )
-                views.setImageViewBitmap(R.id.widget_4x1_bg, bgBmp)
 
-                // Crisp, lightweight 72x72 icon tiles: Calculator, Calendar, Weather, All Tools
-                val iconSize = 72
+                // Crisp 108x108 icon tiles: Calculator, Calendar, Weather, All Tools
+                val iconSize = 108
                 views.setImageViewBitmap(
                     R.id.widget_btn_calc,
                     ToolerWidgetRenderer.renderToolButtonBitmap("calc", iconSize, palette, false)

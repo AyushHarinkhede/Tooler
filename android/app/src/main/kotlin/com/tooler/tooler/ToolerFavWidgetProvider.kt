@@ -50,10 +50,10 @@ class ToolerFavWidgetProvider : AppWidgetProvider() {
                 val palette = ToolerWidgetRenderer.resolvePalette(context)
                 val favToolId = ToolerWidgetRenderer.getFavoriteToolId(context)
 
-                // Crisp, lightweight 140x140 Icon-Only 1x1 Squircle (well below 100 KB parcel size)
+                // Crisp 192x192 Icon-Only 1x1 Squircle (~147 KB, well below Binder 1MB ceiling)
                 val iconBmp = ToolerWidgetRenderer.renderToolButtonBitmap(
                     toolId = favToolId,
-                    sizePx = 140,
+                    sizePx = 192,
                     palette = palette,
                     isStandalone1x1 = true
                 )

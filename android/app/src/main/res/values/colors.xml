@@ -1,4 +1,25 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#000000</color>
+
+    <!-- Tooler Home Screen Widget Theme Tokens (Light) -->
+    <color name="widget_card_bg">#FFFFFF</color>
+    <color name="widget_card_border">#E4DDF0</color>
+    <color name="widget_bubble_bg">#F3EDFF</color>
+    <color name="widget_pill_bg">#F6F2FC</color>
+    <color name="widget_pill_border">#E2D9F3</color>
+    <color name="widget_primary">#7C4DFF</color>
+    <color name="widget_primary_btn">#7C4DFF</color>
+    <color name="widget_primary_soft">#1E7C4DFF</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_ink">#1E2028</color>
+    <color name="widget_ink_secondary">#64697A</color>
+    <color name="widget_divider">#E8E3F2</color>
+    <color name="widget_ripple">#247C4DFF</color>
+    <color name="widget_ripple_on_primary">#40FFFFFF</color>
+    <color name="widget_steps_green">#10B981</color>
+    <color name="widget_dist_blue">#3B82F6</color>
+    <color name="widget_flame_orange">#F97316</color>
+    <color name="widget_aqi_amber">#D97706</color>
+    <color name="widget_dial_minor">#331E2028</color>
 </resources>

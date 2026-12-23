@@ -3,16 +3,18 @@
     android:id="@+id/widget_1x1_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="2dp">
+    android:padding="@dimen/widget_outer_padding">
 
     <ImageView
         android:id="@+id/widget_1x1_icon"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="fitCenter"
-        android:background="@drawable/widget_tile_ripple"
+        android:layout_gravity="center"
+        android:background="@drawable/widget_ripple_card"
         android:clickable="true"
+        android:contentDescription="@string/widget_1x1_label"
         android:focusable="true"
-        android:contentDescription="Tooler Shortcut" />
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_1x1_default" />
 
 </FrameLayout>

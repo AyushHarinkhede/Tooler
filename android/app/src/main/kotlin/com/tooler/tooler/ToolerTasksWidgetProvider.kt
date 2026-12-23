@@ -133,31 +133,43 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_tasks)
                 val palette = ToolerWidgetRenderer.resolvePalette(context)
 
-                // Compact, high-efficiency dimensions (well below Android Binder 1MB transaction ceiling)
-                val bgW = 320
-                val bgH = 220
-                val radius = 28f
-
-                // Supersampled rounded card background
-                val bgBmp = ToolerWidgetRenderer.renderRoundedCardBackground(bgW, bgH, radius, palette)
-                views.setImageViewBitmap(R.id.widget_tasks_bg, bgBmp)
+                // Vector-crisp rounded card fill & border
+                ToolerWidgetRenderer.applyCardStyle(
+                    views = views,
+                    fillId = R.id.widget_tasks_bg,
+                    borderId = R.id.widget_tasks_border,
+                    palette = palette
+                )
 
                 // Header Icon: Tasks / Notebook
-                val taskIconBmp = ToolerWidgetRenderer.renderTasksIconBitmap(36, palette)
+                val taskIconBmp = ToolerWidgetRenderer.renderTasksIconBitmap(48, palette)
                 views.setImageViewBitmap(R.id.widget_tasks_icon, taskIconBmp)
 
-                // Header Titles & Badge
+                // Header Titles, Pill Badge & Divider
                 views.setTextColor(R.id.widget_tasks_title, palette.ink)
                 views.setTextColor(R.id.widget_tasks_badge, palette.primary)
+                ToolerWidgetRenderer.applyBadgeStyle(
+                    views = views,
+                    fillId = R.id.widget_tasks_badge_bg,
+                    primaryColor = palette.primary,
+                    isDark = palette.isDark
+                )
+                views.setInt(
+                    R.id.widget_tasks_divider,
+                    "setBackgroundColor",
+                    ToolerWidgetRenderer.withAlpha(palette.border, 190)
+                )
 
                 // Add Task [+] button icon in header
-                val addIconBmp = ToolerWidgetRenderer.renderAddTaskIconBitmap(36, palette)
+                val addIconBmp = ToolerWidgetRenderer.renderAddTaskIconBitmap(52, palette)
                 views.setImageViewBitmap(R.id.widget_btn_add_task_icon, addIconBmp)
 
+                val secondaryInk = ToolerWidgetRenderer.withAlpha(palette.ink, 175)
+
                 // Empty state icon
-                val emptyIconBmp = ToolerWidgetRenderer.renderTaskEmptyIconBitmap(36, palette)
+                val emptyIconBmp = ToolerWidgetRenderer.renderTaskEmptyIconBitmap(48, palette)
                 views.setImageViewBitmap(R.id.widget_tasks_empty_icon, emptyIconBmp)
-                views.setTextColor(R.id.widget_tasks_empty_text, palette.ink and 0x8AFFFFFF.toInt())
+                views.setTextColor(R.id.widget_tasks_empty_text, secondaryInk)
 
                 // Tasks collection
                 val allTasks = loadTasksFromPrefs(context)
@@ -238,7 +250,7 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
                     R.id.widget_task_sub_5
                 )
 
-                val checkBmp = ToolerWidgetRenderer.renderTaskCheckmarkBitmap(32, false, palette)
+                val checkBmp = ToolerWidgetRenderer.renderTaskCheckmarkBitmap(44, false, palette)
 
                 if (pendingTasks.isEmpty()) {
                     views.setViewVisibility(R.id.widget_tasks_empty, View.VISIBLE)
@@ -264,7 +276,7 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
                                 "${task.category} • ${task.priority}"
                             }
                             views.setTextViewText(subIds[i], subText)
-                            views.setTextColor(subIds[i], palette.ink and 0x8AFFFFFF.toInt())
+                            views.setTextColor(subIds[i], secondaryInk)
 
                             // Row text click -> open hover sheet
                             views.setOnClickPendingIntent(titleIds[i], listPi)

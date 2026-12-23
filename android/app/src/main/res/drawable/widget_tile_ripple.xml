@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#33FFFFFF">
+    android:color="@color/widget_ripple">
     <item android:id="@android:id/mask">
         <shape android:shape="rectangle">
-            <corners android:radius="18dp" />
+            <corners android:radius="@dimen/widget_tile_radius" />
             <solid android:color="#FFFFFFFF" />
         </shape>
     </item>

@@ -459,58 +459,77 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
 
                   // Render 4x1, tasks, steps, 2x2, or 1x1 Widget Preview
                   if (_selectedRatio == '4x1')
-                    Container(
-                      height: 76,
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: previewCardBg,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: previewBorder, width: 1.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: previewIsDark ? 0.35 : 0.08),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _buildPreview4x1Slot(
-                            iconType: 'calc',
-                            bubble: previewBubble,
-                            accent: previewPrimary,
-                            isDark: previewIsDark,
-                          ),
-                          _buildPreview4x1Slot(
-                            iconType: 'calendar',
-                            bubble: previewBubble,
-                            accent: previewPrimary,
-                            isDark: previewIsDark,
-                          ),
-                          _buildPreview4x1Slot(
-                            iconType: 'weather',
-                            bubble: previewBubble,
-                            accent: previewPrimary,
-                            isDark: previewIsDark,
-                          ),
-                          // 4th button: All Tools (switches straight to Tooler Home)
-                          Container(
-                            width: 54,
-                            height: 54,
-                            decoration: BoxDecoration(
-                              color: previewPrimary,
-                              borderRadius: BorderRadius.circular(16),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 340),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: previewCardBg,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: previewBorder, width: 1.4),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: previewIsDark ? 0.34 : 0.08),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
                             ),
-                            child: const Icon(
-                              Icons.grid_view_rounded,
-                              color: Colors.white,
-                              size: 26,
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _buildPreview4x1Slot(
+                                iconType: 'calc',
+                                bubble: previewBubble,
+                                accent: previewPrimary,
+                                border: previewBorder,
+                                isDark: previewIsDark,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _buildPreview4x1Slot(
+                                iconType: 'calendar',
+                                bubble: previewBubble,
+                                accent: previewPrimary,
+                                border: previewBorder,
+                                isDark: previewIsDark,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _buildPreview4x1Slot(
+                                iconType: 'weather',
+                                bubble: previewBubble,
+                                accent: previewPrimary,
+                                border: previewBorder,
+                                isDark: previewIsDark,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            // 4th button: All Tools (switches straight to Tooler Home)
+                            Expanded(
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: Container(
+                                  constraints: const BoxConstraints(maxWidth: 56, maxHeight: 56),
+                                  decoration: BoxDecoration(
+                                    color: previewPrimary,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Icon(
+                                    Icons.grid_view_rounded,
+                                    color: previewPrimary.computeLuminance() > 0.56
+                                        ? const Color(0xFF181920)
+                                        : Colors.white,
+                                    size: 26,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     )
                   else if (_selectedRatio == 'clock')
@@ -536,176 +555,224 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       previewIsDark: previewIsDark,
                     )
                   else if (_selectedRatio == 'steps')
-                    Container(
-                      width: 250,
-                      height: 165,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: previewCardBg,
-                        borderRadius: BorderRadius.circular(26),
-                        border: Border.all(color: previewBorder, width: 1.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: previewIsDark ? 0.35 : 0.08),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Header: Shoes icon + STEPS + TODAY badge
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: previewBubble,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Icon(Icons.directions_walk_rounded, size: 16, color: previewPrimary),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'STEPS',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                    color: previewPrimary,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: previewPrimary.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  'TODAY',
-                                  style: GoogleFonts.jetBrainsMono(
-                                    fontSize: 8.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: previewPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          // Main Prominent Step Count
-                          Center(
-                            child: Text(
-                              _todaySteps > 0 ? '$_todaySteps' : '6,420',
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.5,
-                                color: previewPrimary,
-                              ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 276),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: previewCardBg,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: previewBorder, width: 1.4),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: previewIsDark ? 0.34 : 0.08),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
                             ),
-                          ),
-
-                          // Trio metrics: Distance, Speed, Calories with icons
-                          Container(
-                            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
-                            decoration: BoxDecoration(
-                              color: previewBubble.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Header: Shoes icon + STEPS + TODAY badge
+                            Row(
                               children: [
-                                // Distance
+                                Container(
+                                  padding: const EdgeInsets.all(5),
+                                  decoration: BoxDecoration(
+                                    color: previewBubble,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Icon(Icons.directions_walk_rounded, size: 16, color: previewPrimary),
+                                ),
+                                const SizedBox(width: 8),
                                 Expanded(
-                                  child: Column(
-                                    children: [
-                                      Icon(Icons.straighten_rounded, size: 13, color: previewPrimary),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        _stepDistanceKm > 0 ? '${_stepDistanceKm.toStringAsFixed(1)} km' : '4.8 km',
-                                        style: GoogleFonts.jetBrainsMono(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: theme.text,
-                                        ),
-                                      ),
-                                      Text('Distance', style: TextStyle(fontSize: 7.5, color: theme.textSecondary)),
-                                    ],
+                                  child: Text(
+                                    'STEPS',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.8,
+                                      color: previewInk,
+                                    ),
                                   ),
                                 ),
-                                Container(width: 1, height: 22, color: previewBorder),
-                                // Speed
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      Icon(Icons.speed_rounded, size: 13, color: previewPrimary),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        _stepAvgSpeed > 0 ? '${_stepAvgSpeed.toStringAsFixed(1)} km/h' : '4.5 km/h',
-                                        style: GoogleFonts.jetBrainsMono(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: theme.text,
-                                        ),
-                                      ),
-                                      Text('Avg Speed', style: TextStyle(fontSize: 7.5, color: theme.textSecondary)),
-                                    ],
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                  decoration: BoxDecoration(
+                                    color: previewPrimary.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(7),
                                   ),
-                                ),
-                                Container(width: 1, height: 22, color: previewBorder),
-                                // Calories
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      const Icon(Icons.local_fire_department_rounded, size: 13, color: Color(0xFFF97316)),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        _stepCalories > 0 ? '$_stepCalories kcal' : '270 kcal',
-                                        style: GoogleFonts.jetBrainsMono(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: theme.text,
-                                        ),
-                                      ),
-                                      Text('Calories', style: TextStyle(fontSize: 7.5, color: theme.textSecondary)),
-                                    ],
+                                  child: Text(
+                                    'TODAY',
+                                    style: GoogleFonts.jetBrainsMono(
+                                      fontSize: 8.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: previewPrimary,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                        ],
+
+                            const SizedBox(height: 12),
+
+                            // Main Prominent Step Count
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _todaySteps > 0 ? '$_todaySteps' : '6,420',
+                                style: GoogleFonts.jetBrainsMono(
+                                  fontSize: 36,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.5,
+                                  height: 1.05,
+                                  color: previewPrimary,
+                                ),
+                              ),
+                            ),
+
+                            const SizedBox(height: 12),
+
+                            // Trio metrics: Distance, Speed, Calories with icons
+                            Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                              decoration: BoxDecoration(
+                                color: previewBubble.withValues(alpha: previewIsDark ? 0.72 : 0.75),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: previewBorder.withValues(alpha: 0.75),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  // Distance
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.straighten_rounded, size: 13, color: previewPrimary),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _stepDistanceKm > 0 ? '${_stepDistanceKm.toStringAsFixed(1)} km' : '4.8 km',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.jetBrainsMono(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: previewInk,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Distance',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 7.5,
+                                            color: previewInk.withValues(alpha: 0.68),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(width: 1, height: 24, color: previewBorder),
+                                  // Speed
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.speed_rounded, size: 13, color: previewPrimary),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _stepAvgSpeed > 0 ? '${_stepAvgSpeed.toStringAsFixed(1)} km/h' : '4.5 km/h',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.jetBrainsMono(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: previewInk,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Avg Speed',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 7.5,
+                                            color: previewInk.withValues(alpha: 0.68),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(width: 1, height: 24, color: previewBorder),
+                                  // Calories
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.local_fire_department_rounded, size: 13, color: Color(0xFFF97316)),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _stepCalories > 0 ? '$_stepCalories kcal' : '270 kcal',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: GoogleFonts.jetBrainsMono(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: previewInk,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Calories',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 7.5,
+                                            color: previewInk.withValues(alpha: 0.68),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     )
                   else if (_selectedRatio == '2x2')
                     Container(
-                      width: 172,
-                      height: 172,
+                      width: 176,
+                      constraints: const BoxConstraints(minHeight: 176),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: previewCardBg,
-                        borderRadius: BorderRadius.circular(26),
-                        border: Border.all(color: previewBorder, width: 1.5),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: previewBorder, width: 1.4),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: previewIsDark ? 0.35 : 0.08),
+                            color: Colors.black.withValues(alpha: previewIsDark ? 0.34 : 0.08),
                             blurRadius: 16,
                             offset: const Offset(0, 6),
                           ),
                         ],
                       ),
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           // Header: Icon + Name + Badge
                           Row(
                             children: [
                               Container(
-                                padding: const EdgeInsets.all(4),
+                                padding: const EdgeInsets.all(4.5),
                                 decoration: BoxDecoration(
                                   color: previewBubble,
                                   borderRadius: BorderRadius.circular(8),
@@ -721,20 +788,21 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
-                                    color: previewPrimary,
+                                    color: previewInk,
                                   ),
                                 ),
                               ),
+                              const SizedBox(width: 4),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: previewPrimary.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(6),
+                                  color: previewPrimary.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(7),
                                 ),
                                 child: Text(
                                   '2×2',
                                   style: GoogleFonts.jetBrainsMono(
-                                    fontSize: 9,
+                                    fontSize: 8.5,
                                     fontWeight: FontWeight.w800,
                                     color: previewPrimary,
                                   ),
@@ -743,17 +811,23 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                             ],
                           ),
 
-                          // Number count in center
-                          Center(
+                          const SizedBox(height: 16),
+
+                          // Number count in center (scales smoothly for large counts)
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
                             child: Text(
                               '$_counterValue',
                               style: GoogleFonts.jetBrainsMono(
                                 fontSize: 40,
                                 fontWeight: FontWeight.w900,
+                                height: 1.0,
                                 color: previewPrimary,
                               ),
                             ),
                           ),
+
+                          const SizedBox(height: 16),
 
                           // Interactive - and + buttons
                           Row(
@@ -762,10 +836,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                 child: BouncyTap(
                                   onTap: () => _updatePreviewCounter(-_counterStep),
                                   child: Container(
-                                    height: 38,
+                                    height: 40,
                                     decoration: BoxDecoration(
                                       color: previewBubble,
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(14),
                                       border: Border.all(color: previewBorder),
                                     ),
                                     child: Center(
@@ -779,13 +853,19 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                 child: BouncyTap(
                                   onTap: () => _updatePreviewCounter(_counterStep),
                                   child: Container(
-                                    height: 38,
+                                    height: 40,
                                     decoration: BoxDecoration(
                                       color: previewPrimary,
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(14),
                                     ),
-                                    child: const Center(
-                                      child: Icon(Icons.add_rounded, size: 22, color: Colors.white),
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.add_rounded,
+                                        size: 22,
+                                        color: previewPrimary.computeLuminance() > 0.56
+                                            ? const Color(0xFF181920)
+                                            : Colors.white,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -798,15 +878,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   else
                     // 1x1 Icon-Only Squircle Preview (Zero Name Text!)
                     Container(
-                      width: 78,
-                      height: 78,
+                      width: 80,
+                      height: 80,
                       decoration: BoxDecoration(
                         color: previewCardBg,
                         borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: previewBorder, width: 1.5),
+                        border: Border.all(color: previewBorder, width: 1.4),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: previewIsDark ? 0.35 : 0.1),
+                            color: Colors.black.withValues(alpha: previewIsDark ? 0.34 : 0.1),
                             blurRadius: 16,
                             offset: const Offset(0, 6),
                           ),
@@ -815,7 +895,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       child: Center(
                         child: Minimal2DIcon(
                           type: selectedSection['iconType']!,
-                          size: 50,
+                          size: 52,
                           bubbleColor: previewBubble,
                           accentColor: previewPrimary,
                           isDark: previewIsDark,
@@ -1026,12 +1106,16 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                     color: isSel ? theme.primary : theme.textSecondary,
                                   ),
                                   const SizedBox(width: 6),
-                                  Text(
-                                    item.name,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 12.5,
-                                      fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
-                                      color: isSel ? theme.primary : theme.text,
+                                  Flexible(
+                                    child: Text(
+                                      item.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12.5,
+                                        fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                                        color: isSel ? theme.primary : theme.text,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -1093,9 +1177,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   itemCount: _allSections.length,
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 4,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 0.86,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 0.78,
                   ),
                   itemBuilder: (context, index) {
                     final sec = _allSections[index];
@@ -1119,14 +1203,19 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Minimal2DIcon(
-                              type: sec['iconType']!,
-                              size: 36,
-                              bubbleColor: isSelected
-                                  ? theme.primary.withValues(alpha: 0.2)
-                                  : theme.lavenderBubble,
-                              accentColor: theme.primary,
-                              isDark: theme.isDark,
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Minimal2DIcon(
+                                  type: sec['iconType']!,
+                                  size: 36,
+                                  bubbleColor: isSelected
+                                      ? theme.primary.withValues(alpha: 0.2)
+                                      : theme.lavenderBubble,
+                                  accentColor: theme.primary,
+                                  isDark: theme.isDark,
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Text(
@@ -1187,6 +1276,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                   : (_selectedRatio == '2x2'
                                       ? 'Add 2×2 Counter Widget to Home Screen'
                                       : 'Add 1×1 Widget to Home Screen')))),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -1217,22 +1308,29 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     required String iconType,
     required Color bubble,
     required Color accent,
+    required Color border,
     required bool isDark,
   }) {
-    return Container(
-      width: 54,
-      height: 54,
-      decoration: BoxDecoration(
-        color: bubble,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Center(
-        child: Minimal2DIcon(
-          type: iconType,
-          size: 38,
-          bubbleColor: Colors.transparent,
-          accentColor: accent,
-          isDark: isDark,
+    return AspectRatio(
+      aspectRatio: 1,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 56, maxHeight: 56),
+        decoration: BoxDecoration(
+          color: bubble,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: border.withValues(alpha: 0.72),
+            width: 1.0,
+          ),
+        ),
+        child: Center(
+          child: Minimal2DIcon(
+            type: iconType,
+            size: 36,
+            bubbleColor: Colors.transparent,
+            accentColor: accent,
+            isDark: isDark,
+          ),
         ),
       ),
     );
@@ -1248,7 +1346,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: theme.cardBg,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: theme.border, width: 1.2),
       ),
       child: Column(
@@ -1279,13 +1377,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     final theme = widget.theme;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(15),
+      borderRadius: BorderRadius.circular(16),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
           color: isSelected ? theme.primary : theme.bg,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected ? theme.primary : theme.border,
             width: 1.3,
@@ -1348,11 +1446,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: previewCardBg,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: previewBorder, width: 1.5),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: previewBorder, width: 1.4),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: previewIsDark ? 0.35 : 0.08),
+            color: Colors.black.withValues(alpha: previewIsDark ? 0.34 : 0.08),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -1384,6 +1482,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
               Expanded(
                 child: Text(
                   'TASKS & NOTES',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -1396,7 +1496,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
                   color: previewPrimary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
                   pendingTasks.isEmpty ? 'ALL DONE' : '${pendingTasks.length} PENDING',
@@ -1411,17 +1511,19 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
               BouncyTap(
                 onTap: _addNewTaskFromPreview,
                 child: Container(
-                  width: 26,
-                  height: 26,
+                  width: 28,
+                  height: 28,
                   decoration: BoxDecoration(
                     color: previewPrimary,
                     shape: BoxShape.circle,
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Icon(
                       Icons.add_rounded,
                       size: 18,
-                      color: Colors.white,
+                      color: previewPrimary.computeLuminance() > 0.56
+                          ? const Color(0xFF181920)
+                          : Colors.white,
                     ),
                   ),
                 ),

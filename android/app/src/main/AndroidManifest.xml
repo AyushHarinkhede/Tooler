@@ -247,7 +247,7 @@
         <receiver
             android:name=".ToolerQuickBarWidgetProvider"
             android:exported="true"
-            android:label="Tooler Quick Bar (4×1)">
+            android:label="@string/widget_4x1_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -259,7 +259,7 @@
         <receiver
             android:name=".ToolerFavWidgetProvider"
             android:exported="true"
-            android:label="Tooler Shortcut (1×1)">
+            android:label="@string/widget_1x1_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -272,7 +272,7 @@
         <receiver
             android:name=".ToolerCounterWidgetProvider"
             android:exported="true"
-            android:label="Tooler Tally Counter (2×2)">
+            android:label="@string/widget_2x2_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.tooler.tooler.ACTION_COUNTER_INC" />
@@ -287,7 +287,7 @@
         <receiver
             android:name=".ToolerStepWidgetProvider"
             android:exported="true"
-            android:label="Tooler Step Counter (3×2)">
+            android:label="@string/widget_step_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -300,7 +300,7 @@
         <receiver
             android:name=".ToolerClockWidgetProvider"
             android:exported="true"
-            android:label="Tooler Clock">
+            android:label="@string/widget_clock_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -313,7 +313,7 @@
         <receiver
             android:name=".ToolerTasksWidgetProvider"
             android:exported="true"
-            android:label="Tooler Tasks &amp; Notes">
+            android:label="@string/widget_tasks_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.tooler.tooler.ACTION_TASK_TOGGLE_COMPLETE" />

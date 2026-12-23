@@ -97,48 +97,66 @@ class ToolerStepWidgetProvider : AppWidgetProvider() {
 
                 val calories = (steps * 0.042).roundToInt()
 
-                // Compact, high-efficiency dimensions (well below Android Binder 1MB transaction ceiling)
-                val bgW = 320
-                val bgH = 190
-                val radius = 28f
-
-                // Background Card
-                val bgBmp = ToolerWidgetRenderer.renderRoundedCardBackground(bgW, bgH, radius, palette)
-                views.setImageViewBitmap(R.id.widget_step_bg, bgBmp)
+                // Vector-crisp rounded card fill & border
+                ToolerWidgetRenderer.applyCardStyle(
+                    views = views,
+                    fillId = R.id.widget_step_bg,
+                    borderId = R.id.widget_step_border,
+                    palette = palette
+                )
 
                 // Step Shoe Icon in Header
-                val shoeBmp = ToolerWidgetRenderer.renderStepShoeIconBitmap(44, palette)
+                val shoeBmp = ToolerWidgetRenderer.renderStepShoeIconBitmap(56, palette)
                 views.setImageViewBitmap(R.id.widget_step_icon, shoeBmp)
 
-                // Header Texts & Colors
+                // Header Texts, Pill Badge & Colors
                 views.setTextColor(R.id.widget_step_title, palette.ink)
                 views.setTextColor(R.id.widget_step_badge, palette.primary)
+                ToolerWidgetRenderer.applyBadgeStyle(
+                    views = views,
+                    fillId = R.id.widget_step_badge_bg,
+                    primaryColor = palette.primary,
+                    isDark = palette.isDark
+                )
 
                 // Main Prominent Steps Count
                 val formattedSteps = String.format(Locale.US, "%,d", steps)
                 views.setTextViewText(R.id.widget_step_count, formattedSteps)
                 views.setTextColor(R.id.widget_step_count, palette.primary)
 
+                // Rounded inner metrics tray & theme-matched dividers
+                ToolerWidgetRenderer.applyInnerBoxStyle(
+                    views = views,
+                    fillId = R.id.widget_step_tray_bg,
+                    borderId = R.id.widget_step_tray_border,
+                    fillColor = palette.bubbleBg,
+                    borderColor = palette.border
+                )
+                val dividerColor = ToolerWidgetRenderer.withAlpha(palette.border, 200)
+                views.setInt(R.id.widget_step_div1, "setBackgroundColor", dividerColor)
+                views.setInt(R.id.widget_step_div2, "setBackgroundColor", dividerColor)
+                val secondaryInk = ToolerWidgetRenderer.withAlpha(palette.ink, 175)
+
                 // Metric 1: Distance
-                val distBmp = ToolerWidgetRenderer.renderDistanceMetricIconBitmap(36, palette)
+                val distBmp = ToolerWidgetRenderer.renderDistanceMetricIconBitmap(44, palette)
                 views.setImageViewBitmap(R.id.widget_step_dist_icon, distBmp)
                 views.setTextViewText(R.id.widget_step_dist_val, String.format(Locale.US, "%.2f km", distKm))
                 views.setTextColor(R.id.widget_step_dist_val, palette.ink)
-                views.setTextColor(R.id.widget_step_dist_lbl, palette.ink and 0x7FFFFFFF)
+                views.setTextColor(R.id.widget_step_dist_lbl, secondaryInk)
 
                 // Metric 2: Avg Speed
-                val speedBmp = ToolerWidgetRenderer.renderSpeedMetricIconBitmap(36, palette)
+                val speedBmp = ToolerWidgetRenderer.renderSpeedMetricIconBitmap(44, palette)
                 views.setImageViewBitmap(R.id.widget_step_speed_icon, speedBmp)
                 views.setTextViewText(R.id.widget_step_speed_val, String.format(Locale.US, "%.1f km/h", speedKmh))
                 views.setTextColor(R.id.widget_step_speed_val, palette.ink)
-                views.setTextColor(R.id.widget_step_speed_lbl, palette.ink and 0x7FFFFFFF)
+                views.setTextColor(R.id.widget_step_speed_lbl, secondaryInk)
 
                 // Metric 3: Calories
-                val calBmp = ToolerWidgetRenderer.renderFlameMetricIconBitmap(36, palette)
+                val calBmp = ToolerWidgetRenderer.renderFlameMetricIconBitmap(44, palette)
                 views.setImageViewBitmap(R.id.widget_step_cal_icon, calBmp)
                 views.setTextViewText(R.id.widget_step_cal_val, "$calories kcal")
                 views.setTextColor(R.id.widget_step_cal_val, palette.ink)
-                views.setTextColor(R.id.widget_step_cal_lbl, palette.ink and 0x7FFFFFFF)
+                views.setTextColor(R.id.widget_step_cal_lbl, secondaryInk)
 
                 // Tap on Widget opens Step Counter hover sheet
                 val launchPi = ToolerWidgetRenderer.buildLaunchPendingIntent(context, "steps", 500)

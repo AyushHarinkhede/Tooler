@@ -3,21 +3,22 @@
     android:id="@+id/widget_clock_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="2dp">
+    android:padding="@dimen/widget_outer_padding">
 
     <!-- MODE 1: Pure Full Circular Analog Clock -->
     <FrameLayout
         android:id="@+id/widget_clock_circular_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="@drawable/widget_ripple_circle"
         android:clickable="true"
-        android:focusable="true"
-        android:background="@drawable/widget_tile_ripple">
+        android:focusable="true">
 
         <AnalogClock
             android:id="@+id/widget_clock_analog_light"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:layout_gravity="center"
             android:dial="@drawable/widget_clock_dial_light"
             android:hand_hour="@drawable/widget_clock_hand_hour"
             android:hand_minute="@drawable/widget_clock_hand_minute" />
@@ -26,10 +27,11 @@
             android:id="@+id/widget_clock_analog_dark"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone"
+            android:layout_gravity="center"
             android:dial="@drawable/widget_clock_dial_dark"
-            android:hand_hour="@drawable/widget_clock_hand_hour"
-            android:hand_minute="@drawable/widget_clock_hand_minute" />
+            android:hand_hour="@drawable/widget_clock_hand_hour_dark"
+            android:hand_minute="@drawable/widget_clock_hand_minute_dark"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- MODE 2: Number Clock matching Tooler Home Screen (Time -> Date -> Weather -> Steps) -->
@@ -43,85 +45,103 @@
             android:id="@+id/widget_clock_bg"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:contentDescription="@string/widget_clock_label"
             android:scaleType="fitXY"
-            android:contentDescription="Tooler Clock Background" />
+            android:src="@drawable/widget_card_fill"
+            android:tint="@color/widget_card_bg" />
+
+        <ImageView
+            android:id="@+id/widget_clock_border"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_stroke"
+            android:tint="@color/widget_card_border" />
 
         <LinearLayout
             android:id="@+id/widget_clock_digital_click_area"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:gravity="center_vertical"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
+            android:background="@drawable/widget_ripple_card"
             android:clickable="true"
             android:focusable="true"
-            android:background="@drawable/widget_tile_ripple">
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingStart="15dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="15dp"
+            android:paddingBottom="12dp">
 
             <!-- 1. Digital Time Row (hh:mm + :ss + AM/PM Pill) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="bottom">
+                android:gravity="bottom"
+                android:orientation="horizontal">
 
                 <TextClock
                     android:id="@+id/widget_clock_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
                     android:format12Hour="hh:mm"
                     android:format24Hour="HH:mm"
-                    android:fontFamily="monospace"
-                    android:textSize="30sp"
-                    android:textStyle="bold"
-                    android:singleLine="true"
                     android:includeFontPadding="false"
-                    android:text="12:00" />
+                    android:singleLine="true"
+                    android:text="12:00"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="30sp"
+                    android:textStyle="bold" />
 
                 <TextClock
                     android:id="@+id/widget_clock_sec"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:paddingBottom="2dp"
+                    android:fontFamily="monospace"
                     android:format12Hour=":ss"
                     android:format24Hour=":ss"
-                    android:fontFamily="monospace"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
+                    android:includeFontPadding="false"
+                    android:paddingBottom="2dp"
                     android:singleLine="true"
-                    android:text=":00" />
+                    android:text=":00"
+                    android:textColor="@color/widget_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
 
                 <FrameLayout
+                    android:id="@+id/widget_clock_ampm_container"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="7dp"
                     android:layout_marginBottom="4dp">
 
                     <ImageView
                         android:id="@+id/widget_clock_ampm_bg"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
                         android:scaleType="fitXY"
-                        android:contentDescription="AM PM Pill" />
+                        android:src="@drawable/widget_badge_fill"
+                        android:tint="@color/widget_primary_soft" />
 
                     <TextClock
                         android:id="@+id/widget_clock_ampm"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:paddingStart="6dp"
-                        android:paddingEnd="6dp"
-                        android:paddingTop="1dp"
-                        android:paddingBottom="1dp"
+                        android:fontFamily="monospace"
                         android:format12Hour="a"
                         android:format24Hour=""
-                        android:fontFamily="monospace"
-                        android:textSize="10sp"
-                        android:textStyle="bold"
-                        android:textAllCaps="true"
+                        android:paddingStart="6dp"
+                        android:paddingTop="1.5dp"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="1.5dp"
                         android:singleLine="true"
-                        android:text="AM" />
+                        android:text="AM"
+                        android:textAllCaps="true"
+                        android:textColor="@color/widget_primary"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold" />
                 </FrameLayout>
             </LinearLayout>
 
@@ -130,48 +150,61 @@
                 android:id="@+id/widget_clock_date"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
                 android:format12Hour="EEEE • dd MMMM yyyy"
                 android:format24Hour="EEEE • dd MMMM yyyy"
-                android:textSize="11.5sp"
-                android:textStyle="bold"
                 android:singleLine="true"
-                android:ellipsize="end"
-                android:text="Friday • 04 December 2026" />
+                android:text="Wednesday • 23 December 2026"
+                android:textColor="@color/widget_ink_secondary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
 
-            <!-- 3. Weather Pill Row (below Day & Date) -->
+            <!-- 3. Weather Pill Row -->
             <FrameLayout
                 android:id="@+id/widget_clock_weather_pill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="7dp"
+                android:background="@drawable/widget_ripple_pill"
                 android:clickable="true"
-                android:focusable="true"
-                android:background="@drawable/widget_tile_ripple">
+                android:focusable="true">
 
                 <ImageView
                     android:id="@+id/widget_clock_weather_bg"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
                     android:scaleType="fitXY"
-                    android:contentDescription="Weather Pill Background" />
+                    android:src="@drawable/widget_pill_fill"
+                    android:tint="@color/widget_pill_bg" />
+
+                <ImageView
+                    android:id="@+id/widget_clock_weather_border"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill_stroke"
+                    android:tint="@color/widget_pill_border" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp">
+                    android:orientation="horizontal"
+                    android:paddingStart="9dp"
+                    android:paddingTop="4.5dp"
+                    android:paddingEnd="9dp"
+                    android:paddingBottom="4.5dp">
 
                     <ImageView
                         android:id="@+id/widget_clock_weather_icon"
-                        android:layout_width="14dp"
-                        android:layout_height="14dp"
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:contentDescription="Weather Icon"
                         android:scaleType="fitCenter"
-                        android:contentDescription="Weather Icon" />
+                        android:src="@drawable/ic_widget_sun" />
 
                     <TextView
                         android:id="@+id/widget_clock_weather_temp"
@@ -179,10 +212,11 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:fontFamily="monospace"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
                         android:singleLine="true"
-                        android:text="28°C" />
+                        android:text="28°C"
+                        android:textColor="@color/widget_ink"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_clock_weather_dot1"
@@ -190,19 +224,21 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:layout_marginEnd="4dp"
-                        android:textSize="10sp"
-                        android:text="•" />
+                        android:text="•"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
 
                     <TextView
                         android:id="@+id/widget_clock_weather_city"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:maxWidth="105dp"
-                        android:textSize="10.5sp"
-                        android:textStyle="bold"
-                        android:singleLine="true"
                         android:ellipsize="end"
-                        android:text="Live Location" />
+                        android:maxWidth="100dp"
+                        android:singleLine="true"
+                        android:text="Live Location"
+                        android:textColor="@color/widget_ink"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_clock_weather_dot2"
@@ -210,54 +246,68 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:layout_marginEnd="4dp"
-                        android:textSize="10sp"
-                        android:text="•" />
+                        android:text="•"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
 
                     <TextView
                         android:id="@+id/widget_clock_weather_aqi"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
-                        android:textSize="10.5sp"
-                        android:textStyle="bold"
                         android:singleLine="true"
-                        android:text="AQI 72" />
+                        android:text="AQI 72"
+                        android:textColor="@color/widget_aqi_amber"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- 4. Steps Pill Row (below Weather) -->
+            <!-- 4. Steps Pill Row -->
             <FrameLayout
                 android:id="@+id/widget_clock_steps_pill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
+                android:background="@drawable/widget_ripple_pill"
                 android:clickable="true"
-                android:focusable="true"
-                android:background="@drawable/widget_tile_ripple">
+                android:focusable="true">
 
                 <ImageView
                     android:id="@+id/widget_clock_steps_bg"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
                     android:scaleType="fitXY"
-                    android:contentDescription="Steps Pill Background" />
+                    android:src="@drawable/widget_pill_fill"
+                    android:tint="@color/widget_pill_bg" />
+
+                <ImageView
+                    android:id="@+id/widget_clock_steps_border"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill_stroke"
+                    android:tint="@color/widget_pill_border" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp"
-                    android:paddingTop="4dp"
-                    android:paddingBottom="4dp">
+                    android:orientation="horizontal"
+                    android:paddingStart="9dp"
+                    android:paddingTop="4.5dp"
+                    android:paddingEnd="9dp"
+                    android:paddingBottom="4.5dp">
 
                     <ImageView
                         android:id="@+id/widget_clock_steps_walk_icon"
                         android:layout_width="13dp"
                         android:layout_height="13dp"
+                        android:contentDescription="Steps Icon"
                         android:scaleType="fitCenter"
-                        android:contentDescription="Steps Icon" />
+                        android:src="@drawable/ic_widget_walk_small" />
 
                     <TextView
                         android:id="@+id/widget_clock_steps_count"
@@ -265,10 +315,11 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="3.5dp"
                         android:fontFamily="monospace"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
                         android:singleLine="true"
-                        android:text="0" />
+                        android:text="0"
+                        android:textColor="@color/widget_ink"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_clock_steps_dot1"
@@ -276,15 +327,17 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:layout_marginEnd="4dp"
-                        android:textSize="10sp"
-                        android:text="•" />
+                        android:text="•"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
 
                     <ImageView
                         android:id="@+id/widget_clock_steps_dist_icon"
                         android:layout_width="12dp"
                         android:layout_height="12dp"
+                        android:contentDescription="Distance Icon"
                         android:scaleType="fitCenter"
-                        android:contentDescription="Distance Icon" />
+                        android:src="@drawable/ic_widget_ruler_small" />
 
                     <TextView
                         android:id="@+id/widget_clock_steps_dist"
@@ -292,10 +345,11 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="3dp"
                         android:fontFamily="monospace"
-                        android:textSize="10.5sp"
-                        android:textStyle="bold"
                         android:singleLine="true"
-                        android:text="0.0km" />
+                        android:text="0.0km"
+                        android:textColor="@color/widget_ink"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_clock_steps_dot2"
@@ -303,15 +357,17 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
                         android:layout_marginEnd="4dp"
-                        android:textSize="10sp"
-                        android:text="•" />
+                        android:text="•"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
 
                     <ImageView
                         android:id="@+id/widget_clock_steps_cal_icon"
                         android:layout_width="12dp"
                         android:layout_height="12dp"
+                        android:contentDescription="Calories Icon"
                         android:scaleType="fitCenter"
-                        android:contentDescription="Calories Icon" />
+                        android:src="@drawable/ic_widget_flame" />
 
                     <TextView
                         android:id="@+id/widget_clock_steps_cal"
@@ -319,10 +375,11 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="2.5dp"
                         android:fontFamily="monospace"
-                        android:textSize="10.5sp"
-                        android:textStyle="bold"
                         android:singleLine="true"
-                        android:text="0 kcal" />
+                        android:text="0 kcal"
+                        android:textColor="@color/widget_flame_orange"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
                 </LinearLayout>
             </FrameLayout>
         </LinearLayout>

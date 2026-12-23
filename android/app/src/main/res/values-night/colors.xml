@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tooler Home Screen Widget Theme Tokens (Dark) -->
+    <color name="widget_card_bg">#1B1D24</color>
+    <color name="widget_card_border">#323645</color>
+    <color name="widget_bubble_bg">#2A253A</color>
+    <color name="widget_pill_bg">#242733</color>
+    <color name="widget_pill_border">#383D4F</color>
+    <color name="widget_primary">#A78BFA</color>
+    <color name="widget_primary_btn">#7C4DFF</color>
+    <color name="widget_primary_soft">#337C4DFF</color>
+    <color name="widget_on_primary">#FFFFFF</color>
+    <color name="widget_ink">#F5F6FA</color>
+    <color name="widget_ink_secondary">#A6ADBF</color>
+    <color name="widget_divider">#2E3342</color>
+    <color name="widget_ripple">#33FFFFFF</color>
+    <color name="widget_ripple_on_primary">#4DFFFFFF</color>
+    <color name="widget_steps_green">#34D399</color>
+    <color name="widget_dist_blue">#60A5FA</color>
+    <color name="widget_flame_orange">#FB923C</color>
+    <color name="widget_aqi_amber">#FBBF24</color>
+    <color name="widget_dial_minor">#40F5F6FA</color>
+</resources>

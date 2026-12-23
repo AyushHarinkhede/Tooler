@@ -276,6 +276,80 @@ object ToolerWidgetRenderer {
         return prefs.getString(KEY_FAV_TOOL_ID, "calc") ?: "calc"
     }
 
+    fun withAlpha(color: Int, alpha: Int): Int {
+        return Color.argb(
+            alpha.coerceIn(0, 255),
+            Color.red(color),
+            Color.green(color),
+            Color.blue(color)
+        )
+    }
+
+    fun onColorFor(bgColor: Int): Int {
+        val luminance = (0.299 * Color.red(bgColor)) +
+            (0.587 * Color.green(bgColor)) +
+            (0.114 * Color.blue(bgColor))
+        return if (luminance > 186.0) Color.parseColor("#181920") else Color.WHITE
+    }
+
+    fun applyShapeTint(views: android.widget.RemoteViews, viewId: Int, color: Int) {
+        val opaque = Color.rgb(Color.red(color), Color.green(color), Color.blue(color))
+        views.setInt(viewId, "setColorFilter", opaque)
+        views.setInt(viewId, "setImageAlpha", Color.alpha(color))
+    }
+
+    fun applyCardStyle(
+        views: android.widget.RemoteViews,
+        fillId: Int,
+        borderId: Int,
+        palette: WidgetPalette
+    ) {
+        views.setImageViewResource(fillId, R.drawable.widget_card_fill)
+        applyShapeTint(views, fillId, palette.cardBg)
+        views.setImageViewResource(borderId, R.drawable.widget_card_stroke)
+        applyShapeTint(views, borderId, palette.border)
+    }
+
+    fun applyInnerBoxStyle(
+        views: android.widget.RemoteViews,
+        fillId: Int,
+        borderId: Int?,
+        fillColor: Int,
+        borderColor: Int?
+    ) {
+        views.setImageViewResource(fillId, R.drawable.widget_inner_fill)
+        applyShapeTint(views, fillId, fillColor)
+        if (borderId != null && borderColor != null) {
+            views.setImageViewResource(borderId, R.drawable.widget_inner_stroke)
+            applyShapeTint(views, borderId, borderColor)
+        }
+    }
+
+    fun applyPillStyle(
+        views: android.widget.RemoteViews,
+        fillId: Int,
+        borderId: Int?,
+        fillColor: Int,
+        borderColor: Int?
+    ) {
+        views.setImageViewResource(fillId, R.drawable.widget_pill_fill)
+        applyShapeTint(views, fillId, fillColor)
+        if (borderId != null && borderColor != null) {
+            views.setImageViewResource(borderId, R.drawable.widget_pill_stroke)
+            applyShapeTint(views, borderId, borderColor)
+        }
+    }
+
+    fun applyBadgeStyle(
+        views: android.widget.RemoteViews,
+        fillId: Int,
+        primaryColor: Int,
+        isDark: Boolean
+    ) {
+        views.setImageViewResource(fillId, R.drawable.widget_badge_fill)
+        applyShapeTint(views, fillId, withAlpha(primaryColor, if (isDark) 58 else 32))
+    }
+
     private fun shiftLuminance(color: Int, factor: Float): Int {
         val a = Color.alpha(color)
         val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
@@ -354,12 +428,12 @@ object ToolerWidgetRenderer {
 
         if (isStandalone1x1) {
             // Supersampled flagship squircle card for 1x1 Home Screen Widget (Pure Icon Only - Zero Text)
-            val pad = s * 0.035f
+            val pad = s * 0.025f
             val cardRect = RectF(pad, pad, s - pad, s - pad)
-            val radius = s * 0.27f
+            val radius = s * 0.26f
 
-            val topShade = if (palette.isDark) shiftLuminance(palette.cardBg, 1.14f) else palette.cardBg
-            val bottomShade = if (palette.isDark) palette.cardBg else shiftLuminance(palette.cardBg, 0.96f)
+            val topShade = if (palette.isDark) shiftLuminance(palette.cardBg, 1.12f) else palette.cardBg
+            val bottomShade = if (palette.isDark) palette.cardBg else shiftLuminance(palette.cardBg, 0.97f)
             val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(0f, cardRect.top, 0f, cardRect.bottom, topShade, bottomShade, Shader.TileMode.CLAMP)
                 style = Paint.Style.FILL
@@ -367,18 +441,18 @@ object ToolerWidgetRenderer {
             canvas.drawRoundRect(cardRect, radius, radius, cardPaint)
 
             // Subtle inner highlight rim
-            val rimRect = RectF(pad + s * 0.012f, pad + s * 0.012f, s - pad - s * 0.012f, s - pad - s * 0.012f)
+            val rimRect = RectF(pad + s * 0.010f, pad + s * 0.010f, s - pad - s * 0.010f, s - pad - s * 0.010f)
             val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (palette.isDark) Color.argb(28, 255, 255, 255) else Color.argb(150, 255, 255, 255)
+                color = if (palette.isDark) Color.argb(26, 255, 255, 255) else Color.argb(145, 255, 255, 255)
                 style = Paint.Style.STROKE
-                strokeWidth = s * 0.012f
+                strokeWidth = s * 0.011f
             }
             canvas.drawRoundRect(rimRect, radius - s * 0.01f, radius - s * 0.01f, rimPaint)
 
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = palette.border
                 style = Paint.Style.STROKE
-                strokeWidth = s * 0.024f
+                strokeWidth = s * 0.018f
             }
             canvas.drawRoundRect(cardRect, radius, radius, borderPaint)
 
@@ -387,19 +461,19 @@ object ToolerWidgetRenderer {
                 color = palette.bubbleBg
                 style = Paint.Style.FILL
             }
-            canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.35f, bubblePaint)
+            canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.34f, bubblePaint)
         } else {
             // Flagship rounded icon tile inside the 4x1 Quick Bar
-            val pad = s * 0.06f
+            val pad = s * 0.04f
             val tileRect = RectF(pad, pad, s - pad, s - pad)
-            val tileRadius = s * 0.27f
+            val tileRadius = s * 0.26f
             val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
                 if (toolId == "all") {
                     shader = LinearGradient(
                         0f, tileRect.top, 0f, tileRect.bottom,
                         palette.primary,
-                        shiftLuminance(palette.primary, 0.84f),
+                        shiftLuminance(palette.primary, 0.86f),
                         Shader.TileMode.CLAMP
                     )
                 } else {
@@ -410,16 +484,17 @@ object ToolerWidgetRenderer {
 
             if (toolId != "all") {
                 val tileStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = if (palette.isDark) Color.argb(30, 255, 255, 255) else Color.argb(22, 0, 0, 0)
+                    color = if (palette.isDark) Color.argb(34, 255, 255, 255) else Color.argb(26, 0, 0, 0)
                     style = Paint.Style.STROKE
-                    strokeWidth = s * 0.016f
+                    strokeWidth = s * 0.018f
                 }
                 canvas.drawRoundRect(tileRect, tileRadius, tileRadius, tileStroke)
             }
         }
 
-        val iconInk = if (!isStandalone1x1 && toolId == "all") Color.WHITE else palette.ink
-        val iconAccent = if (!isStandalone1x1 && toolId == "all") Color.WHITE else palette.primary
+        val onPrimary = onColorFor(palette.primary)
+        val iconInk = if (!isStandalone1x1 && toolId == "all") onPrimary else palette.ink
+        val iconAccent = if (!isStandalone1x1 && toolId == "all") onPrimary else palette.primary
 
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = iconInk
@@ -1093,20 +1168,13 @@ object ToolerWidgetRenderer {
         val s = sizePx.toFloat()
 
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.bubbleBg
+            color = palette.primary
             style = Paint.Style.FILL
         }
         canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.46f, bgPaint)
 
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.primary
-            style = Paint.Style.STROKE
-            strokeWidth = s * 0.06f
-        }
-        canvas.drawCircle(s * 0.50f, s * 0.50f, s * 0.46f, borderPaint)
-
         val plusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.primary
+            color = onColorFor(palette.primary)
             style = Paint.Style.STROKE
             strokeWidth = s * 0.11f
             strokeCap = Paint.Cap.ROUND

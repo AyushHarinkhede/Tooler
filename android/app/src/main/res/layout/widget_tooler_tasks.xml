@@ -3,121 +3,161 @@
     android:id="@+id/widget_tasks_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="2dp">
+    android:padding="@dimen/widget_outer_padding">
 
+    <!-- Vector-crisp rounded card fill & border -->
     <ImageView
         android:id="@+id/widget_tasks_bg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:contentDescription="@string/widget_tasks_label"
         android:scaleType="fitXY"
-        android:contentDescription="Tooler Tasks Background" />
+        android:src="@drawable/widget_card_fill"
+        android:tint="@color/widget_card_bg" />
+
+    <ImageView
+        android:id="@+id/widget_tasks_border"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_stroke"
+        android:tint="@color/widget_card_border" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="@dimen/widget_content_padding">
 
-        <!-- Top Header: Tasks Icon, Title, Badge & Add Button -->
+        <!-- Top Header: Tasks Icon, Title, Pill Badge & Add Button -->
         <LinearLayout
             android:id="@+id/widget_tasks_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
+            android:background="@drawable/widget_ripple_row"
             android:clickable="true"
-            android:focusable="true">
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <ImageView
                 android:id="@+id/widget_tasks_icon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="Tasks Icon"
                 android:scaleType="fitCenter"
-                android:contentDescription="Tasks Icon" />
+                android:src="@drawable/ic_widget_tasks" />
 
             <TextView
                 android:id="@+id/widget_tasks_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:ellipsize="end"
+                android:letterSpacing="0.04"
                 android:paddingStart="7dp"
                 android:paddingEnd="6dp"
                 android:singleLine="true"
-                android:ellipsize="end"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:text="TASKS &amp; NOTES" />
+                android:text="TASKS &amp; NOTES"
+                android:textColor="@color/widget_ink"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/widget_tasks_badge"
+            <FrameLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:textSize="9sp"
-                android:textStyle="bold"
-                android:text="ACTIVE" />
+                android:layout_marginEnd="7dp">
+
+                <ImageView
+                    android:id="@+id/widget_tasks_badge_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_badge_fill"
+                    android:tint="@color/widget_primary_soft" />
+
+                <TextView
+                    android:id="@+id/widget_tasks_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="6dp"
+                    android:paddingTop="2dp"
+                    android:paddingEnd="6dp"
+                    android:paddingBottom="2dp"
+                    android:text="ACTIVE"
+                    android:textColor="@color/widget_primary"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
 
             <!-- Add Task [+] Button -->
             <FrameLayout
                 android:id="@+id/widget_btn_add_task"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/widget_ripple_circle"
                 android:clickable="true"
-                android:focusable="true"
-                android:background="@drawable/widget_tile_ripple">
+                android:focusable="true">
 
                 <ImageView
                     android:id="@+id/widget_btn_add_task_icon"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:contentDescription="Add Task"
                     android:scaleType="fitCenter"
-                    android:contentDescription="Add Task" />
+                    android:src="@drawable/widget_circle_primary_bg" />
             </FrameLayout>
         </LinearLayout>
 
         <!-- Divider line -->
         <FrameLayout
+            android:id="@+id/widget_tasks_divider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="6dp"
-            android:background="#20808080" />
+            android:background="@color/widget_divider" />
 
-        <!-- Content Area -->
+        <!-- Content Area (top-aligned for rows; empty state fills & centers itself) -->
         <LinearLayout
             android:id="@+id/widget_tasks_content"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:orientation="vertical"
-            android:gravity="center_vertical">
+            android:gravity="top"
+            android:orientation="vertical">
 
             <!-- Empty State -->
             <LinearLayout
                 android:id="@+id/widget_tasks_empty"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:padding="8dp"
+                android:background="@drawable/widget_ripple_row"
                 android:clickable="true"
-                android:focusable="true">
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="8dp">
 
                 <ImageView
                     android:id="@+id/widget_tasks_empty_icon"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:contentDescription="All Done Icon"
                     android:scaleType="fitCenter"
-                    android:contentDescription="All Done Icon" />
+                    android:src="@drawable/ic_widget_check_done" />
 
                 <TextView
                     android:id="@+id/widget_tasks_empty_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="5dp"
                     android:gravity="center"
-                    android:textSize="11sp"
-                    android:text="No pending tasks!\nTap + to add one" />
+                    android:text="No pending tasks!\nTap + to add one"
+                    android:textColor="@color/widget_ink_secondary"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <!-- Task Row 1 -->
@@ -125,19 +165,23 @@
                 android:id="@+id/widget_task_row_1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:background="@drawable/widget_ripple_row"
                 android:gravity="center_vertical"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp">
+                android:orientation="horizontal"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
 
                 <ImageView
                     android:id="@+id/widget_task_check_1"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/widget_ripple_circle"
                     android:clickable="true"
+                    android:contentDescription="Check Task 1"
                     android:focusable="true"
+                    android:padding="2dp"
                     android:scaleType="fitCenter"
-                    android:contentDescription="Check Task 1" />
+                    android:src="@drawable/ic_widget_check_empty" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -151,20 +195,22 @@
                         android:id="@+id/widget_task_title_1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
+                        android:singleLine="true"
+                        android:text="Task Title"
+                        android:textColor="@color/widget_ink"
                         android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:text="Task Title" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_task_sub_1"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
-                        android:textSize="9.5sp"
-                        android:text="Category • Priority" />
+                        android:singleLine="true"
+                        android:text="Category • Priority"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -173,19 +219,23 @@
                 android:id="@+id/widget_task_row_2"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:background="@drawable/widget_ripple_row"
                 android:gravity="center_vertical"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp">
+                android:orientation="horizontal"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
 
                 <ImageView
                     android:id="@+id/widget_task_check_2"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/widget_ripple_circle"
                     android:clickable="true"
+                    android:contentDescription="Check Task 2"
                     android:focusable="true"
+                    android:padding="2dp"
                     android:scaleType="fitCenter"
-                    android:contentDescription="Check Task 2" />
+                    android:src="@drawable/ic_widget_check_empty" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -199,20 +249,22 @@
                         android:id="@+id/widget_task_title_2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
+                        android:singleLine="true"
+                        android:text="Task Title"
+                        android:textColor="@color/widget_ink"
                         android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:text="Task Title" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_task_sub_2"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
-                        android:textSize="9.5sp"
-                        android:text="Category • Priority" />
+                        android:singleLine="true"
+                        android:text="Category • Priority"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -221,19 +273,23 @@
                 android:id="@+id/widget_task_row_3"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:background="@drawable/widget_ripple_row"
                 android:gravity="center_vertical"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp">
+                android:orientation="horizontal"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
 
                 <ImageView
                     android:id="@+id/widget_task_check_3"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/widget_ripple_circle"
                     android:clickable="true"
+                    android:contentDescription="Check Task 3"
                     android:focusable="true"
+                    android:padding="2dp"
                     android:scaleType="fitCenter"
-                    android:contentDescription="Check Task 3" />
+                    android:src="@drawable/ic_widget_check_empty" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -247,20 +303,22 @@
                         android:id="@+id/widget_task_title_3"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
+                        android:singleLine="true"
+                        android:text="Task Title"
+                        android:textColor="@color/widget_ink"
                         android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:text="Task Title" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_task_sub_3"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
-                        android:textSize="9.5sp"
-                        android:text="Category • Priority" />
+                        android:singleLine="true"
+                        android:text="Category • Priority"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -269,19 +327,23 @@
                 android:id="@+id/widget_task_row_4"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:background="@drawable/widget_ripple_row"
                 android:gravity="center_vertical"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp">
+                android:orientation="horizontal"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
 
                 <ImageView
                     android:id="@+id/widget_task_check_4"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/widget_ripple_circle"
                     android:clickable="true"
+                    android:contentDescription="Check Task 4"
                     android:focusable="true"
+                    android:padding="2dp"
                     android:scaleType="fitCenter"
-                    android:contentDescription="Check Task 4" />
+                    android:src="@drawable/ic_widget_check_empty" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -295,20 +357,22 @@
                         android:id="@+id/widget_task_title_4"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
+                        android:singleLine="true"
+                        android:text="Task Title"
+                        android:textColor="@color/widget_ink"
                         android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:text="Task Title" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_task_sub_4"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
-                        android:textSize="9.5sp"
-                        android:text="Category • Priority" />
+                        android:singleLine="true"
+                        android:text="Category • Priority"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -317,19 +381,23 @@
                 android:id="@+id/widget_task_row_5"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:background="@drawable/widget_ripple_row"
                 android:gravity="center_vertical"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp">
+                android:orientation="horizontal"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
 
                 <ImageView
                     android:id="@+id/widget_task_check_5"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/widget_ripple_circle"
                     android:clickable="true"
+                    android:contentDescription="Check Task 5"
                     android:focusable="true"
+                    android:padding="2dp"
                     android:scaleType="fitCenter"
-                    android:contentDescription="Check Task 5" />
+                    android:src="@drawable/ic_widget_check_empty" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -343,20 +411,22 @@
                         android:id="@+id/widget_task_title_5"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
+                        android:singleLine="true"
+                        android:text="Task Title"
+                        android:textColor="@color/widget_ink"
                         android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:text="Task Title" />
+                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/widget_task_sub_5"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:singleLine="true"
                         android:ellipsize="end"
-                        android:textSize="9.5sp"
-                        android:text="Category • Priority" />
+                        android:singleLine="true"
+                        android:text="Category • Priority"
+                        android:textColor="@color/widget_ink_secondary"
+                        android:textSize="9.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -365,13 +435,17 @@
                 android:id="@+id/widget_tasks_more"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center"
-                android:textSize="9.5sp"
-                android:textStyle="bold"
-                android:text="+ 2 more tasks in app"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/widget_ripple_row"
                 android:clickable="true"
-                android:focusable="true" />
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="+ 2 more tasks in app"
+                android:textColor="@color/widget_primary"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
 
         </LinearLayout>
     </LinearLayout>
