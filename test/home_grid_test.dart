@@ -83,8 +83,14 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 350));
 
-    // 1. Category chips & Favorite tags are completely gone
-    expect(find.text('All'), findsNothing);
+    // 1. Legacy category chips & Favorite tags are gone; new Tool Pack filter chips are present
+    final packChips = find.byKey(const ValueKey('home_tool_pack_chips'));
+    expect(packChips, findsOneWidget);
+    expect(find.descendant(of: packChips, matching: find.text('All')), findsOneWidget);
+    expect(find.descendant(of: packChips, matching: find.text('Hardware')), findsOneWidget);
+    expect(find.descendant(of: packChips, matching: find.text('Text & Media')), findsOneWidget);
+    expect(find.descendant(of: packChips, matching: find.text('Security')), findsOneWidget);
+    expect(find.descendant(of: packChips, matching: find.text('Math/Network')), findsOneWidget);
     expect(find.text('Calculate'), findsNothing);
     expect(find.text('Convert'), findsNothing);
     expect(find.text('Time & Tasks'), findsNothing);

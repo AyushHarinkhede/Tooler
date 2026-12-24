@@ -58,6 +58,7 @@ class StorageService {
   static const String keyIrSavedRemotes = 'tooler_ir_saved_remotes_v1';
   static const String keyIrBackendConfig = 'tooler_ir_backend_config_v1';
   static const String keyOnboardingCompleted = 'tooler_onboarding_completed_v1';
+  static const String keyOnboardingRestarted = 'tooler_onboarding_restarted_v1';
 
   Future<bool> loadOnboardingCompleted() async {
     final prefs = await SharedPreferences.getInstance();
@@ -67,6 +68,19 @@ class StorageService {
   Future<void> setOnboardingCompleted(bool completed) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(keyOnboardingCompleted, completed);
+    if (completed) {
+      await prefs.setBool(keyOnboardingRestarted, false);
+    }
+  }
+
+  Future<bool> loadOnboardingRestarted() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(keyOnboardingRestarted) ?? false;
+  }
+
+  Future<void> setOnboardingRestarted(bool restarted) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(keyOnboardingRestarted, restarted);
   }
 
   Future<bool> loadTamperProtection() async {

@@ -56,6 +56,8 @@ import 'qr_scan_screen.dart';
 import 'clone_screen.dart';
 import 'ir_remote_screen.dart';
 import 'secure_folder_screen.dart';
+import 'ocr_scanner_screen.dart';
+import 'color_picker_screen.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER MINIMAL HOME (Images 1 & 2 Match)
@@ -126,6 +128,8 @@ class _HomeScreenState extends State<HomeScreen>
     'sos',
     'table',
     'qr_scan',
+    'ocr_scanner',
+    'color_picker',
     'clone',
     'tasks',
     'currency',
@@ -136,6 +140,15 @@ class _HomeScreenState extends State<HomeScreen>
     'illustrations',
   ];
 
+  static const List<String> _toolPacks = [
+    'All',
+    'Hardware',
+    'Text & Media',
+    'Security',
+    'Math/Network',
+  ];
+
+  String _activePackFilter = 'All';
   String _searchQuery = '';
   bool _isSearchFocused = false;
   ToolerCharacterPose _heroPose = ToolerCharacterPose.workingLaptop;
@@ -2644,7 +2657,133 @@ class _HomeScreenState extends State<HomeScreen>
         ],
         'builder': (context) => CloneScreen(theme: widget.theme),
       },
+      {
+        'id': 'ocr_scanner',
+        'title': 'OCR Scanner',
+        'subtitle': 'On-device image text extractor & Notes export',
+        'category': 'Text & Media',
+        'tag': 'Offline OCR',
+        'iconType': 'ocr_scanner',
+        'isFeatured': true,
+        'features': [
+          {
+            'name': 'Camera & Gallery OCR',
+            'desc': 'Extract printed text locally on Android with zero cloud upload'
+          },
+          {
+            'name': 'Copy & Save to Tasks & Notes',
+            'desc': 'Edit recognized text and save straight into your notes'
+          },
+        ],
+        'keywords': [
+          'ocr',
+          'text scanner',
+          'scan text',
+          'image to text',
+          'extract text',
+          'document scan',
+          'receipt scan',
+        ],
+        'builder': (context) => OcrScannerScreen(theme: widget.theme),
+      },
+      {
+        'id': 'color_picker',
+        'title': 'Color Picker',
+        'subtitle': 'Eyedropper, HEX/RGB/HSL & palette extractor',
+        'category': 'Text & Media',
+        'tag': 'Design',
+        'iconType': 'color_picker',
+        'isFeatured': true,
+        'features': [
+          {
+            'name': 'Image Eyedropper & Dominant Palette',
+            'desc': 'Sample exact pixels and extract 6-color swatches from photos'
+          },
+          {
+            'name': 'HEX / RGB / HSL & Harmonies',
+            'desc': 'Copy CSS variables, check WCAG contrast & open Character Studio'
+          },
+        ],
+        'keywords': [
+          'color picker',
+          'colour picker',
+          'eyedropper',
+          'hex',
+          'rgb',
+          'hsl',
+          'palette',
+          'swatch',
+          'wcag',
+        ],
+        'builder': (context) => ColorPickerScreen(theme: widget.theme),
+      },
     ];
+    _appendIntegratedKeywords();
+  }
+
+  void _appendIntegratedKeywords() {
+    const extras = <String, List<String>>{
+      'secure_folder': ['exif', 'metadata', 'strip exif', 'gps metadata', 'xmp', 'iptc'],
+      'tasks': ['text diff', 'diff', 'dedupe', 'deduplicator', 'duplicate lines', 'compare text'],
+      'recorder': ['metronome', 'bpm', 'pitch tuner', 'tuner', 'guitar tuner', 'a440', 'reference tone'],
+      'speed_test': ['subnet', 'cidr', 'ipv4', 'ipv6', 'netmask', 'network calculator', 'wildcard'],
+      'sizer': ['dpi', 'ppi', 'aspect ratio', 'screen ruler', 'diagonal', 'display density'],
+      'device_test': ['wifi signal', 'bluetooth signal', 'rssi', 'dbm', 'signal meter', 'ble scan', 'dpi'],
+    };
+    for (final t in _tools) {
+      final add = extras[t['id']];
+      if (add != null) {
+        final kws = List<String>.from((t['keywords'] as List<dynamic>?)?.map((e) => e.toString()) ?? const []);
+        for (final k in add) {
+          if (!kws.contains(k)) kws.add(k);
+        }
+        t['keywords'] = kws;
+      }
+    }
+  }
+
+  String _packForTool(String id) {
+    switch (id) {
+      case 'compass':
+      case 'sizer':
+      case 'nfc':
+      case 'ir_remote':
+      case 'device_test':
+      case 'power':
+      case 'steps':
+      case 'weather':
+        return 'Hardware';
+      case 'tasks':
+      case 'calendar':
+      case 'recorder':
+      case 'radio':
+      case 'illustrations':
+      case 'qr_scan':
+      case 'clone':
+      case 'ocr_scanner':
+      case 'color_picker':
+      case 'browser':
+      case 'games':
+        return 'Text & Media';
+      case 'security':
+      case 'secure_folder':
+      case 'password':
+      case 'sos':
+        return 'Security';
+      case 'calc':
+      case 'converters':
+      case 'currency':
+      case 'age':
+      case 'counters':
+      case 'number':
+      case 'table':
+      case 'speed_test':
+      case 'alarm':
+      case 'stopwatch':
+      case 'timer':
+      default:
+        return 'Math/Network';
+    }
   }
 
   SearchCalcSuggestion? get _searchCalcSuggestion => _searchQuery.isEmpty
@@ -2666,6 +2805,9 @@ class _HomeScreenState extends State<HomeScreen>
     final orderedTools = _orderedToolIds
         .map((id) => byId[id])
         .whereType<Map<String, dynamic>>()
+        .where((t) =>
+            _activePackFilter == 'All' ||
+            _packForTool(t['id'] as String) == _activePackFilter)
         .toList();
 
     if (_searchQuery.isEmpty) {
@@ -2919,7 +3061,10 @@ class _HomeScreenState extends State<HomeScreen>
                       // A.5 Pinned & Recently Used quick-launch strip (hidden on fresh install / during search)
                       if (_searchQuery.isEmpty) _buildPinnedAndRecentStrip(isDark),
 
-                      const SizedBox(height: 16),
+                      // A.6 Tool Packs / Category Filter Chips (works alongside search)
+                      _buildToolPackChips(isDark),
+
+                      const SizedBox(height: 10),
 
                       // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
                       RepaintBoundary(
@@ -3761,10 +3906,10 @@ class _HomeScreenState extends State<HomeScreen>
 
     // When searching: show live calculation answer container (if valid math)
     // followed cleanly by 2-column suggested tool cards (including Calculator)
-    if (_searchQuery.isNotEmpty) {
+    if (_searchQuery.isNotEmpty || _activePackFilter != 'All') {
       const double searchItemHeight = 88.0;
-      final calcSuggestion = _searchCalcSuggestion;
-      final unitSuggestion = _searchUnitSuggestion;
+      final calcSuggestion = _searchQuery.isNotEmpty ? _searchCalcSuggestion : null;
+      final unitSuggestion = _searchQuery.isNotEmpty ? _searchUnitSuggestion : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -4020,6 +4165,63 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToolPackChips(bool isDark) {
+    final theme = widget.theme;
+    return Padding(
+      key: const ValueKey<String>('home_tool_pack_chips'),
+      padding: const EdgeInsets.only(top: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        child: Row(
+          children: [
+            for (int index = 0; index < _toolPacks.length; index++) ...[
+              if (index > 0) const SizedBox(width: 6),
+              Builder(
+                builder: (_) {
+                  final pack = _toolPacks[index];
+                  final active = _activePackFilter == pack;
+                  final fg =
+                      active ? ToolerTokens.onColor(theme.primary) : theme.text;
+                  return BouncyTap(
+                    key: ValueKey<String>('tool_pack_chip_$pack'),
+                    onTap: () {
+                      SoundService().playTap();
+                      setState(() => _activePackFilter = pack);
+                    },
+                    scaleFraction: 0.94,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      height: 32,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: active ? theme.primary : theme.cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: active ? theme.primary : theme.border,
+                          width: active ? 1.4 : 1.1,
+                        ),
+                      ),
+                      child: Text(
+                        pack,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.2,
+                          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ],
         ),
       ),

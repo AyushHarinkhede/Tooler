@@ -35,6 +35,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   bool _clockShowWeather = true;
   bool _clockShowSteps = true;
   WidgetSystemColors? _systemColors;
+  WidgetPlacementStatus _placementStatus = const WidgetPlacementStatus();
   bool _isPinning = false;
 
   int? _counterId;
@@ -75,6 +76,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     {'id': 'sos', 'title': 'SOS', 'iconType': 'sos'},
     {'id': 'table', 'title': 'Table', 'iconType': 'table'},
     {'id': 'qr_scan', 'title': 'QR Scan', 'iconType': 'qr_scan'},
+    {'id': 'ocr_scanner', 'title': 'OCR Scanner', 'iconType': 'ocr_scanner'},
+    {'id': 'color_picker', 'title': 'Color Picker', 'iconType': 'color_picker'},
     {'id': 'clone', 'title': 'Clone', 'iconType': 'clone'},
     {'id': 'age', 'title': 'Age Calc', 'iconType': 'age'},
     {'id': 'password', 'title': 'Password', 'iconType': 'password'},
@@ -95,6 +98,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     final counters = await StorageService().loadCounters();
     final tasks = await StorageService().loadTasks();
     final sys = await WidgetService().getSystemColors(widget.theme);
+    final placement = await WidgetService().getPlacementStatus();
     final pedometer = PedometerSensorService();
     if (mounted) {
       setState(() {
@@ -106,6 +110,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         _clockShowWeather = WidgetService().clockShowWeather;
         _clockShowSteps = WidgetService().clockShowSteps;
         _systemColors = sys;
+        _placementStatus = placement;
         _userCounters = counters;
         _userTasks = tasks;
         _todaySteps = pedometer.todaySteps;
@@ -294,6 +299,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       clockShowWeather: _clockShowWeather,
       clockShowSteps: _clockShowSteps,
     );
+    final placement = await WidgetService().getPlacementStatus();
+    if (mounted) {
+      setState(() => _placementStatus = placement);
+    }
   }
 
   Future<void> _pinSelectedWidget() async {
@@ -305,9 +314,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       _selectedRatio,
       widget.theme,
     );
+    final placement = await WidgetService().getPlacementStatus();
 
     if (mounted) {
-      setState(() => _isPinning = false);
+      setState(() {
+        _isPinning = false;
+        _placementStatus = placement;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1137,15 +1150,64 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
             _buildSectionCard(
               title: 'Widget Ratio & Type',
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Container(
+                    key: const ValueKey('widget_placement_status_banner'),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: theme.lavenderCard,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: theme.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _placementStatus.isPlaced(_selectedRatio)
+                              ? Icons.check_circle_rounded
+                              : Icons.info_outline_rounded,
+                          size: 15,
+                          color: _placementStatus.isPlaced(_selectedRatio)
+                              ? const Color(0xFF10B981)
+                              : theme.textSecondary,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            _placementStatus.isPlaced(_selectedRatio)
+                                ? 'Placed on Home Screen (${_placementStatus.countFor(_selectedRatio)})'
+                                : 'Not placed on Home Screen yet',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: theme.text,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          _placementStatus.formattedLastSync,
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   Row(
                     children: [
                       Expanded(
                         child: _buildChoiceTile(
                           label: '4 × 1 Bar',
-                          subtitle: 'Quick Bar',
+                          subtitle: _ratioSubtitle('Quick Bar', '4x1'),
                           icon: Icons.view_week_rounded,
                           isSelected: _selectedRatio == '4x1',
+                          isPlaced: _placementStatus.isPlaced('4x1'),
                           onTap: () => _updateConfig(ratio: '4x1'),
                         ),
                       ),
@@ -1153,9 +1215,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       Expanded(
                         child: _buildChoiceTile(
                           label: 'Tasks & Notes',
-                          subtitle: 'Resizable List',
+                          subtitle: _ratioSubtitle('Resizable List', 'tasks'),
                           icon: Icons.checklist_rounded,
                           isSelected: _selectedRatio == 'tasks',
+                          isPlaced: _placementStatus.isPlaced('tasks'),
                           onTap: () => _updateConfig(ratio: 'tasks'),
                         ),
                       ),
@@ -1167,9 +1230,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       Expanded(
                         child: _buildChoiceTile(
                           label: 'Steps 3×2',
-                          subtitle: 'Fitness Pedometer',
+                          subtitle: _ratioSubtitle('Fitness Pedometer', 'steps'),
                           icon: Icons.directions_walk_rounded,
                           isSelected: _selectedRatio == 'steps',
+                          isPlaced: _placementStatus.isPlaced('steps'),
                           onTap: () => _updateConfig(ratio: 'steps'),
                         ),
                       ),
@@ -1177,9 +1241,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       Expanded(
                         child: _buildChoiceTile(
                           label: 'Tally 2×2',
-                          subtitle: 'Counter & Ginti',
+                          subtitle: _ratioSubtitle('Counter & Ginti', '2x2'),
                           icon: Icons.exposure_plus_1_rounded,
                           isSelected: _selectedRatio == '2x2',
+                          isPlaced: _placementStatus.isPlaced('2x2'),
                           onTap: () => _updateConfig(ratio: '2x2'),
                         ),
                       ),
@@ -1191,9 +1256,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       Expanded(
                         child: _buildChoiceTile(
                           label: 'Clock',
-                          subtitle: 'Circular or Number',
+                          subtitle: _ratioSubtitle('Circular or Number', 'clock'),
                           icon: Icons.access_time_filled_rounded,
                           isSelected: _selectedRatio == 'clock',
+                          isPlaced: _placementStatus.isPlaced('clock'),
                           onTap: () => _updateConfig(ratio: 'clock'),
                         ),
                       ),
@@ -1201,9 +1267,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       Expanded(
                         child: _buildChoiceTile(
                           label: '1 × 1 Icon',
-                          subtitle: 'Quick Shortcut',
+                          subtitle: _ratioSubtitle('Quick Shortcut', '1x1'),
                           icon: Icons.crop_square_rounded,
                           isSelected: _selectedRatio == '1x1',
+                          isPlaced: _placementStatus.isPlaced('1x1'),
                           onTap: () => _updateConfig(ratio: '1x1'),
                         ),
                       ),
@@ -1215,9 +1282,10 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       Expanded(
                         child: _buildChoiceTile(
                           label: 'Weather 3×2',
-                          subtitle: 'Temp, AQI & Wind',
+                          subtitle: _ratioSubtitle('Temp, AQI & Wind', 'weather'),
                           icon: Icons.wb_sunny_rounded,
                           isSelected: _selectedRatio == 'weather',
+                          isPlaced: _placementStatus.isPlaced('weather'),
                           onTap: () => _updateConfig(ratio: 'weather'),
                         ),
                       ),
@@ -1587,11 +1655,17 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     );
   }
 
+  String _ratioSubtitle(String base, String ratio) {
+    final count = _placementStatus.countFor(ratio);
+    return count > 0 ? 'Placed ($count) • $base' : base;
+  }
+
   Widget _buildChoiceTile({
     required String label,
     required String subtitle,
     required IconData icon,
     required bool isSelected,
+    bool isPlaced = false,
     required VoidCallback onTap,
   }) {
     final theme = widget.theme;
@@ -1621,15 +1695,34 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      color: isSelected ? Colors.white : theme.text,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: isSelected ? Colors.white : theme.text,
+                          ),
+                        ),
+                      ),
+                      if (isPlaced) ...[
+                        const SizedBox(width: 4),
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFFA7F3D0)
+                                : const Color(0xFF10B981),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   Text(
                     subtitle,

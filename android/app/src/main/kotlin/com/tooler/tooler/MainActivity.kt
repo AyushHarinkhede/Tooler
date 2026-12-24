@@ -85,6 +85,7 @@ open class MainActivity : FlutterActivity() {
     private val IR_EVENTS_CHANNEL = "com.tooler.tooler/ir_remote_events"
     private val SECURE_VAULT_CHANNEL = "com.tooler.tooler/secure_vault"
     private val SECURE_VAULT_EVENTS_CHANNEL = "com.tooler.tooler/secure_vault_events"
+    private val MEDIA_TOOLS_CHANNEL = "com.tooler.tooler/media_tools"
 
     companion object {
         @Volatile
@@ -105,6 +106,7 @@ open class MainActivity : FlutterActivity() {
     private var irEngine: ToolerIrEngine? = null
     private var wirelessRemoteEngine: ToolerWirelessRemoteEngine? = null
     private var secureVaultEngine: ToolerSecureVaultEngine? = null
+    private var mediaToolsEngine: ToolerMediaToolsEngine? = null
     private var mousePointerManager: ToolerMousePointerManager? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingBtPermResult: MethodChannel.Result? = null
@@ -302,6 +304,9 @@ open class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (mediaToolsEngine?.handleActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
         if (secureVaultEngine?.handleActivityResult(requestCode, resultCode, data) == true) {
             return
         }
@@ -1676,6 +1681,7 @@ open class MainActivity : FlutterActivity() {
                         call.argument<Boolean>("appIsDark")?.let {
                             editor.putBoolean(ToolerWidgetRenderer.KEY_APP_IS_DARK, it)
                         }
+                        editor.putLong("last_sync_ms", System.currentTimeMillis())
                         editor.apply()
 
                         ToolerQuickBarWidgetProvider.updateAllWidgets(applicationContext)
@@ -1688,6 +1694,35 @@ open class MainActivity : FlutterActivity() {
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("WIDGET_SAVE_ERROR", e.message, null)
+                    }
+                }
+                "getWidgetPlacementStatus" -> {
+                    try {
+                        val awm = AppWidgetManager.getInstance(this)
+                        val prefs = getSharedPreferences(ToolerWidgetRenderer.PREFS_NAME, Context.MODE_PRIVATE)
+                        val lastSyncMs = prefs.getLong("last_sync_ms", 0L)
+                        val counts = mapOf(
+                            "4x1" to awm.getAppWidgetIds(ComponentName(this, ToolerQuickBarWidgetProvider::class.java)).size,
+                            "1x1" to awm.getAppWidgetIds(ComponentName(this, ToolerFavWidgetProvider::class.java)).size,
+                            "2x2" to awm.getAppWidgetIds(ComponentName(this, ToolerCounterWidgetProvider::class.java)).size,
+                            "steps" to awm.getAppWidgetIds(ComponentName(this, ToolerStepWidgetProvider::class.java)).size,
+                            "clock" to awm.getAppWidgetIds(ComponentName(this, ToolerClockWidgetProvider::class.java)).size,
+                            "tasks" to awm.getAppWidgetIds(ComponentName(this, ToolerTasksWidgetProvider::class.java)).size,
+                            "weather" to awm.getAppWidgetIds(ComponentName(this, ToolerWeatherWidgetProvider::class.java)).size
+                        )
+                        result.success(
+                            mapOf(
+                                "counts" to counts,
+                                "lastSyncMs" to lastSyncMs
+                            )
+                        )
+                    } catch (e: Exception) {
+                        result.success(
+                            mapOf(
+                                "counts" to emptyMap<String, Int>(),
+                                "lastSyncMs" to 0L
+                            )
+                        )
                     }
                 }
                 "pinWidget" -> {
@@ -2872,6 +2907,46 @@ open class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Shared Media, OCR, SAF File & Connectivity Signal Meter Channel
+        val mediaEngine = ToolerMediaToolsEngine(this)
+        mediaToolsEngine = mediaEngine
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MEDIA_TOOLS_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "pickImageBytes" -> mediaEngine.pickImageBytes(result)
+                "captureImageBytes" -> mediaEngine.captureImageBytes(result)
+                "pickBinaryFile" -> {
+                    val mimes = call.argument<List<String>>("mimeTypes") ?: emptyList()
+                    mediaEngine.pickBinaryFile(mimes, result)
+                }
+                "saveBinaryFile" -> {
+                    val name = call.argument<String>("name") ?: "tooler_export.bin"
+                    val mime = call.argument<String>("mimeType") ?: "application/octet-stream"
+                    val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
+                    mediaEngine.saveBinaryFile(name, mime, bytes, result)
+                }
+                "recognizeText" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.success(mapOf("ok" to false, "error" to "Empty image payload"))
+                    } else {
+                        mediaEngine.recognizeTextFromBytes(bytes, result)
+                    }
+                }
+                "getSignalTelemetry" -> {
+                    powerTelemetryExecutor.execute {
+                        val snap = mediaEngine.getSignalTelemetry()
+                        runOnUiThread { result.success(snap) }
+                    }
+                }
+                "startBleScan" -> result.success(mediaEngine.startBleScan())
+                "stopBleScan" -> {
+                    mediaEngine.stopBleScan()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun unregisterClockBatteryReceiver() {
@@ -3469,6 +3544,10 @@ open class MainActivity : FlutterActivity() {
         try {
             secureVaultEngine?.onDestroy()
             secureVaultEngine = null
+        } catch (_: Exception) {}
+        try {
+            mediaToolsEngine?.cleanup()
+            mediaToolsEngine = null
         } catch (_: Exception) {}
         try {
             appUpdater?.dispose()

@@ -23,6 +23,32 @@ class WidgetSystemColors {
   });
 }
 
+class WidgetPlacementStatus {
+  final Map<String, int> counts;
+  final int lastSyncMs;
+
+  const WidgetPlacementStatus({
+    this.counts = const {},
+    this.lastSyncMs = 0,
+  });
+
+  int countFor(String ratio) => counts[ratio] ?? 0;
+  bool isPlaced(String ratio) => countFor(ratio) > 0;
+  int get totalPlaced => counts.values.fold(0, (a, b) => a + b);
+
+  String get formattedLastSync {
+    if (lastSyncMs <= 0) return 'Not synced yet';
+    final syncTime = DateTime.fromMillisecondsSinceEpoch(lastSyncMs);
+    final diff = DateTime.now().difference(syncTime);
+    if (diff.inSeconds < 60) return 'Synced just now';
+    if (diff.inMinutes < 60) return 'Synced ${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return 'Synced ${diff.inHours}h ago';
+    final mm = syncTime.month.toString().padLeft(2, '0');
+    final dd = syncTime.day.toString().padLeft(2, '0');
+    return 'Synced $mm/$dd';
+  }
+}
+
 class WidgetService {
   static final WidgetService _instance = WidgetService._internal();
   factory WidgetService() => _instance;
@@ -268,6 +294,29 @@ class WidgetService {
       debugPrint('WidgetService pinWidget error: $e');
       return false;
     }
+  }
+
+  Future<WidgetPlacementStatus> getPlacementStatus() async {
+    if (kIsWeb || !Platform.isAndroid) {
+      return const WidgetPlacementStatus();
+    }
+    try {
+      final dynamic raw = await _channel.invokeMethod('getWidgetPlacementStatus');
+      if (raw is Map) {
+        final rawCounts = raw['counts'];
+        final counts = <String, int>{};
+        if (rawCounts is Map) {
+          rawCounts.forEach((k, v) {
+            if (v is num) counts[k.toString()] = v.toInt();
+          });
+        }
+        final lastSyncMs = (raw['lastSyncMs'] as num?)?.toInt() ?? 0;
+        return WidgetPlacementStatus(counts: counts, lastSyncMs: lastSyncMs);
+      }
+    } catch (e) {
+      debugPrint('WidgetService getPlacementStatus error: $e');
+    }
+    return const WidgetPlacementStatus();
   }
 
   Future<MaterialYouPalette> getMaterialYouPalette({required bool isDark}) async {

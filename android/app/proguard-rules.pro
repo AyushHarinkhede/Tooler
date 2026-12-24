@@ -16,6 +16,8 @@
 }
 -keep class com.google.zxing.** { *; }
 -dontwarn com.google.zxing.**
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
 -dontwarn java.lang.invoke.StringConcatFactory
 -dontwarn okhttp3.**
 -dontwarn javax.annotation.**

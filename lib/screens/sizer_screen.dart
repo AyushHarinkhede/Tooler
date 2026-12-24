@@ -7,6 +7,7 @@ import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
 import '../services/tooler_input_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/screen_dpi_aspect_card.dart';
 import '../widgets_3d/tooler_hover_sheet.dart';
 import '../widgets_3d/tooler_svg_icons.dart';
 
@@ -384,11 +385,18 @@ class _SizerScreenState extends State<SizerScreen> {
                           _buildTabBtn("Ruler", SizerToolType.ruler, Icons.straighten_rounded),
                         ],
                       ),
+                      const SizedBox(height: 8),
+
+                      // Live DPI / PPI / Aspect Ratio Telemetry Strip
+                      ScreenDpiAspectCard(
+                        theme: widget.theme,
+                        pixelsPerMmOverride: _pixelsPerMm,
+                      ),
                     ],
                   ),
                 ),
 
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
 
                 // Active Tool Content (Ruler expands flush to bottom screen edge; others scroll)
                 Expanded(

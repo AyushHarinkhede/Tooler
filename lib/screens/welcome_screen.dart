@@ -19,11 +19,13 @@ enum WelcomeStep {
 
 class WelcomeScreen extends StatefulWidget {
   final StationeryTheme? initialTheme;
+  final bool isRestarted;
   final Function(StationeryTheme theme) onOnboardingComplete;
 
   const WelcomeScreen({
     super.key,
     this.initialTheme,
+    this.isRestarted = false,
     required this.onOnboardingComplete,
   });
 
@@ -46,9 +48,10 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   bool _useMaterialYou = false;
   MaterialYouPalette? _materialYouPalette;
 
-  // Privacy state
-  bool _privacyAccepted = false;
-  bool _termsAccepted = false;
+  // Privacy & Terms explicit review tracking + unified consent checkbox
+  bool _privacyReviewed = false;
+  bool _termsReviewed = false;
+  bool _consentAccepted = false;
 
   // Permissions state
   final Map<String, bool> _permissions = {
@@ -304,6 +307,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                   children: [
                     _WelcomeStep1(
                       theme: theme,
+                      isRestarted: widget.isRestarted,
                       logoController: _logoController,
                       onNext: _nextStep,
                     ),
@@ -343,13 +347,30 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                     ),
                     _WelcomeStep4(
                       theme: theme,
-                      privacyAccepted: _privacyAccepted,
-                      termsAccepted: _termsAccepted,
-                      onPrivacyChanged: (value) {
-                        setState(() => _privacyAccepted = value);
+                      isRestarted: widget.isRestarted,
+                      privacyReviewed: _privacyReviewed,
+                      termsReviewed: _termsReviewed,
+                      consentAccepted: _consentAccepted,
+                      onPrivacyReviewed: () {
+                        if (!_privacyReviewed) {
+                          setState(() => _privacyReviewed = true);
+                        }
                       },
-                      onTermsChanged: (value) {
-                        setState(() => _termsAccepted = value);
+                      onTermsReviewed: () {
+                        if (!_termsReviewed) {
+                          setState(() => _termsReviewed = true);
+                        }
+                      },
+                      onReviewBoth: () {
+                        SoundService().playClick();
+                        setState(() {
+                          _privacyReviewed = true;
+                          _termsReviewed = true;
+                        });
+                      },
+                      onConsentChanged: (value) {
+                        SoundService().playTap();
+                        setState(() => _consentAccepted = value);
                       },
                       onNext: _nextStep,
                       onBack: _previousStep,
@@ -375,11 +396,13 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
 class _WelcomeStep1 extends StatelessWidget {
   final StationeryTheme theme;
+  final bool isRestarted;
   final AnimationController logoController;
   final VoidCallback onNext;
 
   const _WelcomeStep1({
     required this.theme,
+    required this.isRestarted,
     required this.logoController,
     required this.onNext,
   });
@@ -393,6 +416,10 @@ class _WelcomeStep1 extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          if (isRestarted) ...[
+            _RestartedSetupBanner(theme: theme),
+            const SizedBox(height: 12),
+          ],
           const Spacer(),
           AnimatedBuilder(
             animation: logoController,
@@ -1088,92 +1115,440 @@ class _WelcomeStep3 extends StatelessWidget {
 }
 
 // ============================================================================
-// STEP 4: PRIVACY POLICY & TERMS
+// STEP 4: PRIVACY POLICY & TERMS (STICKY CONSENT BAR + REVIEW TRACKING)
 // ============================================================================
 
-class _WelcomeStep4 extends StatelessWidget {
+class _RestartedSetupBanner extends StatelessWidget {
   final StationeryTheme theme;
-  final bool privacyAccepted;
-  final bool termsAccepted;
-  final Function(bool) onPrivacyChanged;
-  final Function(bool) onTermsChanged;
+
+  const _RestartedSetupBanner({required this.theme});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('onboarding_restarted_banner'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.lavenderCard,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: theme.primary.withValues(alpha: 0.42),
+          width: 1.2,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.restart_alt_rounded, size: 18, color: theme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Setup restarted — your saved tools, notes, counters, and settings are kept intact. Confirm consent below to continue.',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+                color: theme.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WelcomeStep4 extends StatefulWidget {
+  final StationeryTheme theme;
+  final bool isRestarted;
+  final bool privacyReviewed;
+  final bool termsReviewed;
+  final bool consentAccepted;
+  final VoidCallback onPrivacyReviewed;
+  final VoidCallback onTermsReviewed;
+  final VoidCallback onReviewBoth;
+  final ValueChanged<bool> onConsentChanged;
   final VoidCallback onNext;
   final VoidCallback onBack;
 
   const _WelcomeStep4({
     required this.theme,
-    required this.privacyAccepted,
-    required this.termsAccepted,
-    required this.onPrivacyChanged,
-    required this.onTermsChanged,
+    required this.isRestarted,
+    required this.privacyReviewed,
+    required this.termsReviewed,
+    required this.consentAccepted,
+    required this.onPrivacyReviewed,
+    required this.onTermsReviewed,
+    required this.onReviewBoth,
+    required this.onConsentChanged,
     required this.onNext,
     required this.onBack,
   });
 
   @override
+  State<_WelcomeStep4> createState() => _WelcomeStep4State();
+}
+
+class _WelcomeStep4State extends State<_WelcomeStep4> {
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _termsCardKey = GlobalKey();
+  bool _scrollListenerAttached = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_scrollListenerAttached) {
+      _scrollController.addListener(_handleScroll);
+      _scrollListenerAttached = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _handleScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels > 160 && !widget.privacyReviewed) {
+      widget.onPrivacyReviewed();
+    }
+    if (pos.maxScrollExtent > 0 &&
+        pos.pixels >= pos.maxScrollExtent - 80 &&
+        !widget.termsReviewed) {
+      widget.onPrivacyReviewed();
+      widget.onTermsReviewed();
+    }
+  }
+
+  void _handleReviewBoth() {
+    widget.onReviewBoth();
+    final ctx = _termsCardKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final canProceed = privacyAccepted && termsAccepted;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
-      child: Column(
-        children: [
-          Text(
-            'Privacy & Terms',
-            style: GoogleFonts.fredoka(
-              fontSize: 32,
-              fontWeight: FontWeight.w600,
-              color: theme.text,
-            ),
+    final theme = widget.theme;
+    final bothReviewed = widget.privacyReviewed && widget.termsReviewed;
+    final canProceed = bothReviewed && widget.consentAccepted;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
+          child: Column(
+            children: [
+              Text(
+                'Privacy & Terms',
+                style: GoogleFonts.fredoka(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w600,
+                  color: theme.text,
+                ),
+              ),
+              if (widget.isRestarted) ...[
+                const SizedBox(height: 10),
+                _RestartedSetupBanner(theme: theme),
+              ],
+              const SizedBox(height: 10),
+              // Explicit status chips row
+              Row(
+                children: [
+                  Expanded(
+                    child: _ReviewStatusChip(
+                      chipKey: const ValueKey('onboarding_privacy_status'),
+                      label: 'Privacy',
+                      reviewed: widget.privacyReviewed,
+                      theme: theme,
+                      onTap: widget.onPrivacyReviewed,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _ReviewStatusChip(
+                      chipKey: const ValueKey('onboarding_terms_status'),
+                      label: 'Terms',
+                      reviewed: widget.termsReviewed,
+                      theme: theme,
+                      onTap: () {
+                        widget.onTermsReviewed();
+                        final ctx = _termsCardKey.currentContext;
+                        if (ctx != null) {
+                          Scrollable.ensureVisible(
+                            ctx,
+                            duration: const Duration(milliseconds: 320),
+                            curve: Curves.easeOutCubic,
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          Expanded(
-            child: ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              children: [
-                _LegalDocumentCard(
-                  document: LegalDocuments.privacy,
-                  accepted: privacyAccepted,
-                  onAccepted: onPrivacyChanged,
+        ),
+        // Scrollable legal document body (no buried checkboxes)
+        Expanded(
+          child: ListView(
+            controller: _scrollController,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+            children: [
+              _LegalDocumentCard(
+                document: LegalDocuments.privacy,
+                reviewed: widget.privacyReviewed,
+                onMarkReviewed: () {
+                  SoundService().playTap();
+                  widget.onPrivacyReviewed();
+                },
+                theme: theme,
+              ),
+              const SizedBox(height: 16),
+              KeyedSubtree(
+                key: _termsCardKey,
+                child: _LegalDocumentCard(
+                  document: LegalDocuments.terms,
+                  reviewed: widget.termsReviewed,
+                  onMarkReviewed: () {
+                    SoundService().playTap();
+                    widget.onTermsReviewed();
+                  },
                   theme: theme,
                 ),
-                const SizedBox(height: 16),
-                _LegalDocumentCard(
-                  document: LegalDocuments.terms,
-                  accepted: termsAccepted,
-                  onAccepted: onTermsChanged,
-                  theme: theme,
+              ),
+            ],
+          ),
+        ),
+        // Fixed Sticky Bottom Consent Footer
+        Container(
+          key: const ValueKey('onboarding_sticky_consent_bar'),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          decoration: BoxDecoration(
+            color: theme.cardBg,
+            border: Border(
+              top: BorderSide(color: theme.border, width: 1.2),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: theme.isDark ? 0.35 : 0.08),
+                blurRadius: 14,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!bothReviewed) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Review both documents to enable Continue.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const ValueKey('onboarding_review_both_btn'),
+                          onTap: _handleReviewBoth,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 36),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: theme.primary.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Text(
+                              'Review both',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: theme.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
-            ),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: BouncyTap(
-                  onTap: onBack,
-                  child: _OnboardingActionButton(
-                    label: 'Back',
-                    theme: theme,
-                    secondary: true,
+              // Unified single combined checkbox (>= 48dp touch target, full-row clickable)
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: const ValueKey('onboarding_consent_row'),
+                  onTap: () => widget.onConsentChanged(!widget.consentAccepted),
+                  borderRadius: BorderRadius.circular(12),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: Checkbox(
+                              key: const ValueKey('onboarding_consent_checkbox'),
+                              value: widget.consentAccepted,
+                              activeColor: const Color(0xFF10B981),
+                              onChanged: (value) =>
+                                  widget.onConsentChanged(value ?? false),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.padded,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'I have read and agree to the Privacy Policy and Terms & Conditions',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.3,
+                                color: theme.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: BouncyTap(
-                  onTap: canProceed ? onNext : null,
-                  child: _OnboardingActionButton(
-                    label: canProceed ? 'Accept & Continue' : 'Review both',
-                    theme: theme,
-                    enabled: canProceed,
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: BouncyTap(
+                      onTap: widget.onBack,
+                      child: _OnboardingActionButton(
+                        label: 'Back',
+                        theme: theme,
+                        secondary: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: BouncyTap(
+                      key: const ValueKey('onboarding_accept_continue_btn'),
+                      onTap: canProceed ? widget.onNext : null,
+                      child: _OnboardingActionButton(
+                        label: 'Accept & Continue',
+                        theme: theme,
+                        enabled: canProceed,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _PageIndicator(current: 3, total: 5, theme: theme),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReviewStatusChip extends StatelessWidget {
+  final Key chipKey;
+  final String label;
+  final bool reviewed;
+  final StationeryTheme theme;
+  final VoidCallback onTap;
+
+  const _ReviewStatusChip({
+    required this.chipKey,
+    required this.label,
+    required this.reviewed,
+    required this.theme,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = reviewed ? const Color(0xFF10B981) : theme.textSecondary;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: chipKey,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: reviewed
+                ? const Color(0xFF10B981).withValues(alpha: 0.14)
+                : theme.cardBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: reviewed
+                  ? const Color(0xFF10B981).withValues(alpha: 0.65)
+                  : theme.border,
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                reviewed ? Icons.check_circle_rounded : Icons.schedule_rounded,
+                size: 14,
+                color: accent,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  reviewed ? '$label: Reviewed ✓' : '$label: Pending',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: reviewed ? const Color(0xFF10B981) : theme.text,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          _PageIndicator(current: 3, total: 5, theme: theme),
-        ],
+        ),
       ),
     );
   }
@@ -1181,14 +1556,14 @@ class _WelcomeStep4 extends StatelessWidget {
 
 class _LegalDocumentCard extends StatelessWidget {
   final LegalDocument document;
-  final bool accepted;
-  final ValueChanged<bool> onAccepted;
+  final bool reviewed;
+  final VoidCallback onMarkReviewed;
   final StationeryTheme theme;
 
   const _LegalDocumentCard({
     required this.document,
-    required this.accepted,
-    required this.onAccepted,
+    required this.reviewed,
+    required this.onMarkReviewed,
     required this.theme,
   });
 
@@ -1200,28 +1575,74 @@ class _LegalDocumentCard extends StatelessWidget {
         color: theme.cardBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: accepted ? const Color(0xFF10B981) : theme.border,
-          width: accepted ? 2 : 1,
+          color: reviewed ? const Color(0xFF10B981) : theme.border,
+          width: reviewed ? 1.8 : 1,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            document.title,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: theme.text,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Updated ${document.lastUpdated}',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
-              color: theme.textSecondary,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      document.title,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: theme.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Updated ${document.lastUpdated}',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11.5,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onMarkReviewed,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: reviewed
+                          ? const Color(0xFF10B981).withValues(alpha: 0.14)
+                          : theme.lavenderCard,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: reviewed
+                            ? const Color(0xFF10B981)
+                            : theme.border,
+                      ),
+                    ),
+                    child: Text(
+                      reviewed ? 'Reviewed ✓' : 'Pending',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: reviewed
+                            ? const Color(0xFF10B981)
+                            : theme.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           for (final section in document.sections) ...[
@@ -1244,25 +1665,6 @@ class _LegalDocumentCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          const Divider(),
-          Material(
-            color: Colors.transparent,
-            child: CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              activeColor: const Color(0xFF10B981),
-              value: accepted,
-              onChanged: (value) => onAccepted(value ?? false),
-              title: Text(
-                'I have read and agree to this document',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: theme.text,
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );

@@ -75,6 +75,7 @@ class ToolerApp extends StatefulWidget {
 class _ToolerAppState extends State<ToolerApp> {
   late StationeryTheme _currentTheme;
   bool _showOnboarding = false;
+  bool _isRestartedOnboarding = false;
   bool _isLoading = true;
 
   @override
@@ -92,15 +93,19 @@ class _ToolerAppState extends State<ToolerApp> {
     if (widget.popupToolId != null && widget.popupToolId!.isNotEmpty) {
       setState(() {
         _showOnboarding = false;
+        _isRestartedOnboarding = false;
         _isLoading = false;
       });
       return;
     }
 
-    final completed = await StorageService().loadOnboardingCompleted();
+    final storage = StorageService();
+    final completed = await storage.loadOnboardingCompleted();
+    final restarted = !completed && await storage.loadOnboardingRestarted();
     if (!mounted) return;
     setState(() {
       _showOnboarding = !completed;
+      _isRestartedOnboarding = restarted;
       _isLoading = false;
     });
   }
@@ -109,14 +114,20 @@ class _ToolerAppState extends State<ToolerApp> {
     setState(() {
       _currentTheme = theme;
       _showOnboarding = false;
+      _isRestartedOnboarding = false;
     });
     ToolerPointerBridge.syncTheme(_currentTheme);
   }
 
   Future<void> _restartToWelcome() async {
-    await StorageService().setOnboardingCompleted(false);
+    final storage = StorageService();
+    await storage.setOnboardingRestarted(true);
+    await storage.setOnboardingCompleted(false);
     if (!mounted) return;
-    setState(() => _showOnboarding = true);
+    setState(() {
+      _isRestartedOnboarding = true;
+      _showOnboarding = true;
+    });
   }
 
   void _onThemeChanged(StationeryThemeMode mode) async {
@@ -178,6 +189,7 @@ class _ToolerAppState extends State<ToolerApp> {
         theme: themeData,
         home: WelcomeScreen(
           initialTheme: _currentTheme,
+          isRestarted: _isRestartedOnboarding,
           onOnboardingComplete: _onOnboardingComplete,
         ),
       );

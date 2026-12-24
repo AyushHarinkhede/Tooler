@@ -9,6 +9,7 @@ import '../services/sound_service.dart';
 import '../services/network_speed_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/smooth_radial_gauge.dart';
+import '../widgets_3d/subnet_calculator_panel.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER HARDWARE SPEED TEST & RADIO TELEMETRY SCREEN
@@ -351,6 +352,11 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
 
               // 4. Nearest Cell Tower Distance & Precision Triangulation Card
               _buildNearestTowerCard(theme),
+
+              const SizedBox(height: 14),
+
+              // 5. Subnet / CIDR & IPv4/IPv6 Calculator
+              SubnetCalculatorCard(theme: theme),
 
               const SizedBox(height: 24),
             ],

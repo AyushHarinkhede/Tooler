@@ -18,6 +18,8 @@ class BackupSummary {
   final int calcHistoryCount;
   final int alarmCount;
   final int worldClockCount;
+  final int nfcItemCount;
+  final int irRemoteCount;
   final DateTime createdAt;
   final String? filePath;
 
@@ -28,6 +30,8 @@ class BackupSummary {
     required this.calcHistoryCount,
     required this.alarmCount,
     required this.worldClockCount,
+    this.nfcItemCount = 0,
+    this.irRemoteCount = 0,
     required this.createdAt,
     this.filePath,
   });
@@ -38,7 +42,9 @@ class BackupSummary {
       counterCount +
       calcHistoryCount +
       alarmCount +
-      worldClockCount;
+      worldClockCount +
+      nfcItemCount +
+      irRemoteCount;
 }
 
 class BackupException implements Exception {
@@ -49,24 +55,39 @@ class BackupException implements Exception {
 }
 
 /// ---------------------------------------------------------------------------
-/// LOCAL-FIRST ENCRYPTED BACKUP & RESTORE SERVICE
+/// LOCAL-FIRST ENCRYPTED BACKUP & RESTORE SERVICE (.tooler / .tlrbak)
 /// ---------------------------------------------------------------------------
-/// Uses pure-Dart standards-compliant authenticated encryption:
-/// - FIPS 180-4 SHA-256
-/// - RFC 2104 HMAC-SHA256
-/// - RFC 8018 PBKDF2-HMAC-SHA256 (derives 32B encKey + 32B macKey)
-/// - RFC 8439 ChaCha20 (256-bit key, 96-bit nonce, block counter starting at 1)
-/// - Encrypt-then-MAC with constant-time MAC verification before decryption
+/// Primary format (V2 `.tooler`):
+/// - FIPS 197 AES-256 + NIST SP 800-38D GCM (96-bit nonce, 128-bit auth tag)
+/// - RFC 8018 PBKDF2-HMAC-SHA256 (derives 32B AES-256 key)
+/// - Authenticated AAD binds format tag + version + salt
+///
+/// Backward-compatible legacy format (V1 `.tlrbak`):
+/// - RFC 8439 ChaCha20 + RFC 2104 HMAC-SHA256 Encrypt-then-MAC
+/// - Preserves full decryption compatibility with older backups & test vectors
 /// ---------------------------------------------------------------------------
 class BackupService {
-  static const String formatTag = 'TOOLER-BACKUP-V1';
-  static const int _versionByte = 0x01;
+  static const String formatTagV1 = 'TOOLER-BACKUP-V1';
+  static const String formatTagV2 = 'TOOLER-BACKUP-V2';
+  static const String formatTag = formatTagV2;
+  static const String fileExtension = '.tooler';
+  static const int _versionByteV1 = 0x01;
   static const int defaultIterations = 25000;
   static const int _saltLen = 16;
   static const int _nonceLen = 12;
 
   final StorageService _storage;
   BackupService({StorageService? storage}) : _storage = storage ?? StorageService();
+
+  static String suggestedFileName() {
+    final stamp = DateTime.now()
+        .toUtc()
+        .toIso8601String()
+        .replaceAll(':', '-')
+        .split('.')
+        .first;
+    return 'tooler_backup_$stamp$fileExtension';
+  }
 
   /// Collects local Tooler records and preferences into a JSON-serializable map.
   Future<Map<String, dynamic>> buildPayload() async {
@@ -76,6 +97,9 @@ class BackupService {
     final calcHistory = await _storage.loadCalcHistory();
     final alarms = await _storage.loadAlarms();
     final worldClocks = await _storage.loadWorldClocks();
+    final nfcMessages = await _storage.loadNfcSavedMessages();
+    final nfcTasks = await _storage.loadNfcTasks();
+    final irRemotes = await _storage.loadIrSavedRemotes();
     final theme = await _storage.loadTheme();
     final soundOn = await _storage.loadSoundEnabled();
     final hapticsOn = await _storage.loadHapticsEnabled();
@@ -84,10 +108,11 @@ class BackupService {
     final toolOrder = await _storage.loadToolOrder();
     final hiddenIds = await _storage.loadHiddenToolIds();
     final pinnedIds = await _storage.loadPinnedToolIds();
+    final recentIds = await _storage.loadRecentToolIds();
 
     return {
       'app': 'Tooler',
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'tasks': tasks.map((e) => e.toJson()).toList(),
       'calendarEvents': events.map((e) => e.toJson()).toList(),
@@ -95,6 +120,9 @@ class BackupService {
       'calcHistory': calcHistory.map((e) => e.toJson()).toList(),
       'alarms': alarms,
       'worldClocks': worldClocks,
+      'nfcSavedMessages': nfcMessages,
+      'nfcTasks': nfcTasks,
+      'irSavedRemotes': irRemotes,
       'preferences': {
         'isDark': theme.isDark,
         'accent': theme.accentPalette.name,
@@ -106,11 +134,12 @@ class BackupService {
         'toolOrder': toolOrder,
         'hiddenToolIds': hiddenIds,
         'pinnedToolIds': pinnedIds,
+        'recentToolIds': recentIds,
       },
     };
   }
 
-  /// Creates an authenticated, encrypted backup envelope encoded as a compact string.
+  /// Creates an AES-256-GCM authenticated encrypted `.tooler` backup envelope.
   Future<({String payload, BackupSummary summary})> createEncryptedBackup(
     String passphrase, {
     int iterations = defaultIterations,
@@ -141,13 +170,17 @@ class BackupService {
       calcHistoryCount: (data['calcHistory'] as List).length,
       alarmCount: (data['alarms'] as List).length,
       worldClockCount: (data['worldClocks'] as List).length,
+      nfcItemCount:
+          (data['nfcSavedMessages'] as List).length + (data['nfcTasks'] as List).length,
+      irRemoteCount: (data['irSavedRemotes'] as List).length,
       createdAt: DateTime.parse(data['createdAt'] as String),
       filePath: writtenPath,
     );
     return (payload: envelope, summary: summary);
   }
 
-  /// Decrypts, verifies authenticity, and restores records + preferences into [StorageService].
+  /// Decrypts, verifies authenticity, and restores records + preferences into [StorageService]
+  /// while regenerating SHA-256 integrity checksums for App Data Tamper Protection.
   Future<BackupSummary> restoreEncryptedBackup(
     String encodedEnvelope,
     String passphrase,
@@ -211,6 +244,28 @@ class BackupService {
         .toList();
     await _storage.saveWorldClocks(clocks);
 
+    final nfcMsgs = ((data['nfcSavedMessages'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    if (data.containsKey('nfcSavedMessages')) {
+      await _storage.saveNfcSavedMessages(nfcMsgs);
+    }
+    final nfcTasks = ((data['nfcTasks'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    if (data.containsKey('nfcTasks')) {
+      await _storage.saveNfcTasks(nfcTasks);
+    }
+    final irRemotes = ((data['irSavedRemotes'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    if (data.containsKey('irSavedRemotes')) {
+      await _storage.saveIrSavedRemotes(irRemotes);
+    }
+
     final prefsRaw = data['preferences'];
     if (prefsRaw is Map) {
       final prefs = Map<String, dynamic>.from(prefsRaw);
@@ -252,6 +307,11 @@ class BackupService {
           (prefs['pinnedToolIds'] as List).map((e) => e.toString()).toList(),
         );
       }
+      if (prefs['recentToolIds'] is List) {
+        await _storage.saveRecentToolIds(
+          (prefs['recentToolIds'] as List).map((e) => e.toString()).toList(),
+        );
+      }
     }
 
     return BackupSummary(
@@ -261,6 +321,8 @@ class BackupService {
       calcHistoryCount: calcHistory.length,
       alarmCount: alarms.length,
       worldClockCount: clocks.length,
+      nfcItemCount: nfcMsgs.length + nfcTasks.length,
+      irRemoteCount: irRemotes.length,
       createdAt:
           DateTime.tryParse(data['createdAt'] as String? ?? '') ?? DateTime.now(),
     );
@@ -273,13 +335,7 @@ class BackupService {
       if (!await backupDir.exists()) {
         await backupDir.create(recursive: true);
       }
-      final stamp = DateTime.now()
-          .toUtc()
-          .toIso8601String()
-          .replaceAll(':', '-')
-          .split('.')
-          .first;
-      final file = File('${backupDir.path}/tooler_backup_$stamp.tlrbak');
+      final file = File('${backupDir.path}/${suggestedFileName()}');
       await file.writeAsString(envelope, flush: true);
       return file.path;
     } catch (_) {
@@ -287,7 +343,7 @@ class BackupService {
     }
   }
 
-  /// Lists local `.tlrbak` backup files inside the app sandbox documents directory.
+  /// Lists local `.tooler` and legacy `.tlrbak` backup files inside the app sandbox directory.
   Future<List<File>> listLocalBackupFiles() async {
     try {
       final dir = await getApplicationDocumentsDirectory();
@@ -296,7 +352,7 @@ class BackupService {
       final files = backupDir
           .listSync()
           .whereType<File>()
-          .where((f) => f.path.endsWith('.tlrbak'))
+          .where((f) => f.path.endsWith('.tooler') || f.path.endsWith('.tlrbak'))
           .toList();
       files.sort((a, b) => b.path.compareTo(a.path));
       return files;
@@ -305,7 +361,7 @@ class BackupService {
     }
   }
 
-  /// Encrypts raw bytes into a self-contained JSON envelope string using Encrypt-then-MAC.
+  /// Encrypts raw bytes into a `.tooler` JSON envelope using AES-256-GCM + PBKDF2-HMAC-SHA256.
   static String encryptBytes(
     Uint8List plaintext,
     String passphrase, {
@@ -319,36 +375,34 @@ class BackupService {
     final nonce = nonceOverride ??
         Uint8List.fromList(List.generate(_nonceLen, (_) => rng.nextInt(256)));
 
-    final derived = pbkdf2HmacSha256(
+    final key = pbkdf2HmacSha256(
       Uint8List.fromList(utf8.encode(passphrase)),
       salt,
       iterations,
-      64,
+      32,
     );
-    final encKey = Uint8List.sublistView(derived, 0, 32);
-    final macKey = Uint8List.sublistView(derived, 32, 64);
-
-    final ciphertext = chacha20Xor(encKey, nonce, 1, plaintext);
-
-    final macInput = BytesBuilder(copy: false)
-      ..addByte(_versionByte)
-      ..add(salt)
-      ..add(nonce)
-      ..add(ciphertext);
-    final mac = hmacSha256(macKey, macInput.toBytes());
+    final aad = Uint8List.fromList(utf8.encode('$formatTagV2|${base64Encode(salt)}'));
+    final sealed = aes256GcmEncrypt(
+      key: key,
+      nonce: nonce,
+      plaintext: plaintext,
+      aad: aad,
+    );
 
     final envelope = <String, dynamic>{
-      'format': formatTag,
+      'format': formatTagV2,
+      'cipher': 'AES-256-GCM',
+      'kdf': 'PBKDF2-HMAC-SHA256',
       'iterations': iterations,
       'salt': base64Encode(salt),
       'nonce': base64Encode(nonce),
-      'ciphertext': base64Encode(ciphertext),
-      'mac': base64Encode(mac),
+      'ciphertext': base64Encode(sealed.ciphertext),
+      'tag': base64Encode(sealed.tag),
     };
     return jsonEncode(envelope);
   }
 
-  /// Verifies the HMAC-SHA256 tag in constant time and decrypts the envelope.
+  /// Verifies authenticity and decrypts either V2 (AES-256-GCM `.tooler`) or V1 (ChaCha20+HMAC `.tlrbak`).
   static Uint8List decryptBytes(String envelopeJson, String passphrase) {
     final Map<String, dynamic> envelope;
     try {
@@ -360,57 +414,97 @@ class BackupService {
     } on BackupException {
       rethrow;
     } catch (_) {
-      throw const BackupException('Backup text is not valid JSON.');
+      throw const BackupException('Backup file is not valid JSON or is corrupted.');
     }
 
-    if (envelope['format'] != formatTag) {
-      throw const BackupException('Unsupported backup format version.');
-    }
+    final fmt = envelope['format']?.toString() ?? '';
     final iterations = (envelope['iterations'] as num?)?.toInt() ?? 0;
     if (iterations < 1 || iterations > 500000) {
       throw const BackupException('Invalid key derivation settings.');
     }
 
-    final Uint8List salt;
-    final Uint8List nonce;
-    final Uint8List ciphertext;
-    final Uint8List storedMac;
-    try {
-      salt = base64Decode(envelope['salt'] as String);
-      nonce = base64Decode(envelope['nonce'] as String);
-      ciphertext = base64Decode(envelope['ciphertext'] as String);
-      storedMac = base64Decode(envelope['mac'] as String);
-    } catch (_) {
-      throw const BackupException('Backup encoding is corrupted.');
-    }
-
-    if (salt.length != _saltLen || nonce.length != _nonceLen || storedMac.length != 32) {
-      throw const BackupException('Backup header lengths are invalid.');
-    }
-
-    final derived = pbkdf2HmacSha256(
-      Uint8List.fromList(utf8.encode(passphrase)),
-      salt,
-      iterations,
-      64,
-    );
-    final encKey = Uint8List.sublistView(derived, 0, 32);
-    final macKey = Uint8List.sublistView(derived, 32, 64);
-
-    final macInput = BytesBuilder(copy: false)
-      ..addByte(_versionByte)
-      ..add(salt)
-      ..add(nonce)
-      ..add(ciphertext);
-    final expectedMac = hmacSha256(macKey, macInput.toBytes());
-
-    if (!_constantTimeEquals(expectedMac, storedMac)) {
-      throw const BackupException(
-        'Wrong passphrase or backup file was tampered with.',
+    if (fmt == formatTagV2) {
+      final Uint8List salt;
+      final Uint8List nonce;
+      final Uint8List ciphertext;
+      final Uint8List tag;
+      try {
+        salt = base64Decode(envelope['salt'] as String);
+        nonce = base64Decode(envelope['nonce'] as String);
+        ciphertext = base64Decode(envelope['ciphertext'] as String);
+        tag = base64Decode(envelope['tag'] as String);
+      } catch (_) {
+        throw const BackupException('Backup encoding is corrupted.');
+      }
+      if (salt.length != _saltLen || nonce.length != _nonceLen || tag.length != 16) {
+        throw const BackupException('Backup header lengths are invalid.');
+      }
+      final key = pbkdf2HmacSha256(
+        Uint8List.fromList(utf8.encode(passphrase)),
+        salt,
+        iterations,
+        32,
       );
+      final aad = Uint8List.fromList(utf8.encode('$formatTagV2|${base64Encode(salt)}'));
+      final plain = aes256GcmDecrypt(
+        key: key,
+        nonce: nonce,
+        ciphertext: ciphertext,
+        tag: tag,
+        aad: aad,
+      );
+      if (plain == null) {
+        throw const BackupException(
+          'Wrong passphrase or .tooler backup file was corrupted or tampered with.',
+        );
+      }
+      return plain;
     }
 
-    return chacha20Xor(encKey, nonce, 1, ciphertext);
+    if (fmt == formatTagV1) {
+      final Uint8List salt;
+      final Uint8List nonce;
+      final Uint8List ciphertext;
+      final Uint8List storedMac;
+      try {
+        salt = base64Decode(envelope['salt'] as String);
+        nonce = base64Decode(envelope['nonce'] as String);
+        ciphertext = base64Decode(envelope['ciphertext'] as String);
+        storedMac = base64Decode(envelope['mac'] as String);
+      } catch (_) {
+        throw const BackupException('Backup encoding is corrupted.');
+      }
+
+      if (salt.length != _saltLen || nonce.length != _nonceLen || storedMac.length != 32) {
+        throw const BackupException('Backup header lengths are invalid.');
+      }
+
+      final derived = pbkdf2HmacSha256(
+        Uint8List.fromList(utf8.encode(passphrase)),
+        salt,
+        iterations,
+        64,
+      );
+      final encKey = Uint8List.sublistView(derived, 0, 32);
+      final macKey = Uint8List.sublistView(derived, 32, 64);
+
+      final macInput = BytesBuilder(copy: false)
+        ..addByte(_versionByteV1)
+        ..add(salt)
+        ..add(nonce)
+        ..add(ciphertext);
+      final expectedMac = hmacSha256(macKey, macInput.toBytes());
+
+      if (!_constantTimeEquals(expectedMac, storedMac)) {
+        throw const BackupException(
+          'Wrong passphrase or backup file was tampered with.',
+        );
+      }
+
+      return chacha20Xor(encKey, nonce, 1, ciphertext);
+    }
+
+    throw const BackupException('Unsupported backup format version.');
   }
 
   static bool _constantTimeEquals(Uint8List a, Uint8List b) {
@@ -420,6 +514,243 @@ class BackupService {
       diff |= a[i] ^ b[i];
     }
     return diff == 0;
+  }
+
+  // -------------------------------------------------------------------------
+  // FIPS 197 AES-256 + NIST SP 800-38D GCM (96-bit IV, 128-bit tag)
+  // -------------------------------------------------------------------------
+  static const List<int> _aesSbox = [
+    0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
+    0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
+    0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15,
+    0x04, 0xc7, 0x23, 0xc3, 0x18, 0x96, 0x05, 0x9a, 0x07, 0x12, 0x80, 0xe2, 0xeb, 0x27, 0xb2, 0x75,
+    0x09, 0x83, 0x2c, 0x1a, 0x1b, 0x6e, 0x5a, 0xa0, 0x52, 0x3b, 0xd6, 0xb3, 0x29, 0xe3, 0x2f, 0x84,
+    0x53, 0xd1, 0x00, 0xed, 0x20, 0xfc, 0xb1, 0x5b, 0x6a, 0xcb, 0xbe, 0x39, 0x4a, 0x4c, 0x58, 0xcf,
+    0xd0, 0xef, 0xaa, 0xfb, 0x43, 0x4d, 0x33, 0x85, 0x45, 0xf9, 0x02, 0x7f, 0x50, 0x3c, 0x9f, 0xa8,
+    0x51, 0xa3, 0x40, 0x8f, 0x92, 0x9d, 0x38, 0xf5, 0xbc, 0xb6, 0xda, 0x21, 0x10, 0xff, 0xf3, 0xd2,
+    0xcd, 0x0c, 0x13, 0xec, 0x5f, 0x97, 0x44, 0x17, 0xc4, 0xa7, 0x7e, 0x3d, 0x64, 0x5d, 0x19, 0x73,
+    0x60, 0x81, 0x4f, 0xdc, 0x22, 0x2a, 0x90, 0x88, 0x46, 0xee, 0xb8, 0x14, 0xde, 0x5e, 0x0b, 0xdb,
+    0xe0, 0x32, 0x3a, 0x0a, 0x49, 0x06, 0x24, 0x5c, 0xc2, 0xd3, 0xac, 0x62, 0x91, 0x95, 0xe4, 0x79,
+    0xe7, 0xc8, 0x37, 0x6d, 0x8d, 0xd5, 0x4e, 0xa9, 0x6c, 0x56, 0xf4, 0xea, 0x65, 0x7a, 0xae, 0x08,
+    0xba, 0x78, 0x25, 0x2e, 0x1c, 0xa6, 0xb4, 0xc6, 0xe8, 0xdd, 0x74, 0x1f, 0x4b, 0xbd, 0x8b, 0x8a,
+    0x70, 0x3e, 0xb5, 0x66, 0x48, 0x03, 0xf6, 0x0e, 0x61, 0x35, 0x57, 0xb9, 0x86, 0xc1, 0x1d, 0x9e,
+    0xe1, 0xf8, 0x98, 0x11, 0x69, 0xd9, 0x8e, 0x94, 0x9b, 0x1e, 0x87, 0xe9, 0xce, 0x55, 0x28, 0xdf,
+    0x8c, 0xa1, 0x89, 0x0d, 0xbf, 0xe6, 0x42, 0x68, 0x41, 0x99, 0x2d, 0x0f, 0xb0, 0x54, 0xbb, 0x16,
+  ];
+
+  static const List<int> _aesRcon = [0x00, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40];
+
+  static int _xtime(int x) => ((x << 1) ^ ((x & 0x80) != 0 ? 0x1B : 0x00)) & 0xFF;
+
+  static Uint8List _aes256ExpandKey(Uint8List key) {
+    final w = Uint8List(240); // 15 round keys * 16 bytes
+    w.setAll(0, key);
+    int bytesGen = 32;
+    int rconIter = 1;
+    final temp = Uint8List(4);
+    while (bytesGen < 240) {
+      for (int i = 0; i < 4; i++) {
+        temp[i] = w[bytesGen - 4 + i];
+      }
+      if (bytesGen % 32 == 0) {
+        final t = temp[0];
+        temp[0] = _aesSbox[temp[1]] ^ _aesRcon[rconIter++];
+        temp[1] = _aesSbox[temp[2]];
+        temp[2] = _aesSbox[temp[3]];
+        temp[3] = _aesSbox[t];
+      } else if (bytesGen % 32 == 16) {
+        for (int i = 0; i < 4; i++) {
+          temp[i] = _aesSbox[temp[i]];
+        }
+      }
+      for (int i = 0; i < 4; i++) {
+        w[bytesGen] = w[bytesGen - 32] ^ temp[i];
+        bytesGen++;
+      }
+    }
+    return w;
+  }
+
+  static Uint8List aes256EncryptBlock(Uint8List roundKeys, Uint8List input) {
+    final s = Uint8List.fromList(input);
+    for (int i = 0; i < 16; i++) {
+      s[i] ^= roundKeys[i];
+    }
+    for (int round = 1; round <= 14; round++) {
+      // SubBytes
+      for (int i = 0; i < 16; i++) {
+        s[i] = _aesSbox[s[i]];
+      }
+      // ShiftRows (column-major state)
+      var t = s[1];
+      s[1] = s[5];
+      s[5] = s[9];
+      s[9] = s[13];
+      s[13] = t;
+      t = s[2];
+      s[2] = s[10];
+      s[10] = t;
+      t = s[6];
+      s[6] = s[14];
+      s[14] = t;
+      t = s[15];
+      s[15] = s[11];
+      s[11] = s[7];
+      s[7] = s[3];
+      s[3] = t;
+      // MixColumns (except final round)
+      if (round < 14) {
+        for (int c = 0; c < 4; c++) {
+          final i = c * 4;
+          final a0 = s[i], a1 = s[i + 1], a2 = s[i + 2], a3 = s[i + 3];
+          final u = a0 ^ a1 ^ a2 ^ a3;
+          s[i] = a0 ^ u ^ _xtime(a0 ^ a1);
+          s[i + 1] = a1 ^ u ^ _xtime(a1 ^ a2);
+          s[i + 2] = a2 ^ u ^ _xtime(a2 ^ a3);
+          s[i + 3] = a3 ^ u ^ _xtime(a3 ^ a0);
+        }
+      }
+      // AddRoundKey
+      final rk = round * 16;
+      for (int i = 0; i < 16; i++) {
+        s[i] ^= roundKeys[rk + i];
+      }
+    }
+    return s;
+  }
+
+  static void _gf128Mul(Uint8List x, Uint8List y, Uint8List out) {
+    final z = Uint8List(16);
+    final v = Uint8List.fromList(y);
+    for (int i = 0; i < 128; i++) {
+      final bit = (x[i >> 3] >> (7 - (i & 7))) & 1;
+      if (bit == 1) {
+        for (int j = 0; j < 16; j++) {
+          z[j] ^= v[j];
+        }
+      }
+      final lsb = v[15] & 1;
+      for (int j = 15; j > 0; j--) {
+        v[j] = ((v[j] >> 1) | ((v[j - 1] & 1) << 7)) & 0xFF;
+      }
+      v[0] = (v[0] >> 1) & 0xFF;
+      if (lsb == 1) v[0] ^= 0xE1;
+    }
+    out.setAll(0, z);
+  }
+
+  static Uint8List _ghash(Uint8List h, Uint8List aad, Uint8List ciphertext) {
+    final y = Uint8List(16);
+    final tmp = Uint8List(16);
+    final block = Uint8List(16);
+
+    void absorb(Uint8List data) {
+      for (int offset = 0; offset < data.length; offset += 16) {
+        block.fillRange(0, 16, 0);
+        final end = min(offset + 16, data.length);
+        for (int i = offset; i < end; i++) {
+          block[i - offset] = data[i];
+        }
+        for (int i = 0; i < 16; i++) {
+          y[i] ^= block[i];
+        }
+        _gf128Mul(y, h, tmp);
+        y.setAll(0, tmp);
+      }
+    }
+
+    absorb(aad);
+    absorb(ciphertext);
+
+    block.fillRange(0, 16, 0);
+    final bd = ByteData.sublistView(block);
+    final aadBits = aad.length * 8;
+    final ctBits = ciphertext.length * 8;
+    bd.setUint32(0, (aadBits ~/ 0x100000000) & 0xFFFFFFFF, Endian.big);
+    bd.setUint32(4, aadBits & 0xFFFFFFFF, Endian.big);
+    bd.setUint32(8, (ctBits ~/ 0x100000000) & 0xFFFFFFFF, Endian.big);
+    bd.setUint32(12, ctBits & 0xFFFFFFFF, Endian.big);
+    for (int i = 0; i < 16; i++) {
+      y[i] ^= block[i];
+    }
+    _gf128Mul(y, h, tmp);
+    return tmp;
+  }
+
+  static Uint8List _inc32(Uint8List counter) {
+    final out = Uint8List.fromList(counter);
+    final bd = ByteData.sublistView(out);
+    final next = (bd.getUint32(12, Endian.big) + 1) & 0xFFFFFFFF;
+    bd.setUint32(12, next, Endian.big);
+    return out;
+  }
+
+  static ({Uint8List ciphertext, Uint8List tag}) aes256GcmEncrypt({
+    required Uint8List key,
+    required Uint8List nonce,
+    required Uint8List plaintext,
+    Uint8List? aad,
+  }) {
+    final rk = _aes256ExpandKey(key);
+    final h = aes256EncryptBlock(rk, Uint8List(16));
+    final j0 = Uint8List(16);
+    j0.setAll(0, nonce);
+    j0[15] = 0x01;
+
+    var ctr = _inc32(j0);
+    final ct = Uint8List(plaintext.length);
+    for (int offset = 0; offset < plaintext.length; offset += 16) {
+      final ks = aes256EncryptBlock(rk, ctr);
+      final end = min(offset + 16, plaintext.length);
+      for (int i = offset; i < end; i++) {
+        ct[i] = plaintext[i] ^ ks[i - offset];
+      }
+      ctr = _inc32(ctr);
+    }
+
+    final s = _ghash(h, aad ?? Uint8List(0), ct);
+    final encJ0 = aes256EncryptBlock(rk, j0);
+    final tag = Uint8List(16);
+    for (int i = 0; i < 16; i++) {
+      tag[i] = s[i] ^ encJ0[i];
+    }
+    return (ciphertext: ct, tag: tag);
+  }
+
+  static Uint8List? aes256GcmDecrypt({
+    required Uint8List key,
+    required Uint8List nonce,
+    required Uint8List ciphertext,
+    required Uint8List tag,
+    Uint8List? aad,
+  }) {
+    final rk = _aes256ExpandKey(key);
+    final h = aes256EncryptBlock(rk, Uint8List(16));
+    final j0 = Uint8List(16);
+    j0.setAll(0, nonce);
+    j0[15] = 0x01;
+
+    final s = _ghash(h, aad ?? Uint8List(0), ciphertext);
+    final encJ0 = aes256EncryptBlock(rk, j0);
+    final expectedTag = Uint8List(16);
+    for (int i = 0; i < 16; i++) {
+      expectedTag[i] = s[i] ^ encJ0[i];
+    }
+    if (!_constantTimeEquals(expectedTag, tag)) {
+      return null;
+    }
+
+    var ctr = _inc32(j0);
+    final pt = Uint8List(ciphertext.length);
+    for (int offset = 0; offset < ciphertext.length; offset += 16) {
+      final ks = aes256EncryptBlock(rk, ctr);
+      final end = min(offset + 16, ciphertext.length);
+      for (int i = offset; i < end; i++) {
+        pt[i] = ciphertext[i] ^ ks[i - offset];
+      }
+      ctr = _inc32(ctr);
+    }
+    return pt;
   }
 
   // -------------------------------------------------------------------------
@@ -564,7 +895,7 @@ class BackupService {
   }
 
   // -------------------------------------------------------------------------
-  // RFC 8439 ChaCha20
+  // RFC 8439 ChaCha20 (retained for V1 .tlrbak backward compatibility)
   // -------------------------------------------------------------------------
   static int _rotl32(int x, int n) =>
       ((x << n) & 0xFFFFFFFF) | ((x & 0xFFFFFFFF) >> (32 - n));

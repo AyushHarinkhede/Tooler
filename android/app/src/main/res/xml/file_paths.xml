@@ -7,5 +7,6 @@
     <cache-path name="vault_export" path="vault_export/" />
     <cache-path name="vault_share" path="vault_share/" />
     <cache-path name="vault_apk_install" path="vault_apk_install/" />
+    <cache-path name="media_capture" path="media_capture/" />
     <external-path name="external_downloads" path="Download/" />
 </paths>

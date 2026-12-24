@@ -9,6 +9,7 @@ import '../services/secure_vault_service.dart';
 import '../services/sound_service.dart';
 import '../theme/stationery_theme.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/exif_metadata_sheet.dart';
 import '../widgets_3d/secure_vault_art.dart';
 
 class VaultItemThumbnail extends StatefulWidget {
@@ -277,8 +278,21 @@ class _VaultPhotoViewerDialogState extends State<VaultPhotoViewerDialog> {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _DarkActionChip(
+                    icon: Icons.privacy_tip_outlined,
+                    label: 'EXIF',
+                    color: widget.theme.primary,
+                    onTap: () {
+                      ExifMetadataSheet.show(
+                        context: context,
+                        theme: widget.theme,
+                        initialBytes: _decodedMap[item.id],
+                        initialName: item.displayName,
+                      );
+                    },
+                  ),
+                  _DarkActionChip(
                     icon: Icons.unarchive_rounded,
-                    label: 'Unhide / Restore',
+                    label: 'Unhide',
                     color: const Color(0xFF10B981),
                     onTap: () async {
                       final nav = Navigator.of(context);
@@ -288,7 +302,7 @@ class _VaultPhotoViewerDialogState extends State<VaultPhotoViewerDialog> {
                   ),
                   _DarkActionChip(
                     icon: Icons.delete_forever_rounded,
-                    label: 'Shred Delete',
+                    label: 'Shred',
                     color: const Color(0xFFF43F5E),
                     onTap: () async {
                       final nav = Navigator.of(context);

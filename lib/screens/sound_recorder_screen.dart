@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/stationery_theme.dart';
 import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
+import '../widgets_3d/metronome_tuner_panel.dart';
 import '../widgets_3d/smooth_radial_gauge.dart';
 
 class VoiceRecordingItem {
@@ -1500,6 +1501,13 @@ class _SoundRecorderScreenState extends State<SoundRecorderScreen>
 
                   // 5. EARPHONE & PHONE AUDIO MONITOR
                   _buildEarphonePassThroughSection(),
+
+                  const SizedBox(height: 18),
+
+                  // 6. METRONOME & PITCH TUNER
+                  MetronomeTunerPanel(
+                    theme: widget.theme,
+                  ),
 
                   const SizedBox(height: 32),
                 ],

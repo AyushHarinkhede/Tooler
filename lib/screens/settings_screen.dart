@@ -798,6 +798,35 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
+  void _openBackupSheet({String initialMode = 'both'}) {
+    SoundService().playClick();
+    BackupRestoreSheet.show(
+      context: context,
+      theme: _currentTheme,
+      initialMode: initialMode,
+      onRestored: () async {
+        final storage = StorageService();
+        final restoredTheme = await storage.loadTheme();
+        final sound = await storage.loadSoundEnabled();
+        final haptics = await storage.loadHapticsEnabled();
+        SoundService().setSound(sound);
+        SoundService().setHaptics(haptics);
+        if (!mounted) return;
+        setState(() {
+          _isDark = restoredTheme.isDark;
+          _accent = restoredTheme.accentPalette;
+          _useMaterialYou = restoredTheme.useMaterialYou;
+          _soundOn = sound;
+          _hapticsOn = haptics;
+        });
+        _loadMaterialYouPalette();
+        _loadNotificationPref();
+        _loadTamperPref();
+        widget.onThemeChanged(restoredTheme.mode);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = _currentTheme;
@@ -1418,33 +1447,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   Divider(color: theme.border, height: 18),
                   BouncyTap(
                     key: const ValueKey('settings_backup_restore_btn'),
-                    onTap: () {
-                      SoundService().playClick();
-                      BackupRestoreSheet.show(
-                        context: context,
-                        theme: theme,
-                        onRestored: () async {
-                          final storage = StorageService();
-                          final restoredTheme = await storage.loadTheme();
-                          final sound = await storage.loadSoundEnabled();
-                          final haptics = await storage.loadHapticsEnabled();
-                          SoundService().setSound(sound);
-                          SoundService().setHaptics(haptics);
-                          if (!mounted) return;
-                          setState(() {
-                            _isDark = restoredTheme.isDark;
-                            _accent = restoredTheme.accentPalette;
-                            _useMaterialYou = restoredTheme.useMaterialYou;
-                            _soundOn = sound;
-                            _hapticsOn = haptics;
-                          });
-                          _loadMaterialYouPalette();
-                          _loadNotificationPref();
-                          _loadTamperPref();
-                          widget.onThemeChanged(restoredTheme.mode);
-                        },
-                      );
-                    },
+                    onTap: () => _openBackupSheet(initialMode: 'both'),
                     scaleFraction: 0.97,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1466,7 +1469,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   ),
                                 ),
                                 Text(
-                                  'Offline ChaCha20 + HMAC-SHA256 export/import',
+                                  'Offline AES-256-GCM (.tooler) + V1 compatible',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 11,
                                     color: theme.textSecondary,
@@ -1650,6 +1653,80 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 Expanded(
                                   child: Text(
                                     'Privacy Policy',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: theme.textSecondary),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Divider(color: theme.border, height: 16),
+                  InkWell(
+                    key: const ValueKey('settings_export_tooler_btn'),
+                    onTap: () => _openBackupSheet(initialMode: 'export'),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Icon(Icons.file_upload_outlined,
+                                    size: 20, color: theme.primary),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Export Encrypted Backup (.tooler)',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: theme.textSecondary),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Divider(color: theme.border, height: 16),
+                  InkWell(
+                    key: const ValueKey('settings_import_tooler_btn'),
+                    onTap: () => _openBackupSheet(initialMode: 'import'),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Icon(Icons.file_download_outlined,
+                                    size: 20, color: theme.primary),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Import / Restore Backup (.tooler)',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.plusJakartaSans(

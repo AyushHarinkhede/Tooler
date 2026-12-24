@@ -634,6 +634,14 @@ class _IllustrationPainter extends CustomPainter {
       case 'vault':
         _drawSecureFolder(canvas, w, h, p, fillAccent);
         break;
+      case 'ocr_scanner':
+      case 'ocr':
+        _drawOcrScanner(canvas, w, h, p, fillAccent);
+        break;
+      case 'color_picker':
+      case 'picker':
+        _drawColorPicker(canvas, w, h, p, fillAccent);
+        break;
       case 'settings':
       default:
         _drawSettings(canvas, w, h, p, fillAccent);
@@ -1729,6 +1737,65 @@ class _IllustrationPainter extends CustomPainter {
       ..color = isDark ? const Color(0xFF18181B) : Colors.white
       ..style = PaintingStyle.fill;
     canvas.drawCircle(Offset(w * 0.50, h * 0.58), w * 0.032, holePaint);
+  }
+
+  void _drawOcrScanner(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    // 4 corner scan brackets
+    final l = w * 0.18;
+    final r = w * 0.82;
+    final t = h * 0.20;
+    final b = h * 0.80;
+    final len = w * 0.16;
+
+    // Top-left
+    canvas.drawPath(
+      Path()..moveTo(l, t + len)..lineTo(l, t)..lineTo(l + len, t),
+      p,
+    );
+    // Top-right
+    canvas.drawPath(
+      Path()..moveTo(r - len, t)..lineTo(r, t)..lineTo(r, t + len),
+      p,
+    );
+    // Bottom-left
+    canvas.drawPath(
+      Path()..moveTo(l, b - len)..lineTo(l, b)..lineTo(l + len, b),
+      p,
+    );
+    // Bottom-right
+    canvas.drawPath(
+      Path()..moveTo(r - len, b)..lineTo(r, b)..lineTo(r, b - len),
+      p,
+    );
+
+    // Document lines inside
+    canvas.drawLine(Offset(w * 0.30, h * 0.36), Offset(w * 0.70, h * 0.36), p);
+    canvas.drawLine(Offset(w * 0.30, h * 0.64), Offset(w * 0.58, h * 0.64), p);
+
+    // Glowing horizontal scan bar
+    final bar = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.22, h * 0.47, w * 0.56, h * 0.07),
+      Radius.circular(w * 0.04),
+    );
+    canvas.drawRRect(bar, fill);
+  }
+
+  void _drawColorPicker(Canvas canvas, double w, double h, Paint p, Paint fill) {
+    // Color wheel / swatch drop circles
+    canvas.drawCircle(Offset(w * 0.36, h * 0.60), w * 0.17, fill);
+    canvas.drawCircle(Offset(w * 0.36, h * 0.60), w * 0.17, p);
+
+    final softTint = Paint()
+      ..color = fill.color.withValues(alpha: isDark ? 0.36 : 0.24)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(Offset(w * 0.62, h * 0.62), w * 0.13, softTint);
+    canvas.drawCircle(Offset(w * 0.62, h * 0.62), w * 0.13, p);
+
+    // Diagonal eyedropper pipette
+    canvas.drawLine(Offset(w * 0.46, h * 0.46), Offset(w * 0.70, h * 0.22), p);
+    canvas.drawLine(Offset(w * 0.54, h * 0.54), Offset(w * 0.78, h * 0.30), p);
+    canvas.drawCircle(Offset(w * 0.74, h * 0.26), w * 0.08, fill);
+    canvas.drawCircle(Offset(w * 0.74, h * 0.26), w * 0.08, p);
   }
 
   @override

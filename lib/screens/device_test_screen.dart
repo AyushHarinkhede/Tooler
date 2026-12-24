@@ -9,6 +9,8 @@ import '../services/device_test_service.dart';
 import '../services/sound_service.dart';
 import '../theme/stationery_theme.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/screen_dpi_aspect_card.dart';
+import '../widgets_3d/signal_meter_card.dart';
 
 /// ---------------------------------------------------------------------------
 /// TOOLER DEVICE TEST & HARDWARE DIAGNOSTICS SCREEN
@@ -853,6 +855,10 @@ class _DeviceTestScreenState extends State<DeviceTestScreen>
                     ],
                     const SizedBox(height: 12),
                     _buildSensorAuditSection(theme),
+                    const SizedBox(height: 12),
+                    ScreenDpiAspectCard(theme: theme),
+                    const SizedBox(height: 12),
+                    SignalMeterCard(theme: theme),
                   ],
                 ),
               ),

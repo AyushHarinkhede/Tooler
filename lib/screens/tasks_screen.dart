@@ -10,6 +10,7 @@ import '../services/storage_service.dart';
 import '../services/notification_service.dart';
 import '../services/widget_service.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/text_diff_dedupe_sheet.dart';
 import '../widgets_3d/tooler_character.dart';
 
 /// ---------------------------------------------------------------------------
@@ -1033,6 +1034,41 @@ class _TasksScreenState extends State<TasksScreen> with WidgetsBindingObserver {
                         ],
                       ),
                       const Spacer(),
+                      // Text Diff / Line Deduplicator Action
+                      BouncyTap(
+                        key: const ValueKey('tasks_diff_dedupe_btn'),
+                        onTap: () {
+                          SoundService().playTap();
+                          TextDiffDedupeSheet.show(
+                            context: context,
+                            theme: widget.theme,
+                            onSaveAsNote: (cleaned) {
+                              final item = TaskItem(
+                                id: DateTime.now().millisecondsSinceEpoch,
+                                text: 'Cleaned Lines Note',
+                                notes: cleaned,
+                                category: 'Ideas',
+                              );
+                              setState(() => _tasks.insert(0, item));
+                              _persistTasks();
+                            },
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: widget.theme.cardBg,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: widget.theme.border),
+                          ),
+                          child: Icon(
+                            Icons.difference_rounded,
+                            size: 18,
+                            color: widget.theme.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       // Search Toggle
                       BouncyTap(
                         onTap: () {

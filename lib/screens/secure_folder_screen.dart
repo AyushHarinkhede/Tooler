@@ -10,6 +10,7 @@ import '../services/secure_vault_service.dart';
 import '../services/sound_service.dart';
 import '../theme/stationery_theme.dart';
 import '../widgets_3d/bouncy_tap.dart';
+import '../widgets_3d/exif_metadata_sheet.dart';
 import '../widgets_3d/secure_vault_art.dart';
 import 'secure_folder_viewers.dart';
 
@@ -2124,6 +2125,18 @@ class _SecureFolderScreenState extends State<SecureFolderScreen>
                         }
                       });
                     },
+                  ),
+                  const SizedBox(width: 6),
+                  _HeaderIconBtn(
+                    key: const ValueKey('sf_exif_btn'),
+                    icon: Icons.privacy_tip_outlined,
+                    active: false,
+                    activeColor: theme.primary,
+                    theme: theme,
+                    onTap: () => ExifMetadataSheet.show(
+                      context: context,
+                      theme: theme,
+                    ),
                   ),
                   const SizedBox(width: 6),
                   _HeaderIconBtn(
