@@ -21,6 +21,7 @@ class AppWhatsNewInfo {
   final String versionName;
   final int versionCode;
   final List<String> highlights;
+  final String publishedAt;
 
   const AppWhatsNewInfo({
     required this.previousVersionName,
@@ -28,6 +29,7 @@ class AppWhatsNewInfo {
     required this.versionName,
     required this.versionCode,
     required this.highlights,
+    this.publishedAt = '',
   });
 }
 
@@ -52,14 +54,26 @@ class AppUpdateService extends ChangeNotifier {
       'tooler_pending_release_notes_code_v1';
   static const String _prefPendingNotesTextKey =
       'tooler_pending_release_notes_text_v1';
+  static const String _prefPendingPublishedCodeKey =
+      'tooler_pending_published_code_v1';
+  static const String _prefPendingPublishedTextKey =
+      'tooler_pending_published_text_v1';
+  static const String _prefAutoDownloadWifiOnlyKey =
+      'tooler_auto_download_wifi_only_v1';
 
   static const Map<int, String> _bundledReleaseNotes = {
+    43009:
+        'Home pull-to-refresh for Weather, AQI, Steps & Currency rates, safer top bar & Clock card bounce settling, Material You half-circle update progress gauge fix, post-update What\'s New notice, published date/time info, and auto-download over Wi-Fi toggle.',
     43008:
         'Smoother UI pacing & scroll animations, redesigned 5-step Welcome onboarding & Home layout, realistic Clone call dialer & message alerts, more IR Remote brand logos with tactile animations, accurate rated battery mAh telemetry, deeper Security scan & junk cleanup, and the encrypted Secure Folder vault.',
   };
 
+  static const Map<int, String> _bundledPublishedAt = {
+    43009: '25 Dec 2026, 04:22 AM IST',
+  };
+
   static const String _defaultUpgradeHighlights =
-      'Pull-to-refresh on Home for live Weather, AQI, Steps & Currency rates; safer top bar & Clock card bounce settling; Material You half-circle update progress gauge fix; and post-update What\'s New highlights.';
+      'Home pull-to-refresh for Weather, AQI, Steps & Currency rates; safer top bar & Clock card bounce settling; Material You half-circle update progress gauge fix; post-update What\'s New highlights; published date/time info; and auto-download over Wi-Fi toggle.';
 
   StreamSubscription<dynamic>? _eventSub;
   Future<bool>? _dailySyncFuture;
@@ -80,6 +94,10 @@ class AppUpdateService extends ChangeNotifier {
   int _remoteVersionCode = 0;
   String _releaseNotes = '';
   int _notesVersionCode = 0;
+  String _publishedAt = '';
+  int _publishedVersionCode = 0;
+  bool _autoDownloadWifiOnly = true;
+  bool _wifiPrefLoaded = false;
   int _localApkBytes = -1;
   String _localApkSource = '';
   bool _localUpgradeReady = false;
@@ -116,6 +134,12 @@ class AppUpdateService extends ChangeNotifier {
               _remoteVersionCode >= _currentVersionCode
           ? _releaseNotes
           : '';
+  String get publishedAt =>
+      _publishedVersionCode == _remoteVersionCode &&
+              _remoteVersionCode >= _currentVersionCode
+          ? _publishedAt
+          : '';
+  bool get autoDownloadWifiOnly => _autoDownloadWifiOnly;
   String get commitSha => _commitSha;
   String get sourceLabel => _sourceLabel;
   bool get hasCheckedRemote => _hasCheckedRemote;
@@ -129,6 +153,40 @@ class AppUpdateService extends ChangeNotifier {
       _status == AppUpdateStatus.downloading ||
       _status == AppUpdateStatus.verifying ||
       _status == AppUpdateStatus.replacing;
+
+  Future<void> loadAutoDownloadWifiPreference() async {
+    if (_wifiPrefLoaded) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.containsKey(_prefAutoDownloadWifiOnlyKey)) {
+        _autoDownloadWifiOnly =
+            prefs.getBool(_prefAutoDownloadWifiOnlyKey) ?? true;
+      } else {
+        _autoDownloadWifiOnly = true;
+      }
+      _wifiPrefLoaded = true;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> setAutoDownloadWifiOnly(bool enabled) async {
+    _autoDownloadWifiOnly = enabled;
+    _wifiPrefLoaded = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefAutoDownloadWifiOnlyKey, enabled);
+    } catch (_) {}
+  }
+
+  Future<bool> isOnUnmeteredWifi() async {
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('isOnUnmeteredWifi');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   void ensureListening() {
     if (_eventSub != null) return;
@@ -173,6 +231,11 @@ class AppUpdateService extends ChangeNotifier {
     final remCode = (event['remoteVersionCode'] as num?)?.toInt();
     if (remCode != null && remCode > 0) {
       _remoteVersionCode = remCode;
+    }
+    final pubAt = event['publishedAt'] as String?;
+    if (pubAt != null && pubAt.trim().isNotEmpty) {
+      _publishedAt = pubAt.trim();
+      if (_remoteVersionCode > 0) _publishedVersionCode = _remoteVersionCode;
     }
     final sha = event['commitSha'] as String?;
     if (sha != null && sha.isNotEmpty) _commitSha = sha;
@@ -250,6 +313,11 @@ class AppUpdateService extends ChangeNotifier {
         if (cachedRemoteCode > 0) {
           _remoteVersionCode = cachedRemoteCode;
         }
+        final cachedPublished = (info['publishedAt'] as String?)?.trim() ?? '';
+        if (cachedPublished.isNotEmpty && cachedRemoteCode > 0) {
+          _publishedAt = cachedPublished;
+          _publishedVersionCode = cachedRemoteCode;
+        }
         final cachedSha = info['commitSha'] as String? ?? '';
         if (cachedSha.isNotEmpty) _commitSha = cachedSha;
       }
@@ -274,6 +342,8 @@ class AppUpdateService extends ChangeNotifier {
         _remoteVersionCode = (meta['remoteVersionCode'] as num?)?.toInt() ?? 0;
         _notesVersionCode = _remoteVersionCode;
         _releaseNotes = (meta['releaseNotes'] as String?)?.trim() ?? '';
+        _publishedVersionCode = _remoteVersionCode;
+        _publishedAt = (meta['publishedAt'] as String?)?.trim() ?? '';
         _hasCheckedRemote =
             _remoteVersionCode > 0 || _remoteVersionName.isNotEmpty;
         final bytes = (meta['totalBytes'] as num?)?.toInt() ?? -1;
@@ -295,6 +365,9 @@ class AppUpdateService extends ChangeNotifier {
             : _hasCheckedRemote && meta['updateAvailable'] == true;
         if (_remoteVersionCode > 0 && _releaseNotes.isNotEmpty) {
           await _persistPendingReleaseNotes(_remoteVersionCode, _releaseNotes);
+        }
+        if (_remoteVersionCode > 0 && _publishedAt.isNotEmpty) {
+          await _persistPendingPublishedAt(_remoteVersionCode, _publishedAt);
         }
         if (_hasCheckedRemote) {
           await _persistSyncDay(_activeSyncDate ?? DateTime.now());
@@ -334,6 +407,15 @@ class AppUpdateService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_prefPendingNotesCodeKey, versionCode);
       await prefs.setString(_prefPendingNotesTextKey, notes.trim());
+    } catch (_) {}
+  }
+
+  Future<void> _persistPendingPublishedAt(
+      int versionCode, String publishedAt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_prefPendingPublishedCodeKey, versionCode);
+      await prefs.setString(_prefPendingPublishedTextKey, publishedAt.trim());
     } catch (_) {}
   }
 
@@ -418,6 +500,21 @@ class AppUpdateService extends ChangeNotifier {
             _defaultUpgradeHighlights;
       }
 
+      String resolvedPublished = '';
+      final int? savedPubCode = prefs.getInt(_prefPendingPublishedCodeKey);
+      final String savedPubText =
+          prefs.getString(_prefPendingPublishedTextKey)?.trim() ?? '';
+      if (savedPubCode != null &&
+          savedPubCode == _currentVersionCode &&
+          savedPubText.isNotEmpty) {
+        resolvedPublished = savedPubText;
+      } else if (_publishedVersionCode == _currentVersionCode &&
+          _publishedAt.isNotEmpty) {
+        resolvedPublished = _publishedAt;
+      } else {
+        resolvedPublished = _bundledPublishedAt[_currentVersionCode] ?? '';
+      }
+
       final highlights = parseReleaseHighlights(rawNotes);
       return AppWhatsNewInfo(
         previousVersionName: lastName,
@@ -427,6 +524,7 @@ class AppUpdateService extends ChangeNotifier {
         highlights: highlights.isNotEmpty
             ? highlights
             : parseReleaseHighlights(_defaultUpgradeHighlights),
+        publishedAt: resolvedPublished,
       );
     } catch (_) {
       return null;
@@ -443,6 +541,10 @@ class AppUpdateService extends ChangeNotifier {
       if (prefs.getInt(_prefPendingNotesCodeKey) == info.versionCode) {
         await prefs.remove(_prefPendingNotesCodeKey);
         await prefs.remove(_prefPendingNotesTextKey);
+      }
+      if (prefs.getInt(_prefPendingPublishedCodeKey) == info.versionCode) {
+        await prefs.remove(_prefPendingPublishedCodeKey);
+        await prefs.remove(_prefPendingPublishedTextKey);
       }
     } catch (_) {}
   }
@@ -698,6 +800,10 @@ class AppUpdateService extends ChangeNotifier {
     _remoteVersionCode = 0;
     _releaseNotes = '';
     _notesVersionCode = 0;
+    _publishedAt = '';
+    _publishedVersionCode = 0;
+    _autoDownloadWifiOnly = true;
+    _wifiPrefLoaded = false;
     _localApkBytes = -1;
     _localApkSource = '';
     _localUpgradeReady = false;

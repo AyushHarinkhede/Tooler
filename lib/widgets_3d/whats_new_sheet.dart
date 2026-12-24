@@ -191,7 +191,37 @@ class WhatsNewSheet extends StatelessWidget {
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (info.publishedAt.isNotEmpty) ...[
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 13.5,
+                                color: theme.textSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Published ${info.publishedAt}',
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Divider(
+                              height: 1,
+                              color: theme.border.withValues(alpha: 0.65),
+                            ),
+                          ),
+                        ],
                         for (int i = 0; i < info.highlights.length; i++) ...[
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,

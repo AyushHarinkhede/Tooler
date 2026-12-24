@@ -1,8 +1,10 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.69+43008
-# Use a single plain-text line keyed by build number for the in-app updater.
+version: 1.0.70+43009
+# Use single plain-text lines keyed by build number for the in-app updater.
+tooler_published_43009: 25 Dec 2026, 04:22 AM IST
+tooler_release_notes_43009: Home pull-to-refresh for Weather, AQI, Steps & Currency rates, safer top bar & Clock card bounce settling, Material You half-circle update progress gauge fix, post-update What's New notice, published date/time info, and auto-download over Wi-Fi toggle.
 tooler_release_notes_43008: Smoother UI pacing & scroll animations, redesigned 5-step Welcome onboarding & Home layout, realistic Clone call dialer & message alerts, more IR Remote brand logos with tactile animations, accurate rated battery mAh telemetry, deeper Security scan & junk cleanup, and the encrypted Secure Folder vault.
 
 environment:

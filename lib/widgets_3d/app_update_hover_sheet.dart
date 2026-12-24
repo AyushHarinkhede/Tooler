@@ -87,6 +87,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
   void initState() {
     super.initState();
     _service.ensureListening();
+    unawaited(_service.loadAutoDownloadWifiPreference());
     _pulseCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
@@ -422,31 +423,161 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 accentColor: accentColor,
               ),
 
-              if (_service.releaseNotes.isNotEmpty &&
+              if ((_service.releaseNotes.isNotEmpty ||
+                      _service.publishedAt.isNotEmpty) &&
                   status == AppUpdateStatus.idle) ...[
                 const SizedBox(height: 14),
-                Text(
-                  "What's new in v${_service.remoteVersionName}",
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    color: theme.text,
+                if (_service.remoteVersionName.isNotEmpty)
+                  Text(
+                    "What's new in v${_service.remoteVersionName}",
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: theme.text,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _service.releaseNotes,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: theme.textSecondary,
+                if (_service.publishedAt.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Row(
+                    key: const ValueKey<String>('update_published_line'),
+                    children: [
+                      Icon(
+                        Icons.schedule_rounded,
+                        size: 13.5,
+                        color: theme.textSecondary,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          'Published ${_service.publishedAt}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: theme.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
+                ],
+                if (_service.releaseNotes.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    _service.releaseNotes,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      height: 1.4,
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                ],
               ],
+
+              const SizedBox(height: 12),
+
+              // 4. Auto-download over Wi-Fi toggle (VANIE-style footer card)
+              _buildWifiAutoDownloadCard(theme),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildWifiAutoDownloadCard(StationeryTheme theme) {
+    final bool enabled = _service.autoDownloadWifiOnly;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey<String>('update_wifi_auto_toggle_card'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          SoundService().playClick();
+          if (SoundService().hapticsEnabled) {
+            HapticFeedback.selectionClick();
+          }
+          unawaited(_service.setAutoDownloadWifiOnly(!enabled));
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          decoration: BoxDecoration(
+            color: theme.cardBg,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: theme.border,
+              width: 1.1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: enabled
+                      ? theme.primary.withValues(alpha: 0.14)
+                      : theme.bg.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  Icons.wifi_rounded,
+                  size: 18,
+                  color: enabled ? theme.primary : theme.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Auto-download over Wi-Fi',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: theme.text,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Saves mobile data',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch(
+                key: const ValueKey<String>('update_wifi_auto_toggle'),
+                value: enabled,
+                activeThumbColor: ToolerTokens.onColor(theme.primary),
+                activeTrackColor: theme.primary,
+                inactiveThumbColor: theme.textSecondary,
+                inactiveTrackColor: theme.border.withValues(alpha: 0.65),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onChanged: (value) {
+                  SoundService().playClick();
+                  if (SoundService().hapticsEnabled) {
+                    HapticFeedback.selectionClick();
+                  }
+                  unawaited(_service.setAutoDownloadWifiOnly(value));
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

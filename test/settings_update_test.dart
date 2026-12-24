@@ -812,4 +812,145 @@ void main() {
     PedometerSensorService().dispose();
     await WeatherTelemetryService().resetFromCacheForTest();
   });
+
+  testWidgets(
+      'Update App sheet shows Published timestamp first under What\'s new and persists Auto-download over Wi-Fi toggle at the bottom',
+      (WidgetTester tester) async {
+    bool startUpdateCalled = false;
+    bool onWifi = true;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'getCurrentVersionInfo':
+          return {
+            'versionName': '1.0.69',
+            'versionCode': 43008,
+            'canInstallPackages': true,
+          };
+        case 'checkForUpdate':
+          return {
+            'ok': true,
+            'currentVersionName': '1.0.69',
+            'currentVersionCode': 43008,
+            'remoteVersionName': '1.0.70',
+            'remoteVersionCode': 43009,
+            'publishedAt': '25 Dec 2026, 04:22 AM IST',
+            'releaseNotes':
+                'Home pull-to-refresh, Material You gauge fix, and Wi-Fi toggle.',
+            'totalBytes': 54120000,
+            'updateAvailable': true,
+          };
+        case 'isOnUnmeteredWifi':
+          return onWifi;
+        case 'startUpdate':
+          startUpdateCalled = true;
+          return true;
+        default:
+          return null;
+      }
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () =>
+                    AppUpdateHoverModal.show(ctx, theme: darkTheme),
+                child: const Text('OpenUpdateSheet'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('OpenUpdateSheet'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 460));
+
+    final headingFinder = find.text("What's new in v1.0.70");
+    final publishedFinder =
+        find.byKey(const ValueKey<String>('update_published_line'));
+    final notesFinder = find.text(
+      'Home pull-to-refresh, Material You gauge fix, and Wi-Fi toggle.',
+    );
+    final wifiCardFinder =
+        find.byKey(const ValueKey<String>('update_wifi_auto_toggle_card'));
+    final wifiSwitchFinder =
+        find.byKey(const ValueKey<String>('update_wifi_auto_toggle'));
+
+    expect(headingFinder, findsOneWidget);
+    expect(publishedFinder, findsOneWidget);
+    expect(find.text('Published 25 Dec 2026, 04:22 AM IST'), findsOneWidget);
+    expect(notesFinder, findsOneWidget);
+    expect(wifiCardFinder, findsOneWidget);
+    expect(find.text('Auto-download over Wi-Fi'), findsOneWidget);
+    expect(find.text('Saves mobile data'), findsOneWidget);
+
+    // Order check: Heading -> Published line -> Release notes -> Wi-Fi toggle card
+    expect(
+      tester.getTopLeft(publishedFinder).dy,
+      greaterThan(tester.getTopLeft(headingFinder).dy),
+    );
+    expect(
+      tester.getTopLeft(notesFinder).dy,
+      greaterThan(tester.getTopLeft(publishedFinder).dy),
+    );
+    expect(
+      tester.getTopLeft(wifiCardFinder).dy,
+      greaterThan(tester.getBottomLeft(notesFinder).dy),
+    );
+
+    // Toggle defaults ON, turning it OFF persists across service resets
+    expect(tester.widget<Switch>(wifiSwitchFinder).value, isTrue);
+    await tester.ensureVisible(wifiSwitchFinder);
+    await tester.tap(wifiSwitchFinder);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.widget<Switch>(wifiSwitchFinder).value, isFalse);
+    expect(AppUpdateService().autoDownloadWifiOnly, isFalse);
+
+    // Re-open HomeScreen with Wi-Fi ON but toggle OFF -> must NOT auto-start
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    AppUpdateService().resetForTest();
+    AppUpdateHoverModal.resetForTest();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(theme: darkTheme, onThemeChanged: (_) {}),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(startUpdateCalled, isFalse);
+
+    // Reset prefs with toggle ON and unmetered Wi-Fi ON -> auto-starts update
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    SharedPreferences.setMockInitialValues({
+      'tooler_auto_download_wifi_only_v1': true,
+    });
+    AppUpdateService().resetForTest();
+    AppUpdateHoverModal.resetForTest();
+    onWifi = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(theme: darkTheme, onThemeChanged: (_) {}),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(startUpdateCalled, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
 }

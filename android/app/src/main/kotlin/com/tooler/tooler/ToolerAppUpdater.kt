@@ -15,6 +15,8 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -38,7 +40,10 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -88,6 +93,29 @@ class ToolerAppUpdater(
         internal fun shouldUseMediaStoreDownloads(sdkInt: Int): Boolean =
             sdkInt >= Build.VERSION_CODES.Q
 
+        internal fun formatIsoPublishedDate(iso: String): String {
+            val trimmed = iso.trim()
+            if (trimmed.isEmpty()) return ""
+            val patterns = listOf(
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
+            )
+            for (pattern in patterns) {
+                try {
+                    val parser = SimpleDateFormat(pattern, Locale.US).apply {
+                        timeZone = TimeZone.getTimeZone("UTC")
+                    }
+                    val parsed: Date = parser.parse(trimmed) ?: continue
+                    val out = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH).apply {
+                        timeZone = TimeZone.getDefault()
+                    }
+                    return out.format(parsed)
+                } catch (_: Exception) {
+                }
+            }
+            return trimmed
+        }
+
         internal fun parseUpdateMetadata(text: String): UpdateMetadata {
             val version = Regex("""(?m)^version:[ \t]*([^\s+]+)(?:\+(\d+))?""").find(text)
                 ?: return UpdateMetadata()
@@ -96,11 +124,20 @@ class ToolerAppUpdater(
                 text.lineSequence().firstOrNull { it.startsWith("tooler_release_notes_$code:") }
                     ?.substringAfter(':')?.trim()?.take(500).orEmpty()
             } else ""
-            return UpdateMetadata(version.groupValues[1], code, notes)
+            val publishedAt = if (code > 0) {
+                text.lineSequence().firstOrNull { it.startsWith("tooler_published_$code:") }
+                    ?.substringAfter(':')?.trim()?.take(120).orEmpty()
+            } else ""
+            return UpdateMetadata(version.groupValues[1], code, notes, publishedAt)
         }
     }
 
-    internal data class UpdateMetadata(val name: String = "", val code: Long = 0, val notes: String = "")
+    internal data class UpdateMetadata(
+        val name: String = "",
+        val code: Long = 0,
+        val notes: String = "",
+        val publishedAt: String = ""
+    )
 
     private data class ApkSource(
         val url: String,
@@ -110,7 +147,8 @@ class ToolerAppUpdater(
         val commitSha: String,
         val sourceLabel: String,
         val candidateUrls: List<String> = emptyList(),
-        val releaseNotes: String = ""
+        val releaseNotes: String = "",
+        val publishedAt: String = ""
     )
 
     private var activityRef: WeakReference<Activity>? = activity?.let { WeakReference(it) }
@@ -383,6 +421,7 @@ class ToolerAppUpdater(
             "remoteVersionName" to (source?.versionName ?: ""),
             "remoteVersionCode" to (source?.versionCode ?: 0L),
             "commitSha" to (source?.commitSha ?: ""),
+            "publishedAt" to (source?.publishedAt ?: ""),
             "sourceLabel" to (source?.sourceLabel ?: "Official Build"),
             "savedFilesLocation" to savedFilesLocation,
             "message" to sanitizeUserError(message, message),
@@ -393,6 +432,22 @@ class ToolerAppUpdater(
                 sink.success(payload)
             } catch (_: Exception) {
             }
+        }
+    }
+
+    fun isOnUnmeteredWifi(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val activeNetwork = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
+            val isWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            val notMetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+                !cm.isActiveNetworkMetered
+            isWifi && hasInternet && notMetered
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -411,6 +466,7 @@ class ToolerAppUpdater(
             "remoteVersionName" to (cached?.versionName ?: (readyLocal?.versionName ?: "")),
             "remoteVersionCode" to (cached?.versionCode ?: (readyLocal?.versionCode ?: 0L)),
             "remoteTotalBytes" to (cached?.totalBytes ?: (readyLocal?.file?.length() ?: -1L)),
+            "publishedAt" to (cached?.publishedAt ?: ""),
             "localApkBytes" to localBytes,
             "localApkSource" to localSource,
             "savedFilesLocation" to savedLoc,
@@ -778,6 +834,7 @@ class ToolerAppUpdater(
             "remoteVersionName" to (src?.versionName ?: ""),
             "remoteVersionCode" to (src?.versionCode ?: 0L),
             "releaseNotes" to (src?.releaseNotes ?: ""),
+            "publishedAt" to (src?.publishedAt ?: ""),
             "totalBytes" to (src?.totalBytes ?: -1L),
             "localApkBytes" to localBytes,
             "localApkSource" to localSource,
@@ -1424,14 +1481,16 @@ class ToolerAppUpdater(
         // Phase 1 (Parallel): Fetch main commit SHA + check GitHub Releases concurrently
         var fullSha = ""
         var shortShaFromMain = ""
+        var commitPublishedAt = ""
         var releaseCandidate: ApkSource? = null
         val phase1 = CountDownLatch(2)
 
         thread(name = "ToolerCheckCommit", isDaemon = true) {
             try {
-                val pair = fetchLatestMainCommitSha()
-                fullSha = pair.first
-                shortShaFromMain = pair.second
+                val triple = fetchLatestMainCommitSha()
+                fullSha = triple.first
+                shortShaFromMain = triple.second
+                commitPublishedAt = triple.third
             } finally {
                 phase1.countDown()
             }
@@ -1496,7 +1555,8 @@ class ToolerAppUpdater(
         }
         try { phase2.await(10, TimeUnit.SECONDS) } catch (_: Exception) {}
 
-        val (pubName, pubCode, notes) = metadata
+        val (pubName, pubCode, notes, pubPublishedAt) = metadata
+        val resolvedPublishedAt = pubPublishedAt.ifBlank { commitPublishedAt }
         val authoritativeSize = when {
             treeBlobSize > 65536L -> treeBlobSize
             contentsSize > 65536L -> contentsSize
@@ -1526,6 +1586,7 @@ class ToolerAppUpdater(
                 versionName = pubName,
                 versionCode = pubCode,
                 releaseNotes = notes,
+                publishedAt = resolvedPublishedAt,
                 commitSha = commitSha,
                 sourceLabel = "Official Build",
                 candidateUrls = fallbackList
@@ -1537,7 +1598,8 @@ class ToolerAppUpdater(
         if (rel != null) {
             return rel.copy(
                 versionName = rel.versionName.ifBlank { pubName },
-                versionCode = if (pubCode > 0L) pubCode else rel.versionCode
+                versionCode = if (pubCode > 0L) pubCode else rel.versionCode,
+                publishedAt = rel.publishedAt.ifBlank { resolvedPublishedAt }
             )
         }
 
@@ -1549,6 +1611,7 @@ class ToolerAppUpdater(
                 totalBytes = releaseSize,
                 versionName = pubName,
                 versionCode = pubCode,
+                publishedAt = resolvedPublishedAt,
                 commitSha = "",
                 sourceLabel = "Release Channel",
                 candidateUrls = listOf(RELEASE_DIRECT_FALLBACK_URL)
@@ -1557,7 +1620,7 @@ class ToolerAppUpdater(
         return null
     }
 
-    private fun fetchLatestMainCommitSha(): Pair<String, String> {
+    private fun fetchLatestMainCommitSha(): Triple<String, String, String> {
         return try {
             val conn = openWithRedirects(
                 appendCacheBuster(MAIN_COMMIT_API_URL),
@@ -1570,15 +1633,19 @@ class ToolerAppUpdater(
                     val obj = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                     val fullSha = obj.optString("sha", "").trim()
                     val shortSha = if (fullSha.length >= 7) fullSha.substring(0, 7) else ""
-                    fullSha to shortSha
+                    val rawDate = obj.optJSONObject("commit")
+                        ?.optJSONObject("committer")
+                        ?.optString("date", "")
+                        .orEmpty()
+                    Triple(fullSha, shortSha, formatIsoPublishedDate(rawDate))
                 } else {
-                    "" to ""
+                    Triple("", "", "")
                 }
             } finally {
                 conn.disconnect()
             }
         } catch (_: Exception) {
-            "" to ""
+            Triple("", "", "")
         }
     }
 

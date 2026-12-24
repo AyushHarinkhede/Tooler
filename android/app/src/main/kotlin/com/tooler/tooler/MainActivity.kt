@@ -2274,6 +2274,9 @@ open class MainActivity : FlutterActivity() {
                 "canInstallUnknownPackages" -> {
                     result.success(updater.canInstallUnknownPackages())
                 }
+                "isOnUnmeteredWifi" -> {
+                    result.success(updater.isOnUnmeteredWifi())
+                }
                 "openInstallPermissionSettings" -> {
                     result.success(updater.openInstallPermissionSettings())
                 }

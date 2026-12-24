@@ -296,10 +296,18 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
     }
 
-    final bool hasNewUpdate = await AppUpdateService().syncOncePerDayIfNeeded();
+    final updateService = AppUpdateService();
+    await updateService.loadAutoDownloadWifiPreference();
+    final bool hasNewUpdate = await updateService.syncOncePerDayIfNeeded();
     if (!hasNewUpdate || !mounted) return;
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) return;
+    if (updateService.autoDownloadWifiOnly &&
+        !updateService.isBusy &&
+        await updateService.isOnUnmeteredWifi()) {
+      unawaited(updateService.startUpdate());
+    }
+    if (!mounted) return;
     _isRouteVisible = false;
     _syncHomeBackgroundActivity();
     try {
