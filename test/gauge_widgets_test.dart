@@ -676,6 +676,59 @@ void main() {
     expect(HSVColor.fromColor(midPx).saturation, greaterThan(0.50));
   });
 
+  test('SmoothRadialBarPainter renders track, arc, and benchmark dot for fully saturated Material You colors (HSV sat=1.0)', () async {
+    const materialYouTeal = Color(0xFF00AC9D); // Exact sat=1.0 dynamic color
+    final startFaded = materialYouTeal.withValues(alpha: 0.85);
+    const saturatedCyan = Color(0xFF00E5FF);
+
+    // Same RGB with differing alpha and distinct sat=1.0 endpoints must never throw
+    final sameRgbStops =
+        buildVividGaugeGradientColors(startFaded, materialYouTeal, steps: 7);
+    expect(sameRgbStops.length, 7);
+    expect(sameRgbStops.first.a, closeTo(0.85, 0.02));
+    expect(sameRgbStops.last.a, closeTo(1.0, 0.02));
+
+    final dualSatStops =
+        buildVividGaugeGradientColors(materialYouTeal, saturatedCyan, steps: 7);
+    expect(dualSatStops.length, 7);
+
+    const double size = 242.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final painter = SmoothRadialBarPainter(
+      progress: 0.12,
+      gaugeColor: materialYouTeal,
+      primaryColor: startFaded,
+      trackColor: const Color(0xFF3F4847),
+      endBenchmarkColor: const Color(0xFF10B981),
+      strokeWidth: 13.0,
+    );
+    painter.paint(canvas, const Size(size, size));
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(size.toInt(), size.toInt());
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    expect(byteData, isNotNull);
+
+    Color pixelAtAngle(double deg) {
+      final double rad = deg * math.pi / 180.0;
+      const double radius = (size / 2.0) - 18.0;
+      final int x = ((size / 2.0) + radius * math.cos(rad)).round().clamp(0, size.toInt() - 1);
+      final int y = ((size / 2.0) + radius * math.sin(rad)).round().clamp(0, size.toInt() - 1);
+      final int offset = (y * size.toInt() + x) * 4;
+      return Color.fromARGB(
+        byteData!.getUint8(offset + 3),
+        byteData.getUint8(offset),
+        byteData.getUint8(offset + 1),
+        byteData.getUint8(offset + 2),
+      );
+    }
+
+    // Active arc near 155°, empty track at 270°, and 100% benchmark dot at 400° must all be painted
+    expect((pixelAtAngle(155.0).a * 255).round(), greaterThan(180));
+    expect((pixelAtAngle(270.0).a * 255).round(), greaterThan(120));
+    expect((pixelAtAngle(400.0).a * 255).round(), greaterThan(120));
+  });
+
   test('SecurityBorderWavePainter paints zero at idle, multi-color inside+outside border during scan, and red inside+outside border during finish', () async {
     const double width = 360.0;
     const double height = 304.0;

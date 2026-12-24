@@ -14,10 +14,12 @@ import '../services/widget_service.dart';
 import '../services/sos_service.dart';
 import '../services/tooler_input_service.dart';
 import '../services/app_update_service.dart';
+import '../services/currency_rate_service.dart';
 import '../utils/calculator_math.dart';
 import '../utils/unit_search_converter.dart';
 import '../widgets_3d/app_update_hover_sheet.dart';
 import '../widgets_3d/customize_home_sheet.dart';
+import '../widgets_3d/whats_new_sheet.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
 import '../widgets_3d/tooler_character.dart';
@@ -100,8 +102,10 @@ class _HomeScreenState extends State<HomeScreen>
   late final Animation<Offset> _headerSlideAnim;
   late final Animation<double> _headerFadeAnim;
   bool _isHeaderVisible = true;
+  bool _sawTopOverscroll = false;
   double _upwardSwipeAccum = 0.0;
   double _downwardSwipeAccum = 0.0;
+  Future<void>? _homeRefreshFuture;
 
   static const List<String> _defaultToolOrder = [
     'calc',
@@ -230,6 +234,7 @@ class _HomeScreenState extends State<HomeScreen>
       reverseCurve: Curves.easeIn,
     );
     WeatherTelemetryService().init();
+    CurrencyRateService().init();
     PedometerSensorService().initialize();
     SosService().syncOnceIfNeeded();
     _stepSub = PedometerSensorService().stepStream.listen((_) {
@@ -268,6 +273,29 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _checkDailyAppUpdate() async {
+    final whatsNew = await AppUpdateService().checkForPostUpdateWhatsNew();
+    if (!mounted) return;
+    if (whatsNew != null) {
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+      _isRouteVisible = false;
+      _syncHomeBackgroundActivity();
+      try {
+        await WhatsNewSheet.show(
+          context,
+          theme: widget.theme,
+          info: whatsNew,
+        );
+      } finally {
+        await AppUpdateService().acknowledgeWhatsNew(whatsNew);
+        if (mounted) {
+          _isRouteVisible = true;
+          _syncHomeBackgroundActivity();
+        }
+      }
+      if (!mounted) return;
+    }
+
     final bool hasNewUpdate = await AppUpdateService().syncOncePerDayIfNeeded();
     if (!hasNewUpdate || !mounted) return;
     final route = ModalRoute.of(context);
@@ -411,6 +439,74 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  Future<void> _refreshHomeData() {
+    final existing = _homeRefreshFuture;
+    if (existing != null) return existing;
+    final future = _runHomeRefresh();
+    _homeRefreshFuture = future;
+    future.whenComplete(() {
+      if (identical(_homeRefreshFuture, future)) {
+        _homeRefreshFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _runHomeRefresh() async {
+    if (!mounted) return;
+    _upwardSwipeAccum = 0.0;
+    _downwardSwipeAccum = 0.0;
+    _sawTopOverscroll = false;
+    _stopAutoScroll();
+    if (_draggingToolId != null || _enableGridSlideAnim) {
+      setState(() {
+        _draggingToolId = null;
+        _enableGridSlideAnim = false;
+      });
+    }
+    _setHeaderVisible(true);
+    if (SoundService().hapticsEnabled) {
+      HapticFeedback.lightImpact();
+    }
+
+    await Future.wait([
+      WeatherTelemetryService()
+          .fetchTelemetry(force: true)
+          .timeout(const Duration(seconds: 8), onTimeout: () {}),
+      PedometerSensorService()
+          .refreshLiveTelemetry()
+          .then((_) => PedometerSensorService().checkDayRollover())
+          .timeout(const Duration(seconds: 5), onTimeout: () {}),
+      CurrencyRateService()
+          .refreshLiveRates(force: true)
+          .timeout(const Duration(seconds: 8), onTimeout: () => false),
+      _loadToolOrder().timeout(const Duration(seconds: 3), onTimeout: () {}),
+      AppUpdateService()
+          .checkForUpdate(fetchRemote: false)
+          .timeout(const Duration(seconds: 3), onTimeout: () {}),
+    ]);
+
+    if (mounted && widget.theme.useMaterialYou) {
+      try {
+        final refreshedTheme = await StorageService()
+            .loadTheme()
+            .timeout(const Duration(seconds: 2));
+        if (mounted &&
+            (refreshedTheme.primary != widget.theme.primary ||
+                refreshedTheme.bg != widget.theme.bg ||
+                refreshedTheme.border != widget.theme.border)) {
+          widget.onThemeChanged(refreshedTheme.mode);
+        }
+      } catch (_) {}
+    }
+
+    if (mounted) {
+      _clockNotifier.value = DateTime.now();
+      _stepTickNotifier.value++;
+      _syncHeroAnimation();
+    }
+  }
+
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification) {
@@ -419,6 +515,19 @@ class _HomeScreenState extends State<HomeScreen>
         _isScrollingActive = true;
         _syncHeroAnimation();
       }
+      if (notification.metrics.pixels <= 16.0) {
+        _upwardSwipeAccum = 0.0;
+        _downwardSwipeAccum = 0.0;
+        _setHeaderVisible(true);
+      }
+    } else if (notification is OverscrollNotification) {
+      if (notification.metrics.pixels <= notification.metrics.minScrollExtent + 16.0 ||
+          notification.overscroll < 0.0) {
+        _sawTopOverscroll = true;
+        _upwardSwipeAccum = 0.0;
+        _downwardSwipeAccum = 0.0;
+        _setHeaderVisible(true);
+      }
     } else if (notification is ScrollEndNotification) {
       _scrollIdleResumeTimer?.cancel();
       _scrollIdleResumeTimer = Timer(const Duration(milliseconds: 140), () {
@@ -426,11 +535,21 @@ class _HomeScreenState extends State<HomeScreen>
         _isScrollingActive = false;
         _syncHeroAnimation();
       });
+      _sawTopOverscroll = false;
+      if (notification.metrics.pixels <= _hideAfterPixelsFromTop) {
+        _upwardSwipeAccum = 0.0;
+        _downwardSwipeAccum = 0.0;
+        _setHeaderVisible(true);
+      }
     }
     if (notification is ScrollUpdateNotification) {
       final metrics = notification.metrics;
       final double pixels = metrics.pixels;
       final double delta = notification.scrollDelta ?? 0.0;
+
+      if (pixels < -1.0) {
+        _sawTopOverscroll = true;
+      }
 
       if (pixels <= 16.0) {
         _upwardSwipeAccum = 0.0;
@@ -442,6 +561,17 @@ class _HomeScreenState extends State<HomeScreen>
       if (delta.abs() < 0.4) return false;
 
       if (delta > 0.0) {
+        // Ignore passive elastic rebound after fast-scrolling into top overscroll
+        // so the top bar never accidentally hides while settling at the top.
+        if (_sawTopOverscroll && notification.dragDetails == null) {
+          _upwardSwipeAccum = 0.0;
+          _setHeaderVisible(true);
+          return false;
+        }
+        if (notification.dragDetails != null &&
+            pixels > _hideAfterPixelsFromTop) {
+          _sawTopOverscroll = false;
+        }
         // User scrolls content UP (pixels increasing): require a bit of extra
         // travel after leaving top before smoothly sliding the header up & out.
         _downwardSwipeAccum = 0.0;
@@ -3016,7 +3146,8 @@ class _HomeScreenState extends State<HomeScreen>
     final theme = widget.theme;
     final isDark = theme.isDark;
     final mqPadding = MediaQuery.paddingOf(context);
-    final double topInset = mqPadding.top;
+    final mqViewPadding = MediaQuery.viewPaddingOf(context);
+    final double topInset = math.max(mqPadding.top, mqViewPadding.top);
     final double bottomInset = mqPadding.bottom;
 
     return GestureDetector(
@@ -3035,44 +3166,53 @@ class _HomeScreenState extends State<HomeScreen>
             Positioned.fill(
               child: NotificationListener<ScrollNotification>(
                 onNotification: _handleScrollNotification,
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(
-                      decelerationRate: ScrollDecelerationRate.normal,
+                child: RefreshIndicator(
+                  key: const ValueKey<String>('home_pull_to_refresh'),
+                  onRefresh: _refreshHomeData,
+                  color: theme.primary,
+                  backgroundColor: theme.cardBg,
+                  strokeWidth: 2.5,
+                  edgeOffset: topInset + 58.0,
+                  displacement: 28.0,
+                  child: SingleChildScrollView(
+                    controller: _scrollController,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(
+                        decelerationRate: ScrollDecelerationRate.normal,
+                      ),
                     ),
-                  ),
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    topInset + 82.0,
-                    20,
-                    bottomInset + 40.0,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
-                      RepaintBoundary(
-                        child: _buildHeroBanner(isDark),
-                      ),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      topInset + 86.0,
+                      20,
+                      bottomInset + 40.0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
+                        RepaintBoundary(
+                          child: _buildHeroBanner(isDark),
+                        ),
 
-                      // A.5 Pinned & Recently Used quick-launch strip (hidden on fresh install / during search)
-                      if (_searchQuery.isEmpty) _buildPinnedAndRecentStrip(isDark),
+                        // A.5 Pinned & Recently Used quick-launch strip (hidden on fresh install / during search)
+                        if (_searchQuery.isEmpty) _buildPinnedAndRecentStrip(isDark),
 
-                      // A.6 Tool Packs / Category Filter Chips (works alongside search)
-                      _buildToolPackChips(isDark),
+                        // A.6 Tool Packs / Category Filter Chips (works alongside search)
+                        _buildToolPackChips(isDark),
 
-                      const SizedBox(height: 10),
+                        const SizedBox(height: 10),
 
-                      // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
-                      RepaintBoundary(
-                        child: _buildToolsGrid(isDark),
-                      ),
+                        // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
+                        RepaintBoundary(
+                          child: _buildToolsGrid(isDark),
+                        ),
 
-                      const SizedBox(height: 12),
-                    ],
+                        const SizedBox(height: 12),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -3264,8 +3404,9 @@ class _HomeScreenState extends State<HomeScreen>
     final theme = widget.theme;
 
     return Container(
+      key: const ValueKey<String>('home_hero_clock_card'),
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
       decoration: BoxDecoration(
         color: theme.lavenderCard,
         borderRadius: BorderRadius.circular(24),
@@ -3648,6 +3789,81 @@ class _HomeScreenState extends State<HomeScreen>
                         },
                       ),
                     ),
+                    const SizedBox(height: 5),
+
+                    // 5. Live Currency Value Pill Row (Synced with CurrencyRateService & pull-to-refresh)
+                    AnimatedBuilder(
+                      animation: CurrencyRateService(),
+                      builder: (context, _) {
+                        final fx = CurrencyRateService();
+                        final double usdToInr = fx.rateFor('USD', 'INR');
+                        return FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: BouncyTap(
+                            key: const ValueKey<String>('home_currency_pill'),
+                            onTap: () {
+                              SoundService().playTap();
+                              final currencyTool = _tools.firstWhere(
+                                (t) => t['id'] == 'currency',
+                                orElse: () => {},
+                              );
+                              if (currencyTool.isNotEmpty) {
+                                _openTool(currencyTool);
+                              }
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? const Color(0xFF1E1E22)
+                                    : Colors.white.withValues(alpha: 0.85),
+                                borderRadius: BorderRadius.circular(10),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color:
+                                        Colors.black.withValues(alpha: 0.03),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 1),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.currency_exchange_rounded,
+                                    size: 13,
+                                    color: theme.primary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '\$1 = ₹${usdToInr.toStringAsFixed(2)}',
+                                    style: GoogleFonts.jetBrainsMono(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                  if (fx.isFetching) ...[
+                                    const SizedBox(width: 5),
+                                    SizedBox(
+                                      width: 8,
+                                      height: 8,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1.2,
+                                        color: theme.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -3678,7 +3894,7 @@ class _HomeScreenState extends State<HomeScreen>
             ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 11),
 
           // Enhanced Clean Search Bar (Image 2 style)
           AnimatedContainer(

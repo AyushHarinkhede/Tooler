@@ -15,6 +15,7 @@ import 'package:tooler/widgets_3d/app_update_hover_sheet.dart';
 import 'package:tooler/widgets_3d/smooth_radial_gauge.dart';
 import 'package:tooler/widgets_3d/tooler_hover_sheet.dart';
 import 'package:tooler/widgets_3d/tooler_svg_icons.dart';
+import 'package:tooler/widgets_3d/whats_new_sheet.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -614,5 +615,201 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets(
+      'AppUpdateHoverModal renders half-circle gauge cleanly under Material You (sat=1.0) and manual Blush Rose palettes',
+      (WidgetTester tester) async {
+    const materialYouTeal = Color(0xFF00AC9D);
+    final materialYouTheme = StationeryTheme.custom(
+      isDark: true,
+      useMaterialYou: true,
+      materialYouPalette: const MaterialYouPalette(
+        bg: Color(0xFF0A1110),
+        cardBg: Color(0xFF131D1C),
+        border: Color(0xFF23302F),
+        text: Color(0xFFEAF2F1),
+        textSecondary: Color(0xFF8FA3A1),
+        primary: materialYouTeal,
+        primaryDark: Color(0xFF5EEAD4),
+        secondary: Color(0xFF80CBC4),
+        accent: Color(0xFFA7F3D0),
+        swatch: materialYouTeal,
+        lavenderCard: Color(0xFF112120),
+        lavenderBubble: Color(0x3300AC9D),
+        characterBg: Color(0xFF112120),
+        isNativeSupported: true,
+      ),
+    );
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      if (call.method == 'getCurrentVersionInfo') {
+        return {
+          'versionName': '1.0.68',
+          'versionCode': 43007,
+          'canInstallPackages': true,
+        };
+      }
+      if (call.method == 'checkForUpdate') {
+        return {
+          'ok': true,
+          'currentVersionName': '1.0.68',
+          'currentVersionCode': 43007,
+          'remoteVersionName': '1.0.69',
+          'remoteVersionCode': 43008,
+          'totalBytes': 53950000,
+          'updateAvailable': true,
+        };
+      }
+      return null;
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final List<FlutterErrorDetails> errors = [];
+    final prevOnError = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    addTearDown(() => FlutterError.onError = prevOnError);
+
+    for (final testTheme in [materialYouTheme, darkTheme]) {
+      errors.clear();
+      AppUpdateService().resetForTest();
+      AppUpdateHoverModal.resetForTest();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () =>
+                      AppUpdateHoverModal.show(ctx, theme: testTheme),
+                  child: const Text('OpenGauge'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('OpenGauge'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 460));
+
+      await emitUpdaterEvent(tester, {
+        'status': 'downloading',
+        'progress': 0.12,
+        'receivedBytes': 6690000,
+        'totalBytes': 53950000,
+        'speedBytesPerSec': 486000,
+        'etaSeconds': 90,
+        'message': 'Downloading update package...',
+      });
+
+      final gaugeFinder =
+          find.byKey(const ValueKey<String>('update_half_circle_progress'));
+      expect(gaugeFinder, findsOneWidget);
+      final gauge = tester.widget<SmoothRadialGauge>(gaugeFinder);
+      expect(gauge.gaugeColor, testTheme.primary);
+      expect(find.text('12%'), findsOneWidget);
+      expect(find.text('Downloading'), findsOneWidget);
+      expect(find.text('Sync'), findsOneWidget);
+      expect(find.text('Download'), findsOneWidget);
+      expect(find.text('Verify'), findsOneWidget);
+      expect(find.text('Install'), findsOneWidget);
+      expect(errors, isEmpty);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
+  });
+
+  testWidgets(
+      'Post-update What\'s New notice triggers once after version upgrade and stays dismissed',
+      (WidgetTester tester) async {
+    WhatsNewSheet.resetForTest();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      if (call.method == 'getCurrentVersionInfo') {
+        return {
+          'versionName': '1.0.69',
+          'versionCode': 43008,
+          'canInstallPackages': true,
+        };
+      }
+      if (call.method == 'checkForUpdate') {
+        return {
+          'ok': true,
+          'currentVersionName': '1.0.69',
+          'currentVersionCode': 43008,
+          'remoteVersionName': '1.0.69',
+          'remoteVersionCode': 43008,
+          'updateAvailable': false,
+        };
+      }
+      return null;
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    // Simulate user previously having version 1.0.68+43007 acknowledged
+    SharedPreferences.setMockInitialValues({
+      'tooler_last_seen_version_name_v1': '1.0.68',
+      'tooler_last_seen_version_code_v1': 43007,
+      'tooler_pending_release_notes_code_v1': 43008,
+      'tooler_pending_release_notes_text_v1':
+          'Pull-to-refresh on Home; Material You update gauge fix; Safer top settling.',
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.byKey(const ValueKey<String>('whats_new_sheet')), findsOneWidget);
+    expect(find.text("What's New"), findsOneWidget);
+    expect(find.text('v1.0.68 → v1.0.69'), findsOneWidget);
+    expect(find.text('Pull-to-refresh on Home'), findsOneWidget);
+    expect(find.text('Material You update gauge fix'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('whats_new_dismiss_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byKey(const ValueKey<String>('whats_new_sheet')), findsNothing);
+
+    // Re-mounting HomeScreen on the same version must NOT re-trigger What's New
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    AppUpdateService().resetForTest();
+    WhatsNewSheet.resetForTest();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byKey(const ValueKey<String>('whats_new_sheet')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
   });
 }

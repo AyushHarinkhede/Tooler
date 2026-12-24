@@ -471,6 +471,15 @@ List<Color> buildVividGaugeGradientColors(
     return <Color>[start, end];
   }
 
+  // When both endpoints share identical RGB (e.g., alpha-faded primary -> primary),
+  // interpolate directly so HSV saturation clamping or hue drift never occurs.
+  if ((start.toARGB32() & 0x00FFFFFF) == (end.toARGB32() & 0x00FFFFFF)) {
+    return List<Color>.generate(
+      steps,
+      (i) => Color.lerp(start, end, i / (steps - 1))!,
+    );
+  }
+
   final HSVColor hsvA = HSVColor.fromColor(start);
   final HSVColor hsvB = HSVColor.fromColor(end);
 
@@ -486,6 +495,12 @@ List<Color> buildVividGaugeGradientColors(
   if (deltaHue > 180.0) deltaHue -= 360.0;
   if (deltaHue < -180.0) deltaHue += 360.0;
 
+  final double minSat =
+      math.min(hsvA.saturation, hsvB.saturation).clamp(0.0, 1.0);
+  final double maxSat =
+      math.max(0.94, math.max(hsvA.saturation, hsvB.saturation))
+          .clamp(minSat, 1.0);
+
   return List<Color>.generate(steps, (i) {
     final double t = i / (steps - 1);
     if (i == 0) return start;
@@ -498,13 +513,13 @@ List<Color> buildVividGaugeGradientColors(
     final double midLift = math.sin(math.pi * t);
     final double baseSat =
         hsvA.saturation + (hsvB.saturation - hsvA.saturation) * t;
-    final double sat =
-        (baseSat + midLift * 0.14).clamp(math.min(hsvA.saturation, hsvB.saturation), 0.94);
+    final double sat = (baseSat + midLift * 0.14).clamp(minSat, maxSat);
 
     final double baseVal = hsvA.value + (hsvB.value - hsvA.value) * t;
     final double val = (baseVal + midLift * 0.05).clamp(0.0, 1.0);
+    final double alpha = (start.a + (end.a - start.a) * t).clamp(0.0, 1.0);
 
-    return HSVColor.fromAHSV(1.0, normalizedHue, sat, val).toColor();
+    return HSVColor.fromAHSV(alpha, normalizedHue, sat, val).toColor();
   });
 }
 

@@ -1,11 +1,9 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/stationery_theme.dart';
+import '../services/currency_rate_service.dart';
 import '../services/tooler_input_service.dart';
 import '../theme/notebook_painter.dart';
 import '../services/sound_service.dart';
@@ -89,50 +87,15 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
   String _toCurrency = 'INR';
   double _convertedAmount = 0.0;
 
-  // Real-time exchange rates relative to 1 USD (with default fallback values)
-  final Map<String, double> _rates = {
-    'USD': 1.0,
-    'INR': 84.38,
-    'EUR': 0.95,
-    'GBP': 0.79,
-    'JPY': 154.60,
-    'AED': 3.67,
-    'SAR': 3.75,
-    'CAD': 1.40,
-    'AUD': 1.54,
-    'CHF': 0.88,
-    'SGD': 1.34,
-    'CNY': 7.24,
-    'NZD': 1.70,
-    'KWD': 0.31,
-    'QAR': 3.64,
-    'OMR': 0.38,
-    'BHD': 0.38,
-    'KRW': 1395.0,
-    'BRL': 5.75,
-    'TRY': 34.40,
-    'RUB': 98.20,
-    'ZAR': 18.10,
-    'THB': 34.80,
-    'MYR': 4.46,
-    'IDR': 15850.0,
-    'PKR': 278.20,
-    'BDT': 119.50,
-    'PHP': 58.70,
-    'VND': 25380.0,
-    'EGP': 49.30,
-    'MXN': 20.40,
-    'HKD': 7.78,
-  };
-
-  bool _isFetchingRates = false;
-  DateTime? _lastSyncTime;
-  String _lastUpdatedText = 'Default rates';
+  final CurrencyRateService _fxService = CurrencyRateService();
+  Map<String, double> get _rates => _fxService.rates;
+  bool get _isFetchingRates => _fxService.isFetching;
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
+    _fxService.addListener(_onFxServiceUpdated);
     _loadCachedExchangeRates().then((_) {
       _calculate();
       // If internet/data is active, automatically fetch real-time rates
@@ -140,8 +103,14 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
     });
   }
 
+  void _onFxServiceUpdated() {
+    if (!mounted) return;
+    _calculate();
+  }
+
   @override
   void dispose() {
+    _fxService.removeListener(_onFxServiceUpdated);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     _amountFocus.dispose();
     _amountCtrl.dispose();
@@ -163,129 +132,54 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
 
   // --- PERSISTENCE: LOAD CACHED RATES ---
   Future<void> _loadCachedExchangeRates() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final cachedStr = prefs.getString('tooler_cached_fx_rates');
-      final cachedTime = prefs.getString('tooler_cached_fx_time');
-      final cachedIso = prefs.getString('tooler_cached_fx_iso');
-
-      if (cachedStr != null && cachedStr.isNotEmpty) {
-        final Map<String, dynamic> decoded = jsonDecode(cachedStr);
-        final map = <String, double>{};
-        decoded.forEach((k, v) {
-          if (v is num) map[k] = v.toDouble();
-        });
-        if (mounted) {
-          setState(() {
-            _rates.addAll(map);
-            if (cachedIso != null) {
-              _lastSyncTime = DateTime.tryParse(cachedIso);
-            } else if (cachedTime != null) {
-              try {
-                _lastSyncTime = DateFormat('dd MMM yyyy, hh:mm a').parse(cachedTime);
-              } catch (_) {}
-            }
-            if (cachedTime != null) {
-              _lastUpdatedText = cachedTime;
-            }
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint("Error loading cached rates: $e");
-    }
+    await _fxService.loadCachedRates();
   }
 
   // --- REAL-TIME EXCHANGE RATES API ---
   Future<void> _fetchLiveExchangeRates({bool showFeedback = false}) async {
-    if (_isFetchingRates) return;
-    setState(() => _isFetchingRates = true);
+    final bool updated = await _fxService.refreshLiveRates(force: showFeedback);
+    if (!mounted) return;
+    _calculate();
+    if (!showFeedback) return;
 
-    try {
-      final client = HttpClient();
-      client.connectionTimeout = const Duration(seconds: 6);
-      final request = await client.getUrl(Uri.parse('https://open.er-api.com/v6/latest/USD'));
-      final response = await request.close();
-
-      if (response.statusCode == 200) {
-        final jsonString = await response.transform(utf8.decoder).join();
-        final data = jsonDecode(jsonString) as Map<String, dynamic>;
-
-        if (data['result'] == 'success' && data['rates'] != null) {
-          final ratesMap = data['rates'] as Map<String, dynamic>;
-          final newRates = <String, double>{};
-          ratesMap.forEach((k, v) {
-            if (v is num) newRates[k] = v.toDouble();
-          });
-
-          final now = DateTime.now();
-          final formattedTime = DateFormat('dd MMM yyyy, hh:mm a').format(now);
-
-          // Save to SharedPreferences so it remembers the real-time prices
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('tooler_cached_fx_rates', jsonEncode(newRates));
-          await prefs.setString('tooler_cached_fx_time', formattedTime);
-          await prefs.setString('tooler_cached_fx_iso', now.toIso8601String());
-
-          if (mounted) {
-            setState(() {
-              _rates.addAll(newRates);
-              _lastSyncTime = now;
-              _lastUpdatedText = formattedTime;
-              _isFetchingRates = false;
-            });
-            _calculate();
-
-            if (showFeedback) {
-              SoundService().playClick();
-              HapticFeedback.lightImpact();
-              ScaffoldMessenger.of(context).removeCurrentSnackBar();
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Row(
-                    children: [
-                      const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                      const SizedBox(width: 10),
-                      Text(
-                        "Real-time exchange rates updated!",
-                        style: GoogleFonts.plusJakartaSans(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  backgroundColor: const Color(0xFF2ED573),
-                  duration: const Duration(seconds: 2),
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    if (updated) {
+      SoundService().playClick();
+      HapticFeedback.lightImpact();
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Text(
+                "Real-time exchange rates updated!",
+                style: GoogleFonts.plusJakartaSans(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
-              );
-            }
-          }
-          return;
-        }
-      }
-    } catch (e) {
-      debugPrint("Failed to fetch live FX rates: $e");
-    }
-
-    if (mounted) {
-      setState(() => _isFetchingRates = false);
-      if (showFeedback) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "Offline mode: Using cached exchange rates ($lastUpdateLabel)",
-              style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 13),
-            ),
-            backgroundColor: Colors.grey.shade800,
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
+              ),
+            ],
           ),
-        );
-      }
+          backgroundColor: const Color(0xFF2ED573),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            "Offline mode: Using cached exchange rates ($lastUpdateLabel)",
+            style: GoogleFonts.plusJakartaSans(color: Colors.white, fontSize: 13),
+          ),
+          backgroundColor: Colors.grey.shade800,
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -319,22 +213,7 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
     });
   }
 
-  String get lastUpdateLabel {
-    if (_lastSyncTime == null) {
-      return _lastUpdatedText;
-    }
-    final now = DateTime.now();
-    final isToday = _lastSyncTime!.year == now.year &&
-        _lastSyncTime!.month == now.month &&
-        _lastSyncTime!.day == now.day;
-    if (isToday) {
-      // Sync happened today: show time only, not date
-      return DateFormat('hh:mm a').format(_lastSyncTime!);
-    } else {
-      // Sync was on a previous date: show date only, not time
-      return DateFormat('dd MMM yyyy').format(_lastSyncTime!);
-    }
-  }
+  String get lastUpdateLabel => _fxService.lastUpdateLabel;
 
   @override
   Widget build(BuildContext context) {

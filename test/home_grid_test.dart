@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tooler/screens/calculator_screen.dart';
 import 'package:tooler/screens/home_screen.dart';
+import 'package:tooler/services/currency_rate_service.dart';
 import 'package:tooler/services/pedometer_sensor_service.dart';
 import 'package:tooler/services/sos_service.dart';
 import 'package:tooler/services/storage_service.dart';
@@ -38,6 +39,25 @@ void main() {
     );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater'),
+      (call) async {
+        if (call.method == 'getCurrentVersionInfo') {
+          return {
+            'versionName': '1.0.69',
+            'versionCode': 43008,
+            'canInstallPackages': true,
+          };
+        }
+        return null;
+      },
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater_events'),
+      (_) async => null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
       const MethodChannel('com.tooler.tooler/sos'),
       (call) async {
         if (call.method == 'resolveCountryAndLocation') {
@@ -58,6 +78,16 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('com.tooler.tooler/pedometer'),
+      null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater'),
+      null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater_events'),
       null,
     );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -397,6 +427,76 @@ void main() {
     expect(find.byType(CalculatorScreen), findsOneWidget);
     expect(find.text('sqrt(144)'), findsWidgets);
     expect(find.text('= 12'), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  testWidgets(
+      'HomeScreen preserves BouncingScrollPhysics, respects cutout viewPadding, settles safely at top, and refreshes live data on pull-to-refresh',
+      (WidgetTester tester) async {
+    int fxRefreshCalls = 0;
+    CurrencyRateService().resetForTest();
+    CurrencyRateService().customFetcherForTest = () async {
+      fxRefreshCalls++;
+      return {'USD': 1.0, 'INR': 86.50};
+    };
+    addTearDown(() => CurrencyRateService().resetForTest());
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(390, 844),
+          padding: EdgeInsets.zero,
+          viewPadding: EdgeInsets.only(top: 44.0, bottom: 24.0),
+        ),
+        child: MaterialApp(
+          home: HomeScreen(
+            theme: darkTheme,
+            onThemeChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final scrollFinder = find.byType(SingleChildScrollView).first;
+    final scrollView = tester.widget<SingleChildScrollView>(scrollFinder);
+    expect(scrollView.physics, isA<AlwaysScrollableScrollPhysics>());
+    expect(scrollView.physics?.parent, isA<BouncingScrollPhysics>());
+
+    final headerFinder = find.byKey(const ValueKey<String>('home_blurred_header'));
+    final heroFinder = find.byKey(const ValueKey<String>('home_hero_clock_card'));
+    expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
+    // Clock/hero card must rest safely below the 44px cutout inset + header controls
+    expect(tester.getRect(heroFinder).top, greaterThanOrEqualTo(44.0 + 84.0));
+    expect(find.text('\$1 = ₹84.38'), findsOneWidget);
+
+    // Scroll down to hide header, then fling back up into top overscroll
+    await tester.drag(scrollFinder, const Offset(0, -320));
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.fling(scrollFinder, const Offset(0, 900), 2200);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
+    expect(tester.getRect(heroFinder).top, greaterThanOrEqualTo(44.0 + 84.0));
+
+    // Pull down at the top edge to trigger pull-to-refresh
+    expect(find.byKey(const ValueKey<String>('home_pull_to_refresh')), findsOneWidget);
+    await tester.drag(scrollFinder, const Offset(0, 260));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(fxRefreshCalls, greaterThanOrEqualTo(1));
+    expect(find.text('\$1 = ₹86.50'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

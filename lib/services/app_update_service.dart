@@ -15,6 +15,22 @@ enum AppUpdateStatus {
   error,
 }
 
+class AppWhatsNewInfo {
+  final String previousVersionName;
+  final int previousVersionCode;
+  final String versionName;
+  final int versionCode;
+  final List<String> highlights;
+
+  const AppWhatsNewInfo({
+    required this.previousVersionName,
+    required this.previousVersionCode,
+    required this.versionName,
+    required this.versionCode,
+    required this.highlights,
+  });
+}
+
 class AppUpdateService extends ChangeNotifier {
   static final AppUpdateService _instance = AppUpdateService._internal();
   factory AppUpdateService() => _instance;
@@ -28,6 +44,22 @@ class AppUpdateService extends ChangeNotifier {
   static const String githubRepoUrl =
       'https://github.com/AyushHarinkhede/Tooler';
   static const String _prefLastSyncDayKey = 'tooler_last_update_sync_day';
+  static const String _prefLastSeenVersionNameKey =
+      'tooler_last_seen_version_name_v1';
+  static const String _prefLastSeenVersionCodeKey =
+      'tooler_last_seen_version_code_v1';
+  static const String _prefPendingNotesCodeKey =
+      'tooler_pending_release_notes_code_v1';
+  static const String _prefPendingNotesTextKey =
+      'tooler_pending_release_notes_text_v1';
+
+  static const Map<int, String> _bundledReleaseNotes = {
+    43008:
+        'Smoother UI pacing & scroll animations, redesigned 5-step Welcome onboarding & Home layout, realistic Clone call dialer & message alerts, more IR Remote brand logos with tactile animations, accurate rated battery mAh telemetry, deeper Security scan & junk cleanup, and the encrypted Secure Folder vault.',
+  };
+
+  static const String _defaultUpgradeHighlights =
+      'Pull-to-refresh on Home for live Weather, AQI, Steps & Currency rates; safer top bar & Clock card bounce settling; Material You half-circle update progress gauge fix; and post-update What\'s New highlights.';
 
   StreamSubscription<dynamic>? _eventSub;
   Future<bool>? _dailySyncFuture;
@@ -261,6 +293,9 @@ class AppUpdateService extends ChangeNotifier {
         _updateAvailable = _remoteVersionCode > 0
             ? _remoteVersionCode > _currentVersionCode
             : _hasCheckedRemote && meta['updateAvailable'] == true;
+        if (_remoteVersionCode > 0 && _releaseNotes.isNotEmpty) {
+          await _persistPendingReleaseNotes(_remoteVersionCode, _releaseNotes);
+        }
         if (_hasCheckedRemote) {
           await _persistSyncDay(_activeSyncDate ?? DateTime.now());
         }
@@ -292,6 +327,124 @@ class AppUpdateService extends ChangeNotifier {
     } catch (_) {
       // Safe fallback if SharedPreferences unavailable
     }
+  }
+
+  Future<void> _persistPendingReleaseNotes(int versionCode, String notes) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_prefPendingNotesCodeKey, versionCode);
+      await prefs.setString(_prefPendingNotesTextKey, notes.trim());
+    } catch (_) {}
+  }
+
+  /// Splits plain-text release notes into concise, user-facing bullet highlights.
+  static List<String> parseReleaseHighlights(String raw) {
+    final cleaned = raw.trim();
+    if (cleaned.isEmpty) return const <String>[];
+
+    final Iterable<String> parts;
+    if (cleaned.contains('\n')) {
+      parts = cleaned.split('\n');
+    } else if (cleaned.contains(';')) {
+      parts = cleaned.split(';');
+    } else if (cleaned.contains(',')) {
+      parts = cleaned.split(RegExp(r',\s+'));
+    } else {
+      parts = <String>[cleaned];
+    }
+
+    final highlights = <String>[];
+    for (final part in parts) {
+      var item = part.trim().replaceFirst(RegExp(r'^[-*•]\s*'), '');
+      item = item.replaceFirst(RegExp(r'^and\s+', caseSensitive: false), '');
+      item = item.replaceFirst(RegExp(r'[.]+$'), '').trim();
+      if (item.isEmpty) continue;
+      final formatted = item[0].toUpperCase() + item.substring(1);
+      highlights.add(formatted);
+      if (highlights.length >= 8) break;
+    }
+    return highlights;
+  }
+
+  /// Detects if the installed Tooler version changed upward from the last
+  /// acknowledged version. First-run installs silently record the current
+  /// version so existing tests and fresh onboarding users are never interrupted.
+  Future<AppWhatsNewInfo?> checkForPostUpdateWhatsNew() async {
+    if (_currentVersionCode <= 0 && _currentVersionName.isEmpty) {
+      await checkForUpdate(fetchRemote: false);
+    }
+    if (_currentVersionCode <= 0 && _currentVersionName.isEmpty) {
+      return null;
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final int? lastCode = prefs.getInt(_prefLastSeenVersionCodeKey);
+      final String lastName = prefs.getString(_prefLastSeenVersionNameKey) ?? '';
+
+      if ((lastCode == null || lastCode <= 0) && lastName.isEmpty) {
+        await prefs.setInt(_prefLastSeenVersionCodeKey, _currentVersionCode);
+        await prefs.setString(_prefLastSeenVersionNameKey, _currentVersionName);
+        return null;
+      }
+
+      final bool codeUpgraded = lastCode != null &&
+          lastCode > 0 &&
+          _currentVersionCode > 0 &&
+          _currentVersionCode > lastCode;
+      final bool nameUpgraded =
+          (lastCode == null || lastCode <= 0 || _currentVersionCode == lastCode) &&
+              lastName.isNotEmpty &&
+              _currentVersionName.isNotEmpty &&
+              _currentVersionName != lastName;
+
+      if (!codeUpgraded && !nameUpgraded) {
+        return null;
+      }
+
+      String rawNotes = '';
+      final int? savedNotesCode = prefs.getInt(_prefPendingNotesCodeKey);
+      final String savedNotesText =
+          prefs.getString(_prefPendingNotesTextKey)?.trim() ?? '';
+      if (savedNotesCode != null &&
+          savedNotesCode == _currentVersionCode &&
+          savedNotesText.isNotEmpty) {
+        rawNotes = savedNotesText;
+      } else if (_notesVersionCode == _currentVersionCode &&
+          _releaseNotes.isNotEmpty) {
+        rawNotes = _releaseNotes;
+      } else {
+        rawNotes = _bundledReleaseNotes[_currentVersionCode] ??
+            _defaultUpgradeHighlights;
+      }
+
+      final highlights = parseReleaseHighlights(rawNotes);
+      return AppWhatsNewInfo(
+        previousVersionName: lastName,
+        previousVersionCode: lastCode ?? 0,
+        versionName: _currentVersionName,
+        versionCode: _currentVersionCode,
+        highlights: highlights.isNotEmpty
+            ? highlights
+            : parseReleaseHighlights(_defaultUpgradeHighlights),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Persists the newly seen version so the What's New notice will not
+  /// re-appear until the next app update.
+  Future<void> acknowledgeWhatsNew(AppWhatsNewInfo info) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_prefLastSeenVersionCodeKey, info.versionCode);
+      await prefs.setString(_prefLastSeenVersionNameKey, info.versionName);
+      if (prefs.getInt(_prefPendingNotesCodeKey) == info.versionCode) {
+        await prefs.remove(_prefPendingNotesCodeKey);
+        await prefs.remove(_prefPendingNotesTextKey);
+      }
+    } catch (_) {}
   }
 
   /// Syncs GitHub update state at most ONCE per calendar day on app open.

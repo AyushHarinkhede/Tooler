@@ -225,6 +225,16 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 ? const Color(0xFF34D399)
                 : theme.primary.withValues(alpha: 0.85));
 
+        final Color resolvedTrackColor =
+            ToolerTokens.contrastRatio(theme.border, theme.bg) < 1.35
+                ? Color.lerp(
+                    theme.border,
+                    theme.textSecondary,
+                    isDark ? 0.35 : 0.25,
+                  )!
+                    .withValues(alpha: isDark ? 0.58 : 0.65)
+                : theme.border.withValues(alpha: isDark ? 0.52 : 0.65);
+
         final double availableWidth =
             math.max(260.0, MediaQuery.of(context).size.width - 32.0);
         final double gaugeSize = math.min(242.0, availableWidth - 28.0);
@@ -258,9 +268,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                       progress: rawProgress,
                       gaugeColor: accentColor,
                       primaryColor: startArcColor,
-                      trackColor: theme.border.withValues(
-                        alpha: isDark ? 0.45 : 0.65,
-                      ),
+                      trackColor: resolvedTrackColor,
                       endBenchmarkColor: const Color(0xFF10B981),
                       strokeWidth: 13.0,
                       smoothDamping: true,
@@ -785,10 +793,10 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                         color: ToolerTokens.onColor(accentColor),
                       )
                     else
-                      const ToolerSvgIcon(
+                      ToolerSvgIcon(
                         kind: ToolerSvgKind.cloudDownload,
                         size: 17,
-                        color: Colors.white,
+                        color: ToolerTokens.onColor(accentColor),
                       ),
                     const SizedBox(width: 7),
                     Text(
@@ -799,9 +807,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
-                        color: shouldCheckInstead
-                            ? ToolerTokens.onColor(accentColor)
-                            : Colors.white,
+                        color: ToolerTokens.onColor(accentColor),
                       ),
                     ),
                   ],
