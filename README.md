@@ -8,12 +8,14 @@
   Precision calculators, screen calipers & rulers, unit & currency converters, timers, compass, AES-256 Secure Folder, IR Remote, NFC, QR Studio, hardware diagnostics, weather, FM radio, and more — crafted with a tactile stationery aesthetic.
 
   [![Download APK](https://img.shields.io/badge/Download-Tooler.apk-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler/raw/main/Tooler.apk)
-  [![Version](https://img.shields.io/badge/version-v1.0.69-8B5CF6?style=for-the-badge)](pubspec.yaml)
+  [![Version](https://img.shields.io/badge/version-v1.0.70-8B5CF6?style=for-the-badge)](pubspec.yaml)
+  [![Build & Release](https://github.com/AyushHarinkhede/Tooler/actions/workflows/release-apk.yml/badge.svg)](https://github.com/AyushHarinkhede/Tooler/actions/workflows/release-apk.yml)
   [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
   [![Dart](https://img.shields.io/badge/Dart-%3E%3D3.0%20%3C4.0-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
 
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
   [![Platform](https://img.shields.io/badge/Android-API%2024%E2%80%9334%20(7.0%2B)-3DDC84?logo=android&logoColor=white)](#-quick-start)
+  [![Releases](https://img.shields.io/github/v/release/AyushHarinkhede/Tooler?include_prereleases&label=release)](https://github.com/AyushHarinkhede/Tooler/releases)
   [![Stars](https://img.shields.io/github/stars/AyushHarinkhede/Tooler?style=social)](https://github.com/AyushHarinkhede/Tooler/stargazers)
   [![Last commit](https://img.shields.io/github/last-commit/AyushHarinkhede/Tooler)](https://github.com/AyushHarinkhede/Tooler/commits/main)
   [![Issues](https://img.shields.io/github/issues/AyushHarinkhede/Tooler)](https://github.com/AyushHarinkhede/Tooler/issues)
@@ -23,6 +25,8 @@
   [Download](#-quick-start) •
   [Features](#-complete-feature-suite-32-tools--14-games) •
   [Usage](#-usage-examples) •
+  [Architecture](docs/ARCHITECTURE.md) •
+  [FAQ](docs/FAQ.md) •
   [Build from source](#-build-from-source) •
   [Privacy](#-privacy--permissions) •
   [Contributing](#-contributing)
@@ -74,13 +78,16 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
 
 ### Option 1 — Install the Prebuilt APK (Android 7.0+, arm64)
 
-1. On your Android device, download **[`Tooler.apk`](https://github.com/AyushHarinkhede/Tooler/raw/main/Tooler.apk)** directly from the root of `main`.
-2. Open the downloaded `.apk` and allow **Install unknown apps** for your browser or file manager when prompted.
-3. Tap **Install**, then launch **Tooler**.
+1. Download **`Tooler.apk`** from **[GitHub Releases](https://github.com/AyushHarinkhede/Tooler/releases)** (recommended, includes `Tooler.apk.sha256`) or directly from [`Tooler.apk`](https://github.com/AyushHarinkhede/Tooler/raw/main/Tooler.apk) on `main`.
+2. *(Optional)* Verify the download checksum:
+   ```bash
+   sha256sum -c Tooler.apk.sha256
+   ```
+3. Open the downloaded `.apk`, allow **Install unknown apps** for your browser or file manager when prompted, tap **Install**, and launch **Tooler**.
 
-> **Note on signing certificates:** If you previously installed an APK built with a different signing certificate (for example, an older local debug build vs. a CI-built APK), Android will require uninstalling the existing app before installing the new package.
+> **Note on signing certificates & version sync:** If you previously installed an APK built with a different signing certificate (e.g. a local debug build vs. a CI-signed release APK), Android requires uninstalling the existing app before installing the new package. Also note that `pubspec.yaml` (`v1.0.70+43009`) may lead the root `Tooler.apk` until the [Build & Release APK](.github/workflows/release-apk.yml) workflow or maintainer release rebuilds the binary.
 
-Once installed, future updates can be pulled and exported to Android **Files / Downloads** right inside **Settings → Update App**.
+Once installed, future updates can be pulled and exported to Android **Files / Downloads** right inside **Settings → Update App**. The in-app updater pins lookups to the latest commit SHA on `main`, sends `Cache-Control: no-cache`, and validates ZIP magic, package name, and signing certificate before installing.
 
 ### Option 2 — Build & Run from Source
 
@@ -149,13 +156,13 @@ lib/
 ├── data/                    # Static datasets (periodic table, IR catalog, legal docs, reference tables)
 ├── games/                   # Arcade & puzzle mini-games embedded in GamesScreen
 ├── models/                  # Data models for Secure Vault, IR/wireless transports & tools
-├── screens/                 # 39 tool, viewer, onboarding & widget popup screens
-├── services/                # Platform channel bridges, storage, sensors, notifications, updater
+├── screens/                 # 41 tool, viewer, onboarding & widget popup screens
+├── services/                # 25 platform channel bridges, storage, sensors, notifications, updater
 ├── theme/                   # StationeryTheme modes (3 modes, 19 accents, Material You)
 ├── utils/                   # Pure-Dart math parser & keyboard helpers
-└── widgets_3d/              # ToolerHoverSheet, SmoothRadialGauge, vault art & custom SVG icons
+└── widgets_3d/              # 38 custom widgets: ToolerHoverSheet, SmoothRadialGauge, vault art & SVGs
 android/
-└── app/src/main/kotlin/com/tooler/tooler/
+└── app/src/main/kotlin/com/tooler/tooler/   # 42 native Kotlin modules
     ├── MainActivity.kt               # Channel wiring & Android permission dispatch
     ├── ToolerAppUpdater.kt           # GitHub self-updater, cert check & Downloads MediaStore export
     ├── ToolerSecureVaultEngine.kt    # Hardware Keystore AES-256-GCM vault & biometrics
@@ -165,7 +172,7 @@ android/
     ├── ToolerBrowserDownloader.kt    # MediaStore Downloads/Gallery/APK saver
     ├── ToolerBrowserPrivacyEngine.kt # WebView ProxyController relay & Incognito purge
     └── ...                           # Security, SOS, Network, NFC, Step, Widget providers
-test/                                 # 24 Flutter test suites (+ Kotlin JVM tests in android/)
+test/                                 # 29 Flutter test suites (+ Kotlin JVM tests in android/)
 ```
 
 ---
@@ -206,14 +213,14 @@ Contributions of any size are welcome — from bug fixes and tests to new tools 
 3. Commit using [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat(timer): add lap export`).
 4. **Open a Pull Request** using the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 
-Read **[CONTRIBUTING.md](CONTRIBUTING.md)** for full setup instructions, or [open an issue](https://github.com/AyushHarinkhede/Tooler/issues/new/choose) using our bug/feature templates.
+Explore **[CONTRIBUTING.md](CONTRIBUTING.md)**, **[Architecture](docs/ARCHITECTURE.md)**, and **[FAQ](docs/FAQ.md)** for deep dives, or [open an issue](https://github.com/AyushHarinkhede/Tooler/issues/new/choose) using our bug/feature templates.
 
 ---
 
 ## 👨‍💻 Author & Credits
 
-Created and maintained by **Ayush Harinkhede** ([@AyushHarinkhede](https://github.com/AyushHarinkhede)).
-
+- **Primary Author & Maintainer:** **Aayush Harinkhede** ([@AyushHarinkhede](https://github.com/AyushHarinkhede))
+- **Co-Author / Collaborator:** [@aakanksha-hr](https://github.com/aakanksha-hr) (attributed via `Co-authored-by: aakanksha-hr <aakanksha-hr@users.noreply.github.com>`)
 - **In-App Feedback:** Available under **Settings → Developer & Support → Send Feedback**.
 - **Support the Project:** If Tooler saves you from installing ten separate apps, consider starring the repository!
 

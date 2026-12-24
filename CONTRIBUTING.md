@@ -57,30 +57,42 @@ fix(calculator): handle division by zero in programmer mode
 docs(readme): add usage examples
 ```
 
+For pair-programming credit, include a `Co-authored-by:` trailer at the end of the commit message:
+
+```text
+Co-authored-by: aakanksha-hr <aakanksha-hr@users.noreply.github.com>
+```
+
 ## Pull requests
 
 1. Push your branch and open a PR against `main`.
 2. Fill in the pull request template: what changed, why, and how you tested it. Add screenshots for UI changes.
-3. Make sure `flutter analyze` and `flutter test` pass.
+3. Make sure `flutter analyze` and `flutter test` pass (CI runs these automatically via [`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml)).
 4. A maintainer will review your PR. Please respond to feedback with follow-up commits.
 
 ## Releasing the APK (maintainers)
 
-The in-app updater downloads `Tooler.apk` from the root of `main`, so a release is:
+The in-app updater checks `main/Tooler.apk` first (for backward compatibility with older installed builds) and falls back to **GitHub Releases** (`releases/latest/download/Tooler.apk`):
 
-1. Bump `version:` in `pubspec.yaml` (both the name and the build number).
-2. Build the arm64 release APK (stays under GitHub's 100 MB file limit):
+1. Bump `version:` in `pubspec.yaml` (both the name and the build number), and add `tooler_published_<code>:` / `tooler_release_notes_<code>:` lines.
+2. Push to `main` — the [Build & Release APK](.github/workflows/release-apk.yml) workflow runs analysis, tests, builds the arm64 APK with `Tooler.apk.sha256`, and publishes a GitHub Release automatically.
+3. To keep the root `Tooler.apk` on `main` in sync locally as well:
    ```bash
    flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
    cp build/app/outputs/flutter-apk/app-release.apk Tooler.apk
    ```
-3. Commit `pubspec.yaml` and `Tooler.apk` together, e.g. `chore(release): v1.0.67`.
+   Commit `pubspec.yaml` and `Tooler.apk` together, e.g. `chore(release): v1.0.70+43009`.
 
 > **Windows tip:** If your local folder path contains spaces or emoji characters (such as `Tooler✂️📏📎`), map an ASCII drive letter before running `flutter analyze` or `flutter build`:
 > ```powershell
 > subst T: "C:\path\to\Tooler✂️📏📎"
 > cd T:\
 > ```
+
+## Documentation & troubleshooting
+
+- **[Architecture & Updater Guide](docs/ARCHITECTURE.md)** — module map, Flutter ↔ Kotlin bridge, updater & CI flow.
+- **[FAQ & Troubleshooting](docs/FAQ.md)** — signing certificates, heatmap attribution, and common build questions.
 
 ## Reporting bugs and requesting features
 
