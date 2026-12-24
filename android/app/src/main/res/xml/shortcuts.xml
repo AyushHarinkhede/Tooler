@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_calc"
+        android:shortcutId="tooler_calc"
+        android:shortcutShortLabel="@string/shortcut_calc_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.tooler.tooler.WidgetPopupActivity"
+            android:targetPackage="com.tooler.tooler">
+            <extra
+                android:name="widget_tool_id"
+                android:value="calc" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_qr"
+        android:shortcutId="tooler_qr_scan"
+        android:shortcutShortLabel="@string/shortcut_qr_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.tooler.tooler.WidgetPopupActivity"
+            android:targetPackage="com.tooler.tooler">
+            <extra
+                android:name="widget_tool_id"
+                android:value="qr_scan" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_tasks"
+        android:shortcutId="tooler_tasks"
+        android:shortcutShortLabel="@string/shortcut_tasks_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.tooler.tooler.WidgetPopupActivity"
+            android:targetPackage="com.tooler.tooler">
+            <extra
+                android:name="widget_tool_id"
+                android:value="tasks" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_steps"
+        android:shortcutId="tooler_steps"
+        android:shortcutShortLabel="@string/shortcut_steps_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.tooler.tooler.WidgetPopupActivity"
+            android:targetPackage="com.tooler.tooler">
+            <extra
+                android:name="widget_tool_id"
+                android:value="steps" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -90,6 +90,9 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:scheme="tooler" android:host="nfc"/>
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Transparent Direct Home Screen Hover Overlay Activity for Widgets -->
@@ -322,6 +325,53 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/tooler_widget_tasks_info" />
         </receiver>
+
+        <!-- Home Screen 3x2 Weather & AQI Widget -->
+        <receiver
+            android:name=".ToolerWeatherWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_weather_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tooler_widget_weather_info" />
+        </receiver>
+
+        <!-- Quick Settings Tiles (API 24+) -->
+        <service
+            android:name=".ToolerCalculatorTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_calc"
+            android:label="@string/qs_calc_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".ToolerQrScanTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_qr"
+            android:label="@string/qs_qr_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".ToolerTorchTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_qs_torch"
+            android:label="@string/qs_torch_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Flutter Local Notifications Receivers for Real-time & Background Alarms -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />

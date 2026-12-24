@@ -149,6 +149,8 @@ void main() {
       250,
       scrollable: mainScrollable,
     );
+    await tester.ensureVisible(dateSwitch);
+    await tester.pump();
     await tester.tap(dateSwitch);
     await tester.pump(const Duration(milliseconds: 120));
     expect(WidgetService().clockShowDate, isFalse);
@@ -160,6 +162,8 @@ void main() {
       150,
       scrollable: mainScrollable,
     );
+    await tester.ensureVisible(weatherSwitch);
+    await tester.pump();
     await tester.tap(weatherSwitch);
     await tester.pump(const Duration(milliseconds: 120));
     expect(WidgetService().clockShowWeather, isFalse);

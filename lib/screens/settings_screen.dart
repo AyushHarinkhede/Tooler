@@ -16,6 +16,7 @@ import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_character.dart';
 import '../widgets_3d/tooler_svg_icons.dart';
 import '../widgets_3d/app_update_hover_sheet.dart';
+import '../widgets_3d/backup_restore_sheet.dart';
 import 'widget_settings_screen.dart';
 
 class _RestartConfirmationDialog extends StatefulWidget {
@@ -173,12 +174,14 @@ class SettingsScreen extends StatefulWidget {
   final StationeryTheme theme;
   final Function(StationeryThemeMode mode) onThemeChanged;
   final Future<void> Function()? onRestartToWelcome;
+  final VoidCallback? onOpenCustomizeHome;
 
   const SettingsScreen({
     super.key,
     required this.theme,
     required this.onThemeChanged,
     this.onRestartToWelcome,
+    this.onOpenCustomizeHome,
   });
 
   @override
@@ -904,9 +907,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ? theme.accentColorDot
                       : _accent.swatchColor;
                   final Color swatchContrast =
-                      previewSwatch.computeLuminance() > 0.55
-                          ? const Color(0xFF18181B)
-                          : Colors.white;
+                      ToolerTokens.onColor(previewSwatch);
                   final String activeLabel =
                       _useMaterialYou ? 'Material You' : _accent.displayName;
 
@@ -962,13 +963,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                         duration: const Duration(milliseconds: 260),
                         curve: Curves.easeOutCubic,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 13),
+                            horizontal: 16, vertical: 14),
                         decoration: BoxDecoration(
                           color: theme.lavenderCard,
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius:
+                              BorderRadius.circular(ToolerTokens.radiusInner),
                           border: Border.all(
-                            color: theme.primary.withValues(alpha: 0.35),
-                            width: 1.5,
+                            color: theme.primary.withValues(alpha: 0.38),
+                            width: 1.4,
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -983,21 +985,27 @@ class _SettingsScreenState extends State<SettingsScreen>
                             AnimatedContainer(
                               duration: const Duration(milliseconds: 260),
                               curve: Curves.easeOutCubic,
-                              width: 38,
-                              height: 38,
+                              width: 40,
+                              height: 40,
                               decoration: BoxDecoration(
                                 color: previewSwatch,
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
                                     color:
-                                        previewSwatch.withValues(alpha: 0.45),
+                                        previewSwatch.withValues(alpha: 0.40),
                                     blurRadius: 10,
                                     offset: const Offset(0, 3),
                                   ),
                                 ],
-                                border:
-                                    Border.all(color: Colors.white, width: 2.2),
+                                border: Border.all(
+                                  color: previewSwatch.computeLuminance() > 0.65
+                                      ? theme.text.withValues(alpha: 0.28)
+                                      : (theme.isDark
+                                          ? Colors.white.withValues(alpha: 0.85)
+                                          : theme.cardBg),
+                                  width: 2.2,
+                                ),
                               ),
                               child: Center(
                                 child: Icon(
@@ -1009,7 +1017,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 14),
                             Expanded(
                               child: AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 220),
@@ -1109,7 +1117,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   ),
                                 ),
                                 Text(
-                                  '4×1 Bar, Tasks & Notes, Steps, Tally & 1×1 Icon',
+                                  '4×1 Bar, Weather, Clock, Steps, Tasks & Tally',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.plusJakartaSans(
@@ -1132,6 +1140,76 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
               ),
             ),
+
+            if (widget.onOpenCustomizeHome != null) ...[
+              const SizedBox(height: 18),
+              _buildSectionCard(
+                title: 'Home Layout',
+                child: BouncyTap(
+                  key: const ValueKey('settings_customize_home_btn'),
+                  onTap: () {
+                    SoundService().playClick();
+                    Navigator.of(context).pop();
+                    widget.onOpenCustomizeHome?.call();
+                  },
+                  scaleFraction: 0.97,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: theme.lavenderCard,
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                              child: Icon(
+                                Icons.dashboard_customize_rounded,
+                                size: 21,
+                                color: theme.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Customize Home Layout',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Pin quick-launch items, hide or reorder tools',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11.5,
+                                      color: theme.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 16,
+                        color: theme.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
 
             const SizedBox(height: 18),
 
@@ -1314,7 +1392,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: theme.lavenderCard,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius:
+                          BorderRadius.circular(ToolerTokens.radiusControl),
                       border: Border.all(color: theme.border, width: 1),
                     ),
                     child: Row(
@@ -1334,6 +1413,75 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  Divider(color: theme.border, height: 18),
+                  BouncyTap(
+                    key: const ValueKey('settings_backup_restore_btn'),
+                    onTap: () {
+                      SoundService().playClick();
+                      BackupRestoreSheet.show(
+                        context: context,
+                        theme: theme,
+                        onRestored: () async {
+                          final storage = StorageService();
+                          final restoredTheme = await storage.loadTheme();
+                          final sound = await storage.loadSoundEnabled();
+                          final haptics = await storage.loadHapticsEnabled();
+                          SoundService().setSound(sound);
+                          SoundService().setHaptics(haptics);
+                          if (!mounted) return;
+                          setState(() {
+                            _isDark = restoredTheme.isDark;
+                            _accent = restoredTheme.accentPalette;
+                            _useMaterialYou = restoredTheme.useMaterialYou;
+                            _soundOn = sound;
+                            _hapticsOn = haptics;
+                          });
+                          _loadMaterialYouPalette();
+                          _loadNotificationPref();
+                          _loadTamperPref();
+                          widget.onThemeChanged(restoredTheme.mode);
+                        },
+                      );
+                    },
+                    scaleFraction: 0.97,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(Icons.enhanced_encryption_rounded,
+                              size: 20, color: theme.primary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Encrypted Backup & Restore',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.text,
+                                  ),
+                                ),
+                                Text(
+                                  'Offline ChaCha20 + HMAC-SHA256 export/import',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11,
+                                    color: theme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 15,
+                            color: theme.textSecondary,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -1721,7 +1869,7 @@ class _AnimatedColorPaletteSliderState
 
   void _handleDotTap(int index) {
     final accent = widget.accents[index];
-    HapticFeedback.selectionClick();
+    if (SoundService().hapticsEnabled) HapticFeedback.selectionClick();
     widget.onAccentSelected(accent);
     _animateToIndex(index);
   }
@@ -1735,7 +1883,7 @@ class _AnimatedColorPaletteSliderState
     }
     final accent = widget.accents[index];
     if (accent != widget.selectedAccent || widget.isMaterialYouActive) {
-      HapticFeedback.selectionClick();
+      if (SoundService().hapticsEnabled) HapticFeedback.selectionClick();
       widget.onAccentSelected(accent);
     }
   }
@@ -1746,7 +1894,7 @@ class _AnimatedColorPaletteSliderState
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: 70,
+          height: 76,
           child: ShaderMask(
             shaderCallback: (Rect bounds) {
               return const LinearGradient(
@@ -1799,21 +1947,20 @@ class _AnimatedColorPaletteSliderState
                           Curves.easeOutCubic.transform(focus);
 
                       // Smooth scroll-driven scale, floating arc lift & glide drift
-                      final double scale = 0.78 + (0.42 * smoothFocus);
-                      final double arcOffsetY = -6.5 * smoothFocus;
+                      final double scale = 0.80 + (0.34 * smoothFocus);
+                      final double arcOffsetY = -5.5 * smoothFocus;
                       final double glideOffsetX =
                           -delta * (1.0 - smoothFocus) * 3.0;
                       final double opacity = widget.isMaterialYouActive
                           ? (0.45 + 0.27 * smoothFocus)
-                          : (0.58 + 0.42 * smoothFocus);
+                          : (0.60 + 0.40 * smoothFocus);
 
                       final bool isSelected = !widget.isMaterialYouActive &&
                           widget.selectedAccent == accent;
                       final Color dotColor = accent.swatchColor;
-                      final Color checkColor =
-                          dotColor.computeLuminance() > 0.55
-                              ? const Color(0xFF18181B)
-                              : Colors.white;
+                      final Color checkColor = ToolerTokens.onColor(dotColor);
+                      final bool isBrightSwatch =
+                          dotColor.computeLuminance() > 0.62;
 
                       return Transform.translate(
                         offset: Offset(glideOffsetX, arcOffsetY),
@@ -1829,7 +1976,7 @@ class _AnimatedColorPaletteSliderState
                                   duration: const Duration(milliseconds: 220),
                                   curve: Curves.easeOutCubic,
                                   padding:
-                                      EdgeInsets.all(isSelected ? 3.0 : 2.0),
+                                      EdgeInsets.all(isSelected ? 3.5 : 2.5),
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
                                     border: Border.all(
@@ -1840,24 +1987,29 @@ class _AnimatedColorPaletteSliderState
                                     ),
                                   ),
                                   child: Container(
-                                    width: 32,
-                                    height: 32,
+                                    width: 34,
+                                    height: 34,
                                     decoration: BoxDecoration(
                                       color: dotColor,
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: isSelected
-                                            ? Colors.white
-                                            : Colors.white
-                                                .withValues(alpha: 0.55),
-                                        width: isSelected ? 1.8 : 1.0,
+                                        color: isBrightSwatch
+                                            ? widget.theme.text
+                                                .withValues(alpha: 0.28)
+                                            : (isSelected
+                                                ? (widget.theme.isDark
+                                                    ? Colors.white
+                                                    : widget.theme.cardBg)
+                                                : Colors.white
+                                                    .withValues(alpha: 0.50)),
+                                        width: isSelected ? 1.8 : 1.1,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
                                           color: dotColor.withValues(
                                             alpha: isSelected
-                                                ? 0.50
-                                                : (0.18 + 0.18 * smoothFocus),
+                                                ? 0.45
+                                                : (0.16 + 0.16 * smoothFocus),
                                           ),
                                           blurRadius: isSelected
                                               ? 10

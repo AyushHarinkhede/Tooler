@@ -31,6 +31,9 @@ class StorageService {
   static const String keySoundEnabled = 'tooler_sound_enabled';
   static const String keyHapticsEnabled = 'tooler_haptics_enabled';
   static const String keyToolOrder = 'tooler_tool_order_v1';
+  static const String keyHiddenToolIds = 'tooler_hidden_tool_ids_v1';
+  static const String keyPinnedToolIds = 'tooler_pinned_tool_ids_v1';
+  static const String keyRecentToolIds = 'tooler_recent_tool_ids_v1';
   static const String keyNotificationsEnabled = 'tooler_notifications_enabled';
   static const String keyTamperProtection = 'tooler_tamper_protection_enabled';
 
@@ -333,6 +336,41 @@ class StorageService {
   Future<void> saveToolOrder(List<String> order) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(keyToolOrder, order);
+  }
+
+  Future<List<String>> loadHiddenToolIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    return List<String>.from(prefs.getStringList(keyHiddenToolIds) ?? const []);
+  }
+
+  Future<void> saveHiddenToolIds(List<String> ids) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(keyHiddenToolIds, ids.toSet().toList());
+  }
+
+  Future<List<String>> loadPinnedToolIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    return List<String>.from(prefs.getStringList(keyPinnedToolIds) ?? const []);
+  }
+
+  Future<void> savePinnedToolIds(List<String> ids) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(keyPinnedToolIds, ids.toSet().toList());
+  }
+
+  Future<List<String>> loadRecentToolIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    return List<String>.from(prefs.getStringList(keyRecentToolIds) ?? const []);
+  }
+
+  Future<void> saveRecentToolIds(List<String> ids) async {
+    final prefs = await SharedPreferences.getInstance();
+    final unique = <String>[];
+    for (final id in ids) {
+      if (!unique.contains(id)) unique.add(id);
+      if (unique.length >= 8) break;
+    }
+    await prefs.setStringList(keyRecentToolIds, unique);
   }
 
   Future<bool> loadNotificationsEnabled() async {

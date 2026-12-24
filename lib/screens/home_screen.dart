@@ -15,7 +15,9 @@ import '../services/sos_service.dart';
 import '../services/tooler_input_service.dart';
 import '../services/app_update_service.dart';
 import '../utils/calculator_math.dart';
+import '../utils/unit_search_converter.dart';
 import '../widgets_3d/app_update_hover_sheet.dart';
+import '../widgets_3d/customize_home_sheet.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
 import '../widgets_3d/tooler_character.dart';
@@ -160,6 +162,9 @@ class _HomeScreenState extends State<HomeScreen>
 
   late final List<Map<String, dynamic>> _tools;
   late List<String> _orderedToolIds;
+  Set<String> _hiddenToolIds = <String>{};
+  List<String> _pinnedToolIds = <String>[];
+  List<String> _recentToolIds = <String>[];
   String? _draggingToolId;
   bool _enableGridSlideAnim = false;
 
@@ -289,11 +294,65 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _loadToolOrder() async {
-    final saved = await StorageService().loadToolOrder();
-    if (!mounted || saved.isEmpty) return;
+    final storage = StorageService();
+    final saved = await storage.loadToolOrder();
+    final hidden = await storage.loadHiddenToolIds();
+    final pinned = await storage.loadPinnedToolIds();
+    final recent = await storage.loadRecentToolIds();
+    if (!mounted) return;
+    final validIds = _tools.map((t) => t['id'] as String).toSet();
     setState(() {
-      _orderedToolIds = _reconcileToolOrder(saved);
+      if (saved.isNotEmpty) {
+        _orderedToolIds = _reconcileToolOrder(saved);
+      }
+      _hiddenToolIds = hidden.where(validIds.contains).toSet();
+      _pinnedToolIds = pinned.where(validIds.contains).toList();
+      _recentToolIds = recent.where(validIds.contains).toList();
     });
+  }
+
+  void _recordRecentTool(String id) {
+    final next = <String>[id, ..._recentToolIds.where((e) => e != id)];
+    if (next.length > 6) next.removeRange(6, next.length);
+    setState(() {
+      _recentToolIds = next;
+    });
+    unawaited(StorageService().saveRecentToolIds(next));
+  }
+
+  void _openCustomizeHomeSheet() {
+    SoundService().playClick();
+    final entries = _tools
+        .map(
+          (t) => HomeToolEntry(
+            id: t['id'] as String,
+            title: t['title'] as String,
+            iconType: t['iconType'] as String,
+            category: t['category'] as String? ?? 'Tools',
+          ),
+        )
+        .toList();
+    CustomizeHomeSheet.show(
+      context: context,
+      theme: widget.theme,
+      tools: entries,
+      defaultOrder: _defaultToolOrder,
+      initialConfig: HomeLayoutConfig(
+        order: _orderedToolIds,
+        hiddenIds: _hiddenToolIds.toList(),
+        pinnedIds: _pinnedToolIds,
+        recentIds: _recentToolIds,
+      ),
+      onChanged: (config) {
+        if (!mounted) return;
+        setState(() {
+          _orderedToolIds = _reconcileToolOrder(config.order);
+          _hiddenToolIds = config.hiddenIds.toSet();
+          _pinnedToolIds = config.pinnedIds;
+          _recentToolIds = config.recentIds;
+        });
+      },
+    );
   }
 
   @override
@@ -2592,6 +2651,10 @@ class _HomeScreenState extends State<HomeScreen>
       ? null
       : CalculatorMath.tryEvaluateSearch(_searchController.text);
 
+  UnitConversionResult? get _searchUnitSuggestion => _searchQuery.isEmpty
+      ? null
+      : UnitSearchConverter.tryConvert(_searchController.text);
+
   bool get _isSearchMathQuery =>
       _searchQuery.isNotEmpty &&
       CalculatorMath.isSearchMathCandidate(_searchController.text);
@@ -2606,7 +2669,10 @@ class _HomeScreenState extends State<HomeScreen>
         .toList();
 
     if (_searchQuery.isEmpty) {
-      return orderedTools.map((t) => Map<String, dynamic>.from(t)).toList();
+      return orderedTools
+          .where((t) => !_hiddenToolIds.contains(t['id'] as String))
+          .map((t) => Map<String, dynamic>.from(t))
+          .toList();
     }
 
     final query = _searchQuery.trim().toLowerCase();
@@ -2741,6 +2807,10 @@ class _HomeScreenState extends State<HomeScreen>
     SoundService().playClick();
     _searchFocusNode.unfocus();
     FocusScope.of(context).unfocus();
+    final toolId = tool['id'] as String?;
+    if (toolId != null && toolId.isNotEmpty) {
+      _recordRecentTool(toolId);
+    }
 
     Widget? resolvedChild = childOverride;
     if (resolvedChild == null && tool['id'] == 'calc' && _isSearchMathQuery) {
@@ -2786,6 +2856,7 @@ class _HomeScreenState extends State<HomeScreen>
           theme: widget.theme,
           onThemeChanged: widget.onThemeChanged,
           onRestartToWelcome: widget.onRestartToWelcome,
+          onOpenCustomizeHome: _openCustomizeHomeSheet,
         ),
       ),
     ).then((_) {
@@ -2833,7 +2904,7 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                   padding: EdgeInsets.fromLTRB(
                     20,
-                    topInset + 70.0,
+                    topInset + 82.0,
                     20,
                     bottomInset + 40.0,
                   ),
@@ -2844,6 +2915,9 @@ class _HomeScreenState extends State<HomeScreen>
                       RepaintBoundary(
                         child: _buildHeroBanner(isDark),
                       ),
+
+                      // A.5 Pinned & Recently Used quick-launch strip (hidden on fresh install / during search)
+                      if (_searchQuery.isEmpty) _buildPinnedAndRecentStrip(isDark),
 
                       const SizedBox(height: 16),
 
@@ -3269,9 +3343,9 @@ class _HomeScreenState extends State<HomeScreen>
                                   // Location City
                                   ConstrainedBox(
                                     constraints:
-                                        const BoxConstraints(maxWidth: 105),
+                                        const BoxConstraints(maxWidth: 126),
                                     child: Text(
-                                      weather.city,
+                                      weather.formattedLocation,
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w700,
@@ -3508,7 +3582,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     decoration: InputDecoration(
                       border: InputBorder.none,
-                      hintText: 'Search tools',
+                      hintText: 'Search tools, math, or 5 km to mi',
                       hintStyle: GoogleFonts.plusJakartaSans(
                         fontSize: 13,
                         fontWeight: FontWeight.w400,
@@ -3688,11 +3762,16 @@ class _HomeScreenState extends State<HomeScreen>
     // When searching: show live calculation answer container (if valid math)
     // followed cleanly by 2-column suggested tool cards (including Calculator)
     if (_searchQuery.isNotEmpty) {
-      const double searchItemHeight = 84.0;
+      const double searchItemHeight = 88.0;
       final calcSuggestion = _searchCalcSuggestion;
+      final unitSuggestion = _searchUnitSuggestion;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (unitSuggestion != null) ...[
+            _buildSearchUnitSuggestionCard(unitSuggestion, isDark),
+            const SizedBox(height: spacing),
+          ],
           if (calcSuggestion != null) ...[
             _buildSearchCalcSuggestionCard(calcSuggestion, isDark),
             const SizedBox(height: spacing),
@@ -3723,7 +3802,7 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     // Main screen: ALL sections side-by-side in one animated drag-and-drop 2-column grid
-    const double itemHeight = 78.0;
+    const double itemHeight = 84.0;
     return LayoutBuilder(
       builder: (context, constraints) {
         final double itemWidth = (constraints.maxWidth - spacing) / 2.0;
@@ -3947,6 +4026,267 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  Widget _buildPinnedAndRecentStrip(bool isDark) {
+    final Map<String, Map<String, dynamic>> byId = {
+      for (final t in _tools) t['id'] as String: t,
+    };
+    final List<({Map<String, dynamic> tool, bool isPinned})> items = [];
+    final seen = <String>{};
+    for (final id in _pinnedToolIds) {
+      final t = byId[id];
+      if (t != null && seen.add(id)) {
+        items.add((tool: t, isPinned: true));
+      }
+    }
+    for (final id in _recentToolIds) {
+      final t = byId[id];
+      if (t != null && !_hiddenToolIds.contains(id) && seen.add(id)) {
+        items.add((tool: t, isPinned: false));
+      }
+      if (items.length >= 8) break;
+    }
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final theme = widget.theme;
+    final hasPinned = _pinnedToolIds.any(byId.containsKey);
+    final label = hasPinned ? 'Pinned & Recent' : 'Recently Used';
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        key: const ValueKey<String>('home_pinned_recent_strip'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                hasPinned ? Icons.push_pin_rounded : Icons.history_rounded,
+                size: 14,
+                color: theme.primary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.1,
+                  color: theme.textSecondary,
+                ),
+              ),
+              const Spacer(),
+              BouncyTap(
+                key: const ValueKey<String>('home_customize_layout_btn'),
+                onTap: _openCustomizeHomeSheet,
+                scaleFraction: 0.90,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.tune_rounded, size: 13.5, color: theme.primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Customize',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: theme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final entry = items[index];
+                final tool = entry.tool;
+                return BouncyTap(
+                  key: ValueKey<String>('quick_chip_${tool['id']}'),
+                  onTap: () => _openTool(tool),
+                  scaleFraction: 0.93,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(6, 5, 12, 5),
+                    decoration: BoxDecoration(
+                      color: theme.cardBg,
+                      borderRadius:
+                          BorderRadius.circular(ToolerTokens.radiusControl),
+                      border: Border.all(
+                        color: entry.isPinned
+                            ? theme.primary.withValues(alpha: 0.48)
+                            : theme.border,
+                        width: entry.isPinned ? 1.3 : 1.1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Minimal2DIcon(
+                          type: tool['iconType'] as String,
+                          size: 28,
+                          bubbleColor: theme.lavenderBubble,
+                          accentColor: theme.primary,
+                          isDark: isDark,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          tool['title'] as String,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
+                          ),
+                        ),
+                        if (entry.isPinned) ...[
+                          const SizedBox(width: 5),
+                          Icon(
+                            Icons.push_pin_rounded,
+                            size: 11.5,
+                            color: theme.primary,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchUnitSuggestionCard(
+    UnitConversionResult unit,
+    bool isDark,
+  ) {
+    final theme = widget.theme;
+    final convTool = _tools.firstWhere(
+      (t) => t['id'] == 'converters',
+      orElse: () => <String, dynamic>{},
+    );
+
+    void copyResult() {
+      SoundService().playTap();
+      if (SoundService().hapticsEnabled) HapticFeedback.lightImpact();
+      Clipboard.setData(ClipboardData(text: unit.formattedResult));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('Copied ${unit.formattedResult}'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(milliseconds: 1400),
+        ),
+      );
+    }
+
+    return BouncyTap(
+      key: const ValueKey<String>('home_search_unit_card'),
+      onTap: () {
+        if (convTool.isNotEmpty) {
+          _openTool(convTool);
+        } else {
+          copyResult();
+        }
+      },
+      scaleFraction: 0.97,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: theme.cardBg,
+          borderRadius: BorderRadius.circular(ToolerTokens.radiusCard),
+          border: Border.all(
+            color: theme.primary.withValues(alpha: isDark ? 0.50 : 0.40),
+            width: 1.4,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: theme.primary.withValues(alpha: isDark ? 0.14 : 0.08),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${unit.category} • ${unit.expressionText}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '= ${unit.formattedResult}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      height: 1.12,
+                      color: theme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            BouncyTap(
+              key: const ValueKey<String>('home_search_unit_copy_btn'),
+              onTap: copyResult,
+              scaleFraction: 0.88,
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: theme.lavenderCard,
+                  borderRadius: BorderRadius.circular(ToolerTokens.radiusChip),
+                  border: Border.all(color: theme.border, width: 1),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.copy_rounded,
+                  size: 16,
+                  color: theme.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Minimal2DIcon(
+              type: 'converters',
+              size: 40,
+              bubbleColor: theme.lavenderBubble,
+              accentColor: theme.primary,
+              isDark: isDark,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSideBySideToolTile(
     Map<String, dynamic> tool, {
     required double width,
@@ -3963,14 +4303,14 @@ class _HomeScreenState extends State<HomeScreen>
       color: isDraggingFeedback
           ? (isDark ? theme.cardBg : theme.lavenderCard)
           : theme.cardBg,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(ToolerTokens.radiusCard),
       border: Border.all(
         color: isDraggingFeedback
             ? theme.primary
             : (isAnyDragging
                 ? theme.border.withValues(alpha: 0.75)
                 : theme.border),
-        width: isDraggingFeedback ? 1.8 : 1.2,
+        width: isDraggingFeedback ? 1.8 : ToolerTokens.cardBorderWidth,
       ),
       boxShadow: isDraggingFeedback
           ? [
@@ -3983,7 +4323,7 @@ class _HomeScreenState extends State<HomeScreen>
             ]
           : [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
+                color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.03),
                 blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
@@ -4000,7 +4340,7 @@ class _HomeScreenState extends State<HomeScreen>
           accentColor: theme.primary,
           isDark: isDark,
         ),
-        const SizedBox(width: 11),
+        const SizedBox(width: ToolerTokens.spaceMd),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -4012,9 +4352,9 @@ class _HomeScreenState extends State<HomeScreen>
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 14.5,
+                  fontSize: 13.8,
                   fontWeight: FontWeight.w700,
-                  height: 1.16,
+                  height: 1.2,
                   color: theme.text,
                 ),
               ),
@@ -4046,14 +4386,14 @@ class _HomeScreenState extends State<HomeScreen>
               duration: const Duration(milliseconds: 180),
               width: width,
               height: height,
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: decoration,
               child: rowContent,
             )
           : Container(
               width: width,
               height: height,
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: decoration,
               child: rowContent,
             ),

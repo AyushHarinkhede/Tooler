@@ -1660,11 +1660,11 @@ class _CalendarScreenState extends State<CalendarScreen> with SingleTickerProvid
             if (intlDay == null)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+                padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
                 decoration: BoxDecoration(
                   color: theme.bg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: theme.border.withValues(alpha: 0.6)),
+                  borderRadius: BorderRadius.circular(ToolerTokens.radiusInner),
+                  border: Border.all(color: theme.border, width: 1.1),
                 ),
                 child: Column(
                   children: [
@@ -1675,11 +1675,16 @@ class _CalendarScreenState extends State<CalendarScreen> with SingleTickerProvid
                       height: 95,
                       animate: true,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: ToolerTokens.spaceSm),
                     Text(
                       'No personal notes or reminders for this date.\nTap "+ Add Note" to plan Birthdays, Anniversaries or Tasks.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: theme.textSecondary, height: 1.4),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: theme.textSecondary,
+                        height: 1.4,
+                      ),
                     ),
                   ],
                 ),

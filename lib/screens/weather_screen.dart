@@ -912,7 +912,7 @@ class _WeatherScreenState extends State<WeatherScreen>
                             ConstrainedBox(
                               constraints: BoxConstraints(maxWidth: maxLocTextWidth),
                               child: Text(
-                                '${weather.city}, ${weather.country}',
+                                weather.formattedLocation,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: GoogleFonts.plusJakartaSans(
@@ -2822,6 +2822,9 @@ class _EffectiveWeather {
     required this.city,
     required this.country,
   });
+
+  String get formattedLocation =>
+      WeatherTelemetryData.formatLocationPair(city, country);
 }
 
 class _CloudTrackSpec {

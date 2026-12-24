@@ -1,4 +1,4 @@
-﻿import 'dart:math' as math;
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -339,12 +339,15 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
         decoration: BoxDecoration(
           color: _isImmersive ? const Color(0xFFF9F1DC) : theme.bg,
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular((_isFullScreen || _isImmersive) ? 0 : 32),
+            top: Radius.circular((_isFullScreen || _isImmersive) ? 0 : ToolerTokens.radiusSheet),
           ),
-          border: Border.all(
-            color: (_isFullScreen || _isImmersive) ? Colors.transparent : theme.border,
-            width: (_isFullScreen || _isImmersive) ? 0 : 1.2,
-          ),
+          border: (_isFullScreen || _isImmersive)
+              ? null
+              : Border(
+                  top: BorderSide(color: theme.border, width: 1.2),
+                  left: BorderSide(color: theme.border, width: 1.2),
+                  right: BorderSide(color: theme.border, width: 1.2),
+                ),
           boxShadow: (_isImmersive || _isFullScreen || !widget.enableDockGlow)
               ? null
               : [
@@ -357,7 +360,11 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular((_isFullScreen || _isImmersive) ? 0 : 32),
+            top: Radius.circular(
+              (_isFullScreen || _isImmersive)
+                  ? 0
+                  : ToolerTokens.radiusSheet - 1.2,
+            ),
           ),
           child: Column(
             mainAxisSize: isCompactHover ? MainAxisSize.min : MainAxisSize.max,
@@ -552,13 +559,14 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
                   final double backdropAlpha =
                       (isDark ? 0.42 : 0.24) * Curves.easeOut.transform(t);
 
-                  // Keep a constant Gaussian sigma once settled (t >= 0.85) or light scrim during motion
-                  // so the GPU never rebuilds blur kernels every animation frame, and drop blur in fullscreen.
+                  // Keep a constant Gaussian sigma once settled (t >= 0.80) so the GPU
+                  // never rebuilds blur kernels every frame, while matching scrim alpha
+                  // seamlessly across the handoff and dropping blur in fullscreen mode.
                   return Stack(
                     children: [
                       if (showBehindBlur && t > 0.01)
                         Positioned.fill(
-                          child: t >= 0.85
+                          child: t >= 0.80
                               ? RepaintBoundary(
                                   child: BackdropFilter(
                                     filter: ImageFilter.blur(sigmaX: 5.0, sigmaY: 5.0),
@@ -568,7 +576,7 @@ class _ToolerHoverSheetState extends State<ToolerHoverSheet> {
                                   ),
                                 )
                               : ColoredBox(
-                                  color: Colors.black.withValues(alpha: backdropAlpha * 1.15),
+                                  color: Colors.black.withValues(alpha: backdropAlpha),
                                 ),
                         ),
                       Transform.translate(

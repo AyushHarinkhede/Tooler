@@ -8,6 +8,7 @@ import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/widget_service.dart';
 import '../services/pedometer_sensor_service.dart';
+import '../services/weather_telemetry_service.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_clock_widget_preview.dart';
@@ -315,13 +316,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     ? 'Tap "Add" to place Tooler 4×1 Quick Bar on Home Screen!'
                     : (_selectedRatio == 'clock'
                         ? 'Tap "Add" to place Tooler Clock Widget on Home Screen!'
-                        : (_selectedRatio == 'tasks'
-                            ? 'Tap "Add" to place Resizable Tasks Widget on Home Screen!'
-                            : (_selectedRatio == 'steps'
-                                ? 'Tap "Add" to place Tooler 3×2 Step Counter on Home Screen!'
-                                : (_selectedRatio == '2x2'
-                                    ? 'Tap "Add" to place Tooler 2×2 Tally Counter on Home Screen!'
-                                    : 'Tap "Add" to place your 1×1 Icon Shortcut on Home Screen!')))))
+                        : (_selectedRatio == 'weather'
+                            ? 'Tap "Add" to place Tooler Weather Widget on Home Screen!'
+                            : (_selectedRatio == 'tasks'
+                                ? 'Tap "Add" to place Resizable Tasks Widget on Home Screen!'
+                                : (_selectedRatio == 'steps'
+                                    ? 'Tap "Add" to place Tooler 3×2 Step Counter on Home Screen!'
+                                    : (_selectedRatio == '2x2'
+                                        ? 'Tap "Add" to place Tooler 2×2 Tally Counter on Home Screen!'
+                                        : 'Tap "Add" to place your 1×1 Icon Shortcut on Home Screen!'))))))
                 : 'Long-press your phone Home Screen → Widgets → Tooler to place it.',
             style: GoogleFonts.plusJakartaSans(
               color: Colors.white,
@@ -436,13 +439,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                     ? (_clockStyle == 'circular'
                                         ? 'Clock • Circular'
                                         : 'Clock • Number')
-                                    : (_selectedRatio == 'tasks'
-                                        ? 'Tasks & Notes'
-                                        : (_selectedRatio == 'steps'
-                                            ? 'Steps 3×2'
-                                            : (_selectedRatio == '2x2'
-                                                ? 'Tally 2×2'
-                                                : '1 × 1 Icon')))),
+                                    : (_selectedRatio == 'weather'
+                                        ? 'Weather 3×2'
+                                        : (_selectedRatio == 'tasks'
+                                            ? 'Tasks & Notes'
+                                            : (_selectedRatio == 'steps'
+                                                ? 'Steps 3×2'
+                                                : (_selectedRatio == '2x2'
+                                                    ? 'Tally 2×2'
+                                                    : '1 × 1 Icon'))))),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.plusJakartaSans(
@@ -544,6 +549,201 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       ink: previewInk,
                       border: previewBorder,
                       isDark: previewIsDark,
+                    )
+                  else if (_selectedRatio == 'weather')
+                    Builder(
+                      builder: (_) {
+                        final w = WeatherTelemetryService().data;
+                        final secondary =
+                            previewInk.withValues(alpha: 0.68);
+                        return ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 276),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: previewCardBg,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: previewBorder,
+                                width: 1.4,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      WeatherTelemetryService().getWeatherIcon(
+                                          w.weatherCode, w.isDay),
+                                      size: 20,
+                                      color: previewPrimary,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Text(
+                                        w.formattedLocation,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: previewInk,
+                                        ),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: w.aqiColor.withValues(
+                                            alpha: previewIsDark ? 0.22 : 0.14),
+                                        borderRadius: BorderRadius.circular(7),
+                                      ),
+                                      child: Text(
+                                        'AQI ${w.aqi}',
+                                        style: GoogleFonts.jetBrainsMono(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: w.aqiColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Text(
+                                      '${w.temperatureC.round()}°C',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 32,
+                                        fontWeight: FontWeight.w900,
+                                        color: previewPrimary,
+                                        height: 1.0,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            w.condition,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: previewInk,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${w.aqiStatus} Air',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 10.5,
+                                              color: secondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: previewBubble,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: previewBorder),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              '${w.apparentTempC.round()}°C',
+                                              style: GoogleFonts.jetBrainsMono(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: previewInk,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Feels Like',
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 8.5,
+                                                color: secondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                          width: 1,
+                                          height: 22,
+                                          color: previewBorder),
+                                      Expanded(
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              '${w.humidity.round()}%',
+                                              style: GoogleFonts.jetBrainsMono(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: previewInk,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Humidity',
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 8.5,
+                                                color: secondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Container(
+                                          width: 1,
+                                          height: 22,
+                                          color: previewBorder),
+                                      Expanded(
+                                        child: Column(
+                                          children: [
+                                            Text(
+                                              '${w.windSpeedKmH.round()} km/h',
+                                              style: GoogleFonts.jetBrainsMono(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: previewInk,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Wind',
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 8.5,
+                                                color: secondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     )
                   else if (_selectedRatio == 'tasks')
                     _buildPreviewTasksWidget(
@@ -911,13 +1111,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                             ? (_clockStyle == 'circular'
                                 ? 'Pure Full Circular Analog Clock · Real-time theme dial'
                                 : 'Number Clock · Toggle Day & Date, Weather & Steps below')
-                            : (_selectedRatio == 'tasks'
-                                ? 'Resizable Tasks & Notes Widget · Complete tasks & add new ones directly from Home Screen'
-                                : (_selectedRatio == 'steps'
-                                    ? 'Step Counter · Steps, Distance, Avg Speed & Calories with live hardware telemetry'
-                                    : (_selectedRatio == '2x2'
-                                        ? 'Interactive Tally Counter · Tap + / - directly from phone Home Screen'
-                                        : 'Icon-only shortcut · Opens ${selectedSection['title']} hover page')))),
+                            : (_selectedRatio == 'weather'
+                                ? 'Weather 3×2 · Live temperature, condition, AQI, humidity & wind'
+                                : (_selectedRatio == 'tasks'
+                                    ? 'Resizable Tasks & Notes Widget · Complete tasks & add new ones directly from Home Screen'
+                                    : (_selectedRatio == 'steps'
+                                        ? 'Step Counter · Steps, Distance, Avg Speed & Calories with live hardware telemetry'
+                                        : (_selectedRatio == '2x2'
+                                            ? 'Interactive Tally Counter · Tap + / - directly from phone Home Screen'
+                                            : 'Icon-only shortcut · Opens ${selectedSection['title']} hover page'))))),
                     textAlign: TextAlign.center,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11.5,
@@ -1005,6 +1207,22 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           onTap: () => _updateConfig(ratio: '1x1'),
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildChoiceTile(
+                          label: 'Weather 3×2',
+                          subtitle: 'Temp, AQI & Wind',
+                          icon: Icons.wb_sunny_rounded,
+                          isSelected: _selectedRatio == 'weather',
+                          onTap: () => _updateConfig(ratio: 'weather'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(child: SizedBox.shrink()),
                     ],
                   ),
                 ],
@@ -1269,13 +1487,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       ? 'Add 4×1 Widget to Home Screen'
                       : (_selectedRatio == 'clock'
                           ? 'Add Clock Widget to Home Screen'
-                          : (_selectedRatio == 'tasks'
-                              ? 'Add Tasks Widget to Home Screen'
-                              : (_selectedRatio == 'steps'
-                                  ? 'Add 3×2 Step Counter to Home Screen'
-                                  : (_selectedRatio == '2x2'
-                                      ? 'Add 2×2 Counter Widget to Home Screen'
-                                      : 'Add 1×1 Widget to Home Screen')))),
+                          : (_selectedRatio == 'weather'
+                              ? 'Add Weather Widget to Home Screen'
+                              : (_selectedRatio == 'tasks'
+                                  ? 'Add Tasks Widget to Home Screen'
+                                  : (_selectedRatio == 'steps'
+                                      ? 'Add 3×2 Step Counter to Home Screen'
+                                      : (_selectedRatio == '2x2'
+                                          ? 'Add 2×2 Counter Widget to Home Screen'
+                                          : 'Add 1×1 Widget to Home Screen'))))),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(

@@ -2314,7 +2314,7 @@ class _AlarmScreenState extends State<AlarmScreen>
       padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
       decoration: BoxDecoration(
         color: theme.cardBg,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(ToolerTokens.radiusSection),
         border: Border.all(color: theme.border, width: 1.2),
       ),
       child: Column(
@@ -2324,22 +2324,23 @@ class _AlarmScreenState extends State<AlarmScreen>
             width: 100,
             height: 82,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: ToolerTokens.spaceMd),
           Text(
             'No alarms set',
             style: GoogleFonts.plusJakartaSans(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
               color: theme.text,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: ToolerTokens.spaceXs),
           Text(
             'Tap Add Alarm above to create your own alarm',
             textAlign: TextAlign.center,
             style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
+              fontSize: 12.5,
               fontWeight: FontWeight.w500,
+              height: 1.35,
               color: theme.textSecondary,
             ),
           ),

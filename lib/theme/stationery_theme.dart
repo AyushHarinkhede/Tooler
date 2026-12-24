@@ -365,9 +365,9 @@ class StationeryTheme {
         case ToolerAccent.yellow:
           return const Color(0xFFFACC15);
         case ToolerAccent.maroon:
-          return const Color(0xFFC94A60);
+          return const Color(0xFFE06379);
         case ToolerAccent.darkBlue:
-          return const Color(0xFF4B7BEC);
+          return const Color(0xFF6B94F5);
         case ToolerAccent.terracotta:
           return const Color(0xFFE07A5F);
         case ToolerAccent.olive:
@@ -798,3 +798,41 @@ class StationeryTheme {
     );
   }
 }
+
+/// Unified design tokens for radii, spacing, elevation, and WCAG contrast.
+abstract final class ToolerTokens {
+  static const double radiusSheet = 32.0;
+  static const double radiusSection = 22.0;
+  static const double radiusCard = 20.0;
+  static const double radiusInner = 16.0;
+  static const double radiusControl = 14.0;
+  static const double radiusChip = 12.0;
+  static const double radiusBadge = 8.0;
+
+  static const double spaceXs = 4.0;
+  static const double spaceSm = 8.0;
+  static const double spaceMd = 12.0;
+  static const double spaceLg = 16.0;
+  static const double spaceXl = 20.0;
+
+  static const double cardBorderWidth = 1.2;
+
+  /// Relative contrast ratio per WCAG 2.1 (range 1.0 .. 21.0).
+  static double contrastRatio(Color a, Color b) {
+    final double la = a.computeLuminance();
+    final double lb = b.computeLuminance();
+    final double lighter = la > lb ? la : lb;
+    final double darker = la > lb ? lb : la;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  /// Picks whichever foreground (dark charcoal or white) yields higher WCAG contrast.
+  static Color onColor(Color background) {
+    const Color darkInk = Color(0xFF0E0E11);
+    return contrastRatio(background, Colors.white) >=
+            contrastRatio(background, darkInk)
+        ? Colors.white
+        : darkInk;
+  }
+}
+

@@ -928,9 +928,7 @@ class _WelcomeStep3 extends StatelessWidget {
                                 useMaterialYou
                                     ? Icons.auto_awesome_rounded
                                     : Icons.check_rounded,
-                                color: activeColor.computeLuminance() > 0.55
-                                    ? Colors.black87
-                                    : Colors.white,
+                                color: ToolerTokens.onColor(activeColor),
                                 size: 20,
                               ),
                             ),
@@ -990,9 +988,16 @@ class _WelcomeStep3 extends StatelessWidget {
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                       color: selected
-                                          ? Colors.white
-                                          : theme.border,
-                                      width: selected ? 3 : 1,
+                                          ? (theme.isDark
+                                              ? Colors.white
+                                              : theme.primary)
+                                          : (accent.swatchColor
+                                                      .computeLuminance() >
+                                                  0.65
+                                              ? theme.text
+                                                  .withValues(alpha: 0.25)
+                                              : theme.border),
+                                      width: selected ? 3 : 1.2,
                                     ),
                                     boxShadow: selected
                                         ? [
@@ -1005,8 +1010,12 @@ class _WelcomeStep3 extends StatelessWidget {
                                         : null,
                                   ),
                                   child: selected
-                                      ? const Icon(Icons.check_rounded,
-                                          color: Colors.white, size: 22)
+                                      ? Icon(
+                                          Icons.check_rounded,
+                                          color: ToolerTokens.onColor(
+                                              accent.swatchColor),
+                                          size: 22,
+                                        )
                                       : null,
                                 ),
                               ),

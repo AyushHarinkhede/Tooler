@@ -250,6 +250,22 @@ class WeatherTelemetryData {
     required this.lastSync,
   });
 
+  /// Shared location formatter used across Home, WeatherScreen, previews, and AppWidgets.
+  static String formatLocationPair(String city, String country) {
+    final c = city.trim();
+    final co = country.trim();
+    if (c.isEmpty) return co.isNotEmpty ? co : 'Live Location';
+    if (co.isEmpty || c.toLowerCase() == 'live location') return c;
+    return '$c, $co';
+  }
+
+  /// Consistent location format shared by Home summary card, Weather screen, and AppWidgets.
+  String get formattedLocation => formatLocationPair(city, country);
+
+  /// Consistent human-readable telemetry source label.
+  String sourceLabel({required bool isManual}) =>
+      isManual ? 'Selected City' : 'Open-Meteo Live';
+
   factory WeatherTelemetryData.defaultData() {
     final now = DateTime.now();
     final hour = now.hour;
@@ -565,6 +581,7 @@ class WeatherTelemetryService extends ChangeNotifier {
       final raw = jsonEncode(_data.toJson());
       await prefs.setString(_cacheKey, raw);
       unawaited(WidgetService().syncClockToNative());
+      unawaited(WidgetService().syncWeatherToNative());
     } catch (_) {}
   }
 
@@ -1154,6 +1171,12 @@ class WeatherTelemetryService extends ChangeNotifier {
       default:
         return isDay ? Icons.wb_sunny_rounded : Icons.nightlight_round;
     }
+  }
+
+  @visibleForTesting
+  void cancelSyncTimerForTest() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
   }
 
   @override

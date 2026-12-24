@@ -1684,6 +1684,7 @@ open class MainActivity : FlutterActivity() {
                         ToolerStepWidgetProvider.updateAllWidgets(applicationContext)
                         ToolerClockWidgetProvider.updateAllWidgets(applicationContext)
                         ToolerTasksWidgetProvider.updateAllWidgets(applicationContext)
+                        ToolerWeatherWidgetProvider.updateAllWidgets(applicationContext)
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("WIDGET_SAVE_ERROR", e.message, null)
@@ -1701,6 +1702,7 @@ open class MainActivity : FlutterActivity() {
                                     "clock" -> ComponentName(this, ToolerClockWidgetProvider::class.java)
                                     "steps", "step", "3x2" -> ComponentName(this, ToolerStepWidgetProvider::class.java)
                                     "tasks", "task", "notes" -> ComponentName(this, ToolerTasksWidgetProvider::class.java)
+                                    "weather" -> ComponentName(this, ToolerWeatherWidgetProvider::class.java)
                                     else -> ComponentName(this, ToolerQuickBarWidgetProvider::class.java)
                                 }
                                 val pinned = appWidgetManager.requestPinAppWidget(provider, null, null)
@@ -1722,6 +1724,10 @@ open class MainActivity : FlutterActivity() {
                 }
                 "refreshClockWidget" -> {
                     ToolerClockWidgetProvider.updateAllWidgets(applicationContext)
+                    result.success(true)
+                }
+                "refreshWeatherWidget" -> {
+                    ToolerWeatherWidgetProvider.updateAllWidgets(applicationContext)
                     result.success(true)
                 }
                 "refreshTasksWidget" -> {

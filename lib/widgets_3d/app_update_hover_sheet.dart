@@ -163,10 +163,19 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
             status == AppUpdateStatus.installing ||
             status == AppUpdateStatus.needsPermission;
         final bool isError = status == AppUpdateStatus.error;
+        final bool isUpToDate = status == AppUpdateStatus.idle &&
+            !_service.isCheckingRemote &&
+            _service.hasCheckedRemote &&
+            !_service.updateAvailable;
+        final bool isUncheckedIdle = status == AppUpdateStatus.idle &&
+            !_service.isCheckingRemote &&
+            !_service.hasCheckedRemote &&
+            !_service.updateAvailable;
 
         final double rawProgress = status == AppUpdateStatus.downloading
             ? _service.progress.clamp(0.0, 1.0)
             : (isReadyToInstall ||
+                    isUpToDate ||
                     status == AppUpdateStatus.verifying ||
                     status == AppUpdateStatus.replacing)
                 ? 1.0
@@ -176,11 +185,16 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                     : 0.0;
 
         final int displayPercent = (rawProgress * 100.0).round().clamp(0, 100);
+        final String versionLabel = _service.currentVersionName.isNotEmpty
+            ? 'v${_service.currentVersionName}'
+            : 'Installed';
         final String sizeValue = _service.formatBytesProgress().isNotEmpty
             ? _service.formatBytesProgress()
             : (_service.formatTotalApkSize().isNotEmpty
                 ? _service.formatTotalApkSize()
-                : (_service.isCheckingRemote ? 'Checking...' : 'Ready'));
+                : (_service.isCheckingRemote
+                    ? 'Checking...'
+                    : (isUpToDate || isUncheckedIdle ? versionLabel : 'Ready')));
         final String speedOnly = _service.formatSpeedOnly();
         final String speedValue = speedOnly.isNotEmpty
             ? speedOnly
@@ -191,19 +205,23 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                     ? 'SHA-256'
                     : (isReadyToInstall
                         ? 'Verified'
-                        : (_service.etaSeconds > 0
-                            ? '~${_service.etaSeconds}s'
-                            : 'Ready'))));
+                        : (isUpToDate
+                            ? 'Current'
+                            : (isUncheckedIdle
+                                ? '—'
+                                : (_service.etaSeconds > 0
+                                    ? '~${_service.etaSeconds}s'
+                                    : 'Ready'))))));
 
         final Color accentColor = isError
             ? const Color(0xFFE11D48)
-            : (isReadyToInstall
+            : (isReadyToInstall || isUpToDate
                 ? const Color(0xFF10B981)
                 : theme.primary);
 
         final Color startArcColor = isError
             ? const Color(0xFFFDA4AF)
-            : (isReadyToInstall
+            : (isReadyToInstall || isUpToDate
                 ? const Color(0xFF34D399)
                 : theme.primary.withValues(alpha: 0.85));
 
@@ -255,17 +273,30 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              '$displayPercent%',
-                              style: GoogleFonts.jetBrainsMono(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w900,
+                            if (isUpToDate)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 42,
+                                color: Color(0xFF10B981),
+                              )
+                            else if (isUncheckedIdle)
+                              Icon(
+                                Icons.sync_rounded,
+                                size: 38,
                                 color: accentColor,
-                                height: 1.0,
-                                letterSpacing: -0.8,
+                              )
+                            else
+                              Text(
+                                '$displayPercent%',
+                                style: GoogleFonts.jetBrainsMono(
+                                  fontSize: 36,
+                                  fontWeight: FontWeight.w900,
+                                  color: accentColor,
+                                  height: 1.0,
+                                  letterSpacing: -0.8,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 5),
+                            const SizedBox(height: 6),
                             Text(
                               _stageStatusWord(_service),
                               maxLines: 1,
@@ -273,7 +304,9 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: theme.textSecondary,
+                                color: isUpToDate
+                                    ? const Color(0xFF10B981)
+                                    : theme.textSecondary,
                               ),
                             ),
                             if (_service.updateAvailable &&
@@ -376,6 +409,8 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                 isBusy: isBusy,
                 isReadyToInstall: isReadyToInstall,
                 isError: isError,
+                isUpToDate: isUpToDate,
+                isUncheckedIdle: isUncheckedIdle,
                 accentColor: accentColor,
               ),
 
@@ -548,6 +583,8 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
     required bool isBusy,
     required bool isReadyToInstall,
     required bool isError,
+    required bool isUpToDate,
+    required bool isUncheckedIdle,
     required Color accentColor,
   }) {
     if (isBusy) {
@@ -676,6 +713,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
       );
     }
 
+    final bool shouldCheckInstead = isUpToDate || isUncheckedIdle;
     return Row(
       children: [
         Expanded(
@@ -698,7 +736,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  'Later',
+                  shouldCheckInstead ? 'Done' : 'Later',
                   maxLines: 1,
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 13.5,
@@ -717,8 +755,14 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
             key: const ValueKey<String>('update_download_now_btn'),
             onTap: () {
               SoundService().playSpecialClick();
-              HapticFeedback.mediumImpact();
-              _service.startUpdate();
+              if (SoundService().hapticsEnabled) {
+                HapticFeedback.mediumImpact();
+              }
+              if (shouldCheckInstead) {
+                unawaited(_service.checkForUpdate(fetchRemote: true));
+              } else {
+                _service.startUpdate();
+              }
             },
             child: Container(
               height: 46,
@@ -734,19 +778,30 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const ToolerSvgIcon(
-                      kind: ToolerSvgKind.cloudDownload,
-                      size: 17,
-                      color: Colors.white,
-                    ),
+                    if (shouldCheckInstead)
+                      Icon(
+                        Icons.refresh_rounded,
+                        size: 18,
+                        color: ToolerTokens.onColor(accentColor),
+                      )
+                    else
+                      const ToolerSvgIcon(
+                        kind: ToolerSvgKind.cloudDownload,
+                        size: 17,
+                        color: Colors.white,
+                      ),
                     const SizedBox(width: 7),
                     Text(
-                      isError ? 'Retry Update' : 'Download & Update',
+                      shouldCheckInstead
+                          ? (isUpToDate ? 'Check Again' : 'Check for Update')
+                          : (isError ? 'Retry Update' : 'Download & Update'),
                       maxLines: 1,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: shouldCheckInstead
+                            ? ToolerTokens.onColor(accentColor)
+                            : Colors.white,
                       ),
                     ),
                   ],

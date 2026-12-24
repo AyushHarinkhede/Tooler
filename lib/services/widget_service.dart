@@ -228,6 +228,13 @@ class WidgetService {
     } catch (_) {}
   }
 
+  Future<void> syncWeatherToNative() async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('refreshWeatherWidget');
+    } catch (_) {}
+  }
+
   Future<void> syncStepsToNative() async {
     if (kIsWeb || !Platform.isAndroid) return;
     try {

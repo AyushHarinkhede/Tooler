@@ -670,8 +670,8 @@ class _StepCounterScreenState extends State<StepCounterScreen>
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
       decoration: BoxDecoration(
         color: theme.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.border, width: 1.1),
+        borderRadius: BorderRadius.circular(ToolerTokens.radiusCard),
+        border: Border.all(color: theme.border, width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -723,7 +723,9 @@ class _StepCounterScreenState extends State<StepCounterScreen>
                 return Expanded(
                   child: GestureDetector(
                     onTap: () {
-                      HapticFeedback.selectionClick();
+                      if (SoundService().hapticsEnabled) {
+                        HapticFeedback.selectionClick();
+                      }
                       setState(() => _selectedBarIndex = idx);
                     },
                     child: Padding(

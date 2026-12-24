@@ -75,7 +75,7 @@ class _BouncyTapState extends State<BouncyTap> with SingleTickerProviderStateMix
     if (widget.onTap == null && widget.onLongPress == null) return;
     _isPressed = true;
     _controller.forward();
-    if (widget.enableHaptic) {
+    if (widget.enableHaptic && SoundService().hapticsEnabled) {
       HapticFeedback.selectionClick();
     }
   }

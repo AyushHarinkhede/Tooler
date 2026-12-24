@@ -9,6 +9,7 @@
     <string name="widget_step_label">Tooler Step Counter</string>
     <string name="widget_clock_label">Tooler Clock</string>
     <string name="widget_tasks_label">Tooler Tasks &amp; Notes</string>
+    <string name="widget_weather_label">Tooler Weather</string>
 
     <!-- Widget Picker Descriptions -->
     <string name="widget_1x1_desc">Launch your favorite Tooler utility in one tap</string>
@@ -17,4 +18,16 @@
     <string name="widget_step_desc">Today’s steps, distance, pace, and calories burned</string>
     <string name="widget_clock_desc">Analog dial or digital clock with date, weather, and steps</string>
     <string name="widget_tasks_desc">View, check off, and add pending tasks and quick notes</string>
+    <string name="widget_weather_desc">Current temperature, condition, AQI, humidity, and wind</string>
+
+    <!-- Quick Settings Tiles -->
+    <string name="qs_calc_label">Calculator</string>
+    <string name="qs_qr_label">QR Scan</string>
+    <string name="qs_torch_label">Torch</string>
+
+    <!-- App Shortcuts -->
+    <string name="shortcut_calc_short">Calculator</string>
+    <string name="shortcut_qr_short">QR Scan</string>
+    <string name="shortcut_tasks_short">Tasks</string>
+    <string name="shortcut_steps_short">Steps</string>
 </resources>
