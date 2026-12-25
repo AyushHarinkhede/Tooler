@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -997,5 +998,86 @@ class ToolerNetworkHelper(private val activity: Activity) {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private var onlineStatusCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var lastEmittedOnline: Boolean? = null
+
+    fun isDeviceOnline(): Boolean {
+        return try {
+            val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val activeNetwork = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun registerOnlineStatusListener(onChanged: (Boolean) -> Unit) {
+        unregisterOnlineStatusListener()
+        val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            activity.runOnUiThread { onChanged(false) }
+            return
+        }
+
+        fun emit(online: Boolean, force: Boolean = false) {
+            activity.runOnUiThread {
+                if (force || lastEmittedOnline != online) {
+                    lastEmittedOnline = online
+                    onChanged(online)
+                }
+            }
+        }
+
+        emit(isDeviceOnline(), force = true)
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val caps = try {
+                    cm.getNetworkCapabilities(network)
+                } catch (_: Exception) {
+                    null
+                }
+                emit(caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true || isDeviceOnline())
+            }
+
+            override fun onLost(network: Network) {
+                val active = try {
+                    cm.activeNetwork
+                } catch (_: Exception) {
+                    null
+                }
+                if (active == null || active == network) {
+                    emit(false)
+                } else {
+                    emit(isDeviceOnline())
+                }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                emit(networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
+            }
+        }
+
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+            onlineStatusCallback = callback
+        } catch (_: Exception) {
+            onlineStatusCallback = null
+        }
+    }
+
+    fun unregisterOnlineStatusListener() {
+        val callback = onlineStatusCallback ?: return
+        onlineStatusCallback = null
+        lastEmittedOnline = null
+        try {
+            val cm = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            cm?.unregisterNetworkCallback(callback)
+        } catch (_: Exception) {}
     }
 }

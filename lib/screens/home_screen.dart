@@ -15,12 +15,14 @@ import '../services/sos_service.dart';
 import '../services/tooler_input_service.dart';
 import '../services/app_update_service.dart';
 import '../services/currency_rate_service.dart';
+import '../services/network_speed_service.dart';
 import '../utils/calculator_math.dart';
 import '../utils/unit_search_converter.dart';
 import '../widgets_3d/app_update_hover_sheet.dart';
 import '../widgets_3d/customize_home_sheet.dart';
 import '../widgets_3d/whats_new_sheet.dart';
 import '../widgets_3d/tooler_logo.dart';
+import '../widgets_3d/tooler_svg_icons.dart';
 import '../widgets_3d/minimal_2d_illustrations.dart';
 import '../widgets_3d/tooler_character.dart';
 import '../widgets_3d/tooler_hover_sheet.dart';
@@ -171,6 +173,9 @@ class _HomeScreenState extends State<HomeScreen>
   bool _isRouteVisible = true;
   bool _isScrollingActive = false;
   StreamSubscription<int>? _stepSub;
+  StreamSubscription<bool>? _onlineStatusSub;
+  bool? _isDeviceOnline;
+  bool _hasAppUpdate = AppUpdateService().updateAvailable;
 
   void _cycleHeroPose() {
     final nextIdx = (_heroPose.index + 1) % ToolerCharacterPose.values.length;
@@ -244,6 +249,18 @@ class _HomeScreenState extends State<HomeScreen>
         _stepTickNotifier.value++;
       }
     });
+    _hasAppUpdate = AppUpdateService().updateAvailable;
+    AppUpdateService().addListener(_handleAppUpdateChanged);
+    _onlineStatusSub = NetworkSpeedService().onlineStatusStream.listen(
+      (online) {
+        if (!mounted || _isDeviceOnline == online) return;
+        setState(() {
+          _isDeviceOnline = online;
+        });
+      },
+      onError: (_) {},
+    );
+    unawaited(_refreshOnlineStatus());
     _syncHomeBackgroundActivity();
     HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _initTools();
@@ -268,10 +285,29 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
+  void _handleAppUpdateChanged() {
+    final bool next = AppUpdateService().updateAvailable;
+    if (!mounted || _hasAppUpdate == next) return;
+    setState(() {
+      _hasAppUpdate = next;
+    });
+  }
+
+  Future<void> _refreshOnlineStatus() async {
+    final bool? online = await NetworkSpeedService().isDeviceOnline();
+    if (!mounted || online == null || _isDeviceOnline == online) return;
+    setState(() {
+      _isDeviceOnline = online;
+    });
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _isAppResumed = state == AppLifecycleState.resumed;
     _syncHomeBackgroundActivity();
+    if (_isAppResumed) {
+      unawaited(_refreshOnlineStatus());
+    }
   }
 
   Future<void> _checkDailyAppUpdate() async {
@@ -495,6 +531,7 @@ class _HomeScreenState extends State<HomeScreen>
       AppUpdateService()
           .checkForUpdate(fetchRemote: false)
           .timeout(const Duration(seconds: 3), onTimeout: () {}),
+      _refreshOnlineStatus(),
     ]);
 
     if (mounted && widget.theme.useMaterialYou) {
@@ -689,6 +726,8 @@ class _HomeScreenState extends State<HomeScreen>
     _autoScrollTimer?.cancel();
     _scrollIdleResumeTimer?.cancel();
     _stepSub?.cancel();
+    _onlineStatusSub?.cancel();
+    AppUpdateService().removeListener(_handleAppUpdateChanged);
     _clockNotifier.dispose();
     _stepTickNotifier.dispose();
     _heroAnimateNotifier.dispose();
@@ -3196,6 +3235,8 @@ class _HomeScreenState extends State<HomeScreen>
       if (mounted) {
         _isRouteVisible = true;
         _syncHomeBackgroundActivity();
+        _handleAppUpdateChanged();
+        unawaited(_refreshOnlineStatus());
         _searchFocusNode.unfocus();
         FocusScope.of(context).unfocus();
       }
@@ -3450,10 +3491,15 @@ class _HomeScreenState extends State<HomeScreen>
                         width: 1.2,
                       ),
                     ),
-                    child: Icon(
-                      Icons.tune_rounded,
-                      size: 20,
-                      color: theme.text,
+                    child: Center(
+                      child: SettingsStatusSvgIcon(
+                        key: const ValueKey<String>('home_settings_status_icon'),
+                        size: 20,
+                        lineColor: theme.text,
+                        isDark: isDark,
+                        isOnline: _isDeviceOnline,
+                        hasUpdate: _hasAppUpdate,
+                      ),
                     ),
                   ),
                 ),

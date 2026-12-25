@@ -69,6 +69,7 @@ open class MainActivity : FlutterActivity() {
     private val FM_RADIO_CHANNEL = "com.tooler.tooler/fm_radio"
     private val WIDGET_CHANNEL = "com.tooler.tooler/widgets"
     private val NETWORK_SPEED_CHANNEL = "com.tooler.tooler/network_speed"
+    private val NETWORK_STATUS_EVENTS_CHANNEL = "com.tooler.tooler/network_status_events"
     private val APP_UPDATER_CHANNEL = "com.tooler.tooler/app_updater"
     private val APP_UPDATER_EVENTS_CHANNEL = "com.tooler.tooler/app_updater_events"
     private val ALERTS_CHANNEL = "com.tooler.tooler/alerts"
@@ -2212,8 +2213,27 @@ open class MainActivity : FlutterActivity() {
         networkHelper = netHelper
         netHelper.registerDisplayInfoListener()
 
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, NETWORK_STATUS_EVENTS_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    netHelper.registerOnlineStatusListener { online ->
+                        try {
+                            events?.success(online)
+                        } catch (_: Exception) {}
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    netHelper.unregisterOnlineStatusListener()
+                }
+            }
+        )
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NETWORK_SPEED_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
+                "isDeviceOnline" -> {
+                    result.success(netHelper.isDeviceOnline())
+                }
                 "getNetworkTelemetry" -> {
                     result.success(netHelper.getNetworkTelemetryData())
                 }
@@ -3551,6 +3571,9 @@ open class MainActivity : FlutterActivity() {
         try {
             mediaToolsEngine?.cleanup()
             mediaToolsEngine = null
+        } catch (_: Exception) {}
+        try {
+            networkHelper?.unregisterOnlineStatusListener()
         } catch (_: Exception) {}
         try {
             appUpdater?.dispose()

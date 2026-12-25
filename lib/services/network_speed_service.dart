@@ -301,11 +301,27 @@ class NetworkSpeedService {
   NetworkSpeedService._internal();
 
   static const MethodChannel _channel = MethodChannel('com.tooler.tooler/network_speed');
+  static const EventChannel _statusEventsChannel = EventChannel('com.tooler.tooler/network_status_events');
   static const String _keyBestSpeed = 'tooler_best_speed_mbps';
 
   HttpClient? _httpClient;
   bool _isTestRunning = false;
   bool get isTestRunning => _isTestRunning;
+
+  /// Real-time stream emitting true when the device has an active internet-capable network.
+  Stream<bool> get onlineStatusStream => _statusEventsChannel
+      .receiveBroadcastStream()
+      .map((event) => event == true)
+      .distinct();
+
+  /// Lightweight check returning true (online), false (offline), or null if unavailable.
+  Future<bool?> isDeviceOnline() async {
+    try {
+      return await _channel.invokeMethod<bool>('isDeviceOnline');
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Fetches live hardware radio telemetry (WiFi frequency/band/link speed and Cellular tower/5G metrics)
   Future<NetworkTelemetry> getTelemetry() async {

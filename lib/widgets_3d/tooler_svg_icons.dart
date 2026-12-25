@@ -330,3 +330,109 @@ class SpecialPropertySvgIcon extends StatelessWidget {
     }
   }
 }
+
+/// Home top-bar Settings SVG icon (3 horizontal lines with staggered toggle knobs)
+/// where ONLY the 3 toggle buttons reflect status:
+/// - Blue when an app update is available
+/// - Green when the device is online
+/// - Red when the device is offline
+class SettingsStatusSvgIcon extends StatelessWidget {
+  final double size;
+  final Color lineColor;
+  final bool isDark;
+  final bool? isOnline;
+  final bool hasUpdate;
+
+  const SettingsStatusSvgIcon({
+    super.key,
+    this.size = 20,
+    required this.lineColor,
+    required this.isDark,
+    this.isOnline,
+    this.hasUpdate = false,
+  });
+
+  static Color resolveKnobColor({
+    required Color fallbackColor,
+    required bool isDark,
+    required bool? isOnline,
+    required bool hasUpdate,
+  }) {
+    if (hasUpdate) {
+      return isDark ? const Color(0xFF3B82F6) : const Color(0xFF2563EB);
+    }
+    if (isOnline == true) {
+      return isDark ? const Color(0xFF22C55E) : const Color(0xFF16A34A);
+    }
+    if (isOnline == false) {
+      return isDark ? const Color(0xFFEF4444) : const Color(0xFFDC2626);
+    }
+    return fallbackColor;
+  }
+
+  static String _toHex(Color color) {
+    final argb = color.toARGB32();
+    final rgb = (argb & 0x00FFFFFF).toRadixString(16).padLeft(6, '0');
+    return '#$rgb';
+  }
+
+  static String buildSvg({
+    required Color lineColor,
+    required Color knobColor,
+  }) {
+    final lineHex = _toHex(lineColor);
+    final knobHex = _toHex(knobColor);
+    final lineOpacity =
+        lineColor.a < 1.0 ? ' stroke-opacity="${lineColor.a.toStringAsFixed(3)}"' : '';
+    final knobOpacity =
+        knobColor.a < 1.0 ? ' fill-opacity="${knobColor.a.toStringAsFixed(3)}"' : '';
+    return '<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">'
+        '<line x1="2.5" y1="5.5" x2="4.7" y2="5.5" stroke="$lineHex"$lineOpacity stroke-width="2" stroke-linecap="round"/>'
+        '<line x1="12.3" y1="5.5" x2="21.5" y2="5.5" stroke="$lineHex"$lineOpacity stroke-width="2" stroke-linecap="round"/>'
+        '<line x1="2.5" y1="12" x2="11.7" y2="12" stroke="$lineHex"$lineOpacity stroke-width="2" stroke-linecap="round"/>'
+        '<line x1="19.3" y1="12" x2="21.5" y2="12" stroke="$lineHex"$lineOpacity stroke-width="2" stroke-linecap="round"/>'
+        '<line x1="2.5" y1="18.5" x2="6.7" y2="18.5" stroke="$lineHex"$lineOpacity stroke-width="2" stroke-linecap="round"/>'
+        '<line x1="14.3" y1="18.5" x2="21.5" y2="18.5" stroke="$lineHex"$lineOpacity stroke-width="2" stroke-linecap="round"/>'
+        '<circle cx="8.5" cy="5.5" r="2.6" fill="$knobHex"$knobOpacity/>'
+        '<circle cx="15.5" cy="12" r="2.6" fill="$knobHex"$knobOpacity/>'
+        '<circle cx="10.5" cy="18.5" r="2.6" fill="$knobHex"$knobOpacity/>'
+        '</svg>';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Color targetKnob = resolveKnobColor(
+      fallbackColor: lineColor,
+      isDark: isDark,
+      isOnline: isOnline,
+      hasUpdate: hasUpdate,
+    );
+    final String semanticsLabel = hasUpdate
+        ? 'Settings, update available'
+        : isOnline == true
+            ? 'Settings, online'
+            : isOnline == false
+                ? 'Settings, offline'
+                : 'Settings';
+
+    return Semantics(
+      label: semanticsLabel,
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(begin: targetKnob, end: targetKnob),
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        builder: (context, animatedColor, _) {
+          return SvgPicture.string(
+            buildSvg(
+              lineColor: lineColor,
+              knobColor: animatedColor ?? targetKnob,
+            ),
+            width: size,
+            height: size,
+          );
+        },
+      ),
+    );
+  }
+}
+

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tooler/screens/calculator_screen.dart';
 import 'package:tooler/screens/home_screen.dart';
+import 'package:tooler/services/app_update_service.dart';
 import 'package:tooler/services/currency_rate_service.dart';
 import 'package:tooler/services/pedometer_sensor_service.dart';
 import 'package:tooler/services/sos_service.dart';
@@ -12,6 +13,7 @@ import 'package:tooler/services/storage_service.dart';
 import 'package:tooler/services/weather_telemetry_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
 import 'package:tooler/utils/calculator_math.dart';
+import 'package:tooler/widgets_3d/tooler_svg_icons.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -523,6 +525,98 @@ void main() {
     expect(fxRefreshCalls, greaterThanOrEqualTo(1));
     expect(find.text('\$1 = ₹86.50'), findsOneWidget);
     expect(tester.getRect(heroFinder).top, closeTo(44.0 + 92.0, 0.5));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  testWidgets(
+      'HomeScreen Settings SVG icon shows green when online, red when offline, and blue when an app update is available',
+      (WidgetTester tester) async {
+    AppUpdateService().resetForTest();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const netMethodChannel = MethodChannel('com.tooler.tooler/network_speed');
+    const netEventChannel = EventChannel('com.tooler.tooler/network_status_events');
+    const updaterChannel = MethodChannel('com.tooler.tooler/app_updater');
+
+    bool mockOnline = true;
+    bool mockUpdateAvailable = false;
+    messenger.setMockMethodCallHandler(netMethodChannel, (MethodCall call) async {
+      if (call.method == 'isDeviceOnline') return mockOnline;
+      return null;
+    });
+    messenger.setMockMethodCallHandler(updaterChannel, (MethodCall call) async {
+      if (call.method == 'checkForUpdate') {
+        return <String, dynamic>{
+          'ok': true,
+          'currentVersionName': '1.0.71',
+          'currentVersionCode': 43010,
+          'remoteVersionName': mockUpdateAvailable ? '1.0.99' : '1.0.71',
+          'remoteVersionCode': mockUpdateAvailable ? 99999 : 43010,
+          'updateAvailable': mockUpdateAvailable,
+        };
+      }
+      return null;
+    });
+    messenger.setMockStreamHandler(
+      netEventChannel,
+      MockStreamHandler.inline(
+        onListen: (arguments, events) {
+          events.success(mockOnline);
+        },
+      ),
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(netMethodChannel, null);
+      messenger.setMockMethodCallHandler(updaterChannel, null);
+      messenger.setMockStreamHandler(netEventChannel, null);
+      AppUpdateService().resetForTest();
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final iconFinder = find.byKey(const ValueKey<String>('home_settings_status_icon'));
+    expect(iconFinder, findsOneWidget);
+
+    var icon = tester.widget<SettingsStatusSvgIcon>(iconFinder);
+    expect(icon.isOnline, isTrue);
+    expect(icon.hasUpdate, isFalse);
+
+    // Push live offline event through the EventChannel
+    mockOnline = false;
+    final ByteData offlineEvent =
+        const StandardMethodCodec().encodeSuccessEnvelope(false);
+    await messenger.handlePlatformMessage(
+      netEventChannel.name,
+      offlineEvent,
+      (_) {},
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    icon = tester.widget<SettingsStatusSvgIcon>(iconFinder);
+    expect(icon.isOnline, isFalse);
+    expect(icon.hasUpdate, isFalse);
+
+    // Trigger remote update discovery -> Blue takes priority even when offline
+    mockUpdateAvailable = true;
+    await AppUpdateService().checkForUpdate(fetchRemote: true);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    icon = tester.widget<SettingsStatusSvgIcon>(iconFinder);
+    expect(icon.hasUpdate, isTrue);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

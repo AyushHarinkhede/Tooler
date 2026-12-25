@@ -112,4 +112,83 @@ void main() {
       expect(hub.flag, isNotEmpty);
     }
   });
+
+  test('SettingsStatusSvgIcon colors only the 3 toggle knobs based on update/online status', () {
+    const track = Color(0xFFF5F5F5);
+
+    final unknownColor = SettingsStatusSvgIcon.resolveKnobColor(
+      fallbackColor: track,
+      isDark: true,
+      isOnline: null,
+      hasUpdate: false,
+    );
+    expect(unknownColor, equals(track));
+
+    final onlineColor = SettingsStatusSvgIcon.resolveKnobColor(
+      fallbackColor: track,
+      isDark: true,
+      isOnline: true,
+      hasUpdate: false,
+    );
+    expect(onlineColor, equals(const Color(0xFF22C55E)));
+
+    final offlineColor = SettingsStatusSvgIcon.resolveKnobColor(
+      fallbackColor: track,
+      isDark: true,
+      isOnline: false,
+      hasUpdate: false,
+    );
+    expect(offlineColor, equals(const Color(0xFFEF4444)));
+
+    // Update available takes priority over online and offline states
+    final updateOverOnline = SettingsStatusSvgIcon.resolveKnobColor(
+      fallbackColor: track,
+      isDark: true,
+      isOnline: true,
+      hasUpdate: true,
+    );
+    final updateOverOffline = SettingsStatusSvgIcon.resolveKnobColor(
+      fallbackColor: track,
+      isDark: true,
+      isOnline: false,
+      hasUpdate: true,
+    );
+    expect(updateOverOnline, equals(const Color(0xFF3B82F6)));
+    expect(updateOverOffline, equals(const Color(0xFF3B82F6)));
+
+    final svg = SettingsStatusSvgIcon.buildSvg(
+      lineColor: track,
+      knobColor: onlineColor,
+    );
+    // All 6 track segments (3 split slider lines) remain in lineColor (#f5f5f5)
+    expect(RegExp(r'<line\b[^>]*stroke="#f5f5f5"').allMatches(svg).length, equals(6));
+    // All 3 toggle bar buttons use knobColor (#22c55e)
+    expect(RegExp(r'<circle\b[^>]*fill="#22c55e"').allMatches(svg).length, equals(3));
+    expect(RegExp(r'<line\b[^>]*stroke="#22c55e"').allMatches(svg).length, equals(0));
+  });
+
+  testWidgets('SettingsStatusSvgIcon renders SVG across unknown, online, offline, and update states', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              SettingsStatusSvgIcon(lineColor: Colors.white, isDark: true),
+              SettingsStatusSvgIcon(lineColor: Colors.white, isDark: true, isOnline: true),
+              SettingsStatusSvgIcon(lineColor: Colors.white, isDark: true, isOnline: false),
+              SettingsStatusSvgIcon(lineColor: Colors.white, isDark: true, isOnline: true, hasUpdate: true),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(SettingsStatusSvgIcon), findsNWidgets(4));
+    expect(find.byType(SvgPicture), findsNWidgets(4));
+    expect(find.bySemanticsLabel('Settings'), findsOneWidget);
+    expect(find.bySemanticsLabel('Settings, online'), findsOneWidget);
+    expect(find.bySemanticsLabel('Settings, offline'), findsOneWidget);
+    expect(find.bySemanticsLabel('Settings, update available'), findsOneWidget);
+  });
 }
