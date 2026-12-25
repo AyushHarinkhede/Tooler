@@ -257,7 +257,7 @@ void main() {
       findsWidgets,
     );
 
-    final scrollFinder = find.byType(SingleChildScrollView).first;
+    final scrollFinder = find.byType(CustomScrollView).first;
     final scrollRect = tester.getRect(scrollFinder);
     final headerRect = tester.getRect(headerFinder);
     // Scroll container starts edge-to-edge at y=0 directly behind the blurred header
@@ -292,7 +292,7 @@ void main() {
     expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
 
     // Sustained upward scroll moves content further -> header smoothly slides up & hides off-screen
-    await tester.drag(scrollFinder, const Offset(0, -280));
+    await tester.drag(scrollFinder, const Offset(0, -340));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
@@ -465,8 +465,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 350));
 
-    final scrollFinder = find.byType(SingleChildScrollView).first;
-    final scrollView = tester.widget<SingleChildScrollView>(scrollFinder);
+    final scrollFinder = find.byType(CustomScrollView).first;
+    final scrollView = tester.widget<CustomScrollView>(scrollFinder);
     expect(scrollView.physics, isA<AlwaysScrollableScrollPhysics>());
     expect(scrollView.physics?.parent, isA<BouncingScrollPhysics>());
 
@@ -474,19 +474,43 @@ void main() {
     final heroFinder = find.byKey(const ValueKey<String>('home_hero_clock_card'));
     expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
     // Clock/hero card must rest safely below the 44px cutout inset + header controls
-    expect(tester.getRect(heroFinder).top, greaterThanOrEqualTo(44.0 + 84.0));
+    expect(tester.getRect(heroFinder).top, closeTo(44.0 + 92.0, 0.5));
     expect(find.text('\$1 = ₹84.38'), findsOneWidget);
 
-    // Scroll down to hide header, then fling back up into top overscroll
-    await tester.drag(scrollFinder, const Offset(0, -320));
-    await tester.pump(const Duration(milliseconds: 320));
-    await tester.fling(scrollFinder, const Offset(0, 900), 2200);
+    // Small upward nudge inside the partial-overlap band settles cleanly back to exact top alignment
+    await tester.drag(scrollFinder, const Offset(0, -42));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
+    expect(tester.getRect(heroFinder).top, closeTo(44.0 + 92.0, 0.5));
+
+    // Intentional fast downward scroll from 0.0 still scrolls freely past the snap band
+    await tester.fling(scrollFinder, const Offset(0, -420), 2200);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(tester.getRect(heroFinder).top, lessThan(0.0));
+
+    // Fling back up fast into top overscroll bounce (verify bounciness is still active)
+    await tester.fling(scrollFinder, const Offset(0, 1100), 2800);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(scrollView.controller!.position.pixels, lessThan(0.0));
     await tester.pump(const Duration(milliseconds: 800));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 450));
 
     expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
-    expect(tester.getRect(heroFinder).top, greaterThanOrEqualTo(44.0 + 84.0));
+    expect(tester.getRect(heroFinder).top, closeTo(44.0 + 92.0, 0.5));
+
+    // Rapid scroll down then immediately fling up hard into top bounce
+    await tester.drag(scrollFinder, const Offset(0, -320));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.fling(scrollFinder, const Offset(0, 900), 3200);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 850));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(tester.getRect(headerFinder).top, closeTo(0.0, 1.0));
+    expect(tester.getRect(heroFinder).top, closeTo(44.0 + 92.0, 0.5));
 
     // Pull down at the top edge to trigger pull-to-refresh
     expect(find.byKey(const ValueKey<String>('home_pull_to_refresh')), findsOneWidget);
@@ -494,9 +518,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(fxRefreshCalls, greaterThanOrEqualTo(1));
     expect(find.text('\$1 = ₹86.50'), findsOneWidget);
+    expect(tester.getRect(heroFinder).top, closeTo(44.0 + 92.0, 0.5));
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

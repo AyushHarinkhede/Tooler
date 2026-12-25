@@ -95,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen>
   final GlobalKey _gridKey = GlobalKey();
 
   static const double _hideAfterPixelsFromTop = 44.0;
+  static const double _topSettleSnapThreshold = 56.0;
   static const double _hideScrollThreshold = 58.0;
   static const double _showScrollThreshold = 8.0;
 
@@ -103,6 +104,7 @@ class _HomeScreenState extends State<HomeScreen>
   late final Animation<double> _headerFadeAnim;
   bool _isHeaderVisible = true;
   bool _sawTopOverscroll = false;
+  int _topSettleGen = 0;
   double _upwardSwipeAccum = 0.0;
   double _downwardSwipeAccum = 0.0;
   Future<void>? _homeRefreshFuture;
@@ -465,6 +467,7 @@ class _HomeScreenState extends State<HomeScreen>
     _upwardSwipeAccum = 0.0;
     _downwardSwipeAccum = 0.0;
     _sawTopOverscroll = false;
+    _topSettleGen++;
     _stopAutoScroll();
     if (_draggingToolId != null || _enableGridSlideAnim) {
       setState(() {
@@ -515,9 +518,57 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  void _scheduleTopSettleIfNeeded(double pixels) {
+    if (_draggingToolId != null || _isSearchFocused) return;
+    if (pixels <= 0.0) {
+      if (pixels > -0.5) {
+        final int gen = ++_topSettleGen;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              gen != _topSettleGen ||
+              !_scrollController.hasClients ||
+              _draggingToolId != null ||
+              _isSearchFocused) {
+            return;
+          }
+          final double current = _scrollController.offset;
+          if (current < 0.0 && current > -0.5) {
+            _scrollController.jumpTo(0.0);
+          }
+        });
+      }
+      return;
+    }
+    if (pixels <= _topSettleSnapThreshold) {
+      final int gen = ++_topSettleGen;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            gen != _topSettleGen ||
+            !_scrollController.hasClients ||
+            _draggingToolId != null ||
+            _isSearchFocused) {
+          return;
+        }
+        final double current = _scrollController.offset;
+        if (current <= 0.0 || current > _topSettleSnapThreshold) return;
+        _setHeaderVisible(true);
+        if (current < 0.5) {
+          _scrollController.jumpTo(0.0);
+        } else {
+          _scrollController.animateTo(
+            0.0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
+    }
+  }
+
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification) {
+      _topSettleGen++;
       _scrollIdleResumeTimer?.cancel();
       if (!_isScrollingActive) {
         _isScrollingActive = true;
@@ -544,10 +595,12 @@ class _HomeScreenState extends State<HomeScreen>
         _syncHeroAnimation();
       });
       _sawTopOverscroll = false;
-      if (notification.metrics.pixels <= _hideAfterPixelsFromTop) {
+      final double endPixels = notification.metrics.pixels;
+      if (endPixels <= _topSettleSnapThreshold) {
         _upwardSwipeAccum = 0.0;
         _downwardSwipeAccum = 0.0;
         _setHeaderVisible(true);
+        _scheduleTopSettleIfNeeded(endPixels);
       }
     }
     if (notification is ScrollUpdateNotification) {
@@ -3182,7 +3235,7 @@ class _HomeScreenState extends State<HomeScreen>
                   strokeWidth: 2.5,
                   edgeOffset: topInset + 58.0,
                   displacement: 28.0,
-                  child: SingleChildScrollView(
+                  child: CustomScrollView(
                     controller: _scrollController,
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
@@ -3191,36 +3244,43 @@ class _HomeScreenState extends State<HomeScreen>
                         decelerationRate: ScrollDecelerationRate.normal,
                       ),
                     ),
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      topInset + 86.0,
-                      20,
-                      bottomInset + 40.0,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
-                        RepaintBoundary(
-                          child: _buildHeroBanner(isDark),
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          topInset + 92.0,
+                          20,
+                          bottomInset + 40.0,
                         ),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
+                              RepaintBoundary(
+                                child: _buildHeroBanner(isDark),
+                              ),
 
-                        // A.5 Pinned & Recently Used quick-launch strip (hidden on fresh install / during search)
-                        if (_searchQuery.isEmpty) _buildPinnedAndRecentStrip(isDark),
+                              // A.5 Pinned & Recently Used quick-launch strip (hidden on fresh install / during search)
+                              if (_searchQuery.isEmpty)
+                                _buildPinnedAndRecentStrip(isDark),
 
-                        // A.6 Tool Packs / Category Filter Chips (works alongside search)
-                        _buildToolPackChips(isDark),
+                              // A.6 Tool Packs / Category Filter Chips (works alongside search)
+                              _buildToolPackChips(isDark),
 
-                        const SizedBox(height: 10),
+                              const SizedBox(height: 10),
 
-                        // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
-                        RepaintBoundary(
-                          child: _buildToolsGrid(isDark),
+                              // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
+                              RepaintBoundary(
+                                child: _buildToolsGrid(isDark),
+                              ),
+
+                              const SizedBox(height: 12),
+                            ],
+                          ),
                         ),
-
-                        const SizedBox(height: 12),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
