@@ -147,7 +147,7 @@ class _RestartConfirmationDialogState
           onPressed: _ready ? () => Navigator.of(context).pop(true) : null,
           style: FilledButton.styleFrom(
             backgroundColor: theme.primary,
-            foregroundColor: Colors.white,
+            foregroundColor: ToolerTokens.onColor(theme.primary),
             disabledBackgroundColor: theme.border,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -657,6 +657,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Widget _buildUpdateActionRow(StationeryTheme theme) {
+    final onPrimary = ToolerTokens.onColor(theme.primary);
     return BouncyTap(
       key: const ValueKey('update_action_hover_trigger'),
       onTap: _openUpdateHoverPage,
@@ -671,10 +672,10 @@ class _SettingsScreenState extends State<SettingsScreen>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const ToolerSvgIcon(
+            ToolerSvgIcon(
               kind: ToolerSvgKind.cloudDownload,
               size: 18,
-              color: Colors.white,
+              color: onPrimary,
             ),
             const SizedBox(width: 8),
             Flexible(
@@ -685,7 +686,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 style: GoogleFonts.plusJakartaSans(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  color: onPrimary,
                 ),
               ),
             ),
@@ -701,7 +702,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   return Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: Badge(
-                      backgroundColor: Colors.white,
+                      backgroundColor: onPrimary,
                       textColor: theme.primary,
                       label: Text(
                         'v${_updateService.remoteVersionName} available',

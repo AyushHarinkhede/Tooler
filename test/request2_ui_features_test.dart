@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tooler/screens/home_screen.dart';
+import 'package:tooler/screens/settings_screen.dart';
+import 'package:tooler/screens/widget_settings_screen.dart';
 import 'package:tooler/services/app_update_service.dart';
 import 'package:tooler/services/sos_service.dart';
 import 'package:tooler/services/storage_service.dart';
@@ -149,7 +151,48 @@ void main() {
 
     expect(find.text('Up to Date'), findsOneWidget);
     expect(find.text('0%'), findsNothing);
+    expect(find.text('Installed'), findsOneWidget);
+    expect(find.text('APK Size'), findsNothing);
     expect(find.text('Check Again'), findsOneWidget);
+  });
+
+  testWidgets('SettingsScreen and WidgetSettingsScreen use WCAG onColor on bright yellow accent',
+      (tester) async {
+    final yellowTheme = StationeryTheme.custom(
+      isDark: true,
+      accent: ToolerAccent.yellow,
+    );
+    final expectedFg = ToolerTokens.onColor(yellowTheme.primary);
+    expect(expectedFg, isNot(Colors.white));
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: yellowTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 220));
+    final updateTrigger = find.byKey(const ValueKey('update_action_hover_trigger'));
+    await tester.scrollUntilVisible(updateTrigger, 260, scrollable: find.byType(Scrollable).first);
+    await tester.pump(const Duration(milliseconds: 120));
+    final updateText = tester.widget<Text>(
+      find.descendant(of: updateTrigger, matching: find.text('Update')),
+    );
+    expect(updateText.style?.color, expectedFg);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WidgetSettingsScreen(theme: yellowTheme),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    final selectedBarLabel = tester.widget<Text>(find.text('4 × 1 Bar').last);
+    expect(selectedBarLabel.style?.color, expectedFg);
   });
 
   testWidgets('HomeScreen shows inline unit conversion card and pinned/hidden layout',

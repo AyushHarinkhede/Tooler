@@ -238,9 +238,12 @@ void main() {
       expect(find.text('Privacy: Reviewed ✓'), findsOneWidget);
       expect(find.text('Terms: Reviewed ✓'), findsOneWidget);
 
-      // Unified consent row is >= 48dp tall and enables Accept & Continue
+      // Unified consent row and checkbox box are >= 48dp and enable Accept & Continue
       final rowBox = tester.getSize(find.byKey(const ValueKey('onboarding_consent_row')));
       expect(rowBox.height, greaterThanOrEqualTo(48.0));
+      final checkboxBox = tester.getSize(find.byKey(const ValueKey('onboarding_consent_checkbox')));
+      expect(checkboxBox.width, greaterThanOrEqualTo(48.0));
+      expect(checkboxBox.height, greaterThanOrEqualTo(48.0));
       await tester.tap(find.byKey(const ValueKey('onboarding_consent_row')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('onboarding_accept_continue_btn')));

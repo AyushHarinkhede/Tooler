@@ -2468,7 +2468,7 @@ class _WeatherScreenState extends State<WeatherScreen>
                                   ),
                                   Text(
                                     !_telemetry.isManualLocation
-                                        ? 'Currently active (${_telemetry.data.city})'
+                                        ? 'Currently active (${_telemetry.data.formattedLocation})'
                                         : 'Auto-detect exact live phone location',
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 11,

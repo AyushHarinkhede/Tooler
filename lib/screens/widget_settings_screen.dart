@@ -262,7 +262,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                 );
               }
             },
-            child: const Text('Add & Link', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: Text(
+              'Add & Link',
+              style: TextStyle(
+                color: ToolerTokens.onColor(widget.theme.primary),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -340,7 +346,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                         : 'Tap "Add" to place your 1×1 Icon Shortcut on Home Screen!'))))))
                 : 'Long-press your phone Home Screen → Widgets → Tooler to place it.',
             style: GoogleFonts.plusJakartaSans(
-              color: Colors.white,
+              color: ToolerTokens.onColor(widget.theme.primary),
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -1416,7 +1422,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                       style: GoogleFonts.jetBrainsMono(
                                         fontSize: 11,
                                         fontWeight: FontWeight.w800,
-                                        color: isSel ? Colors.white : theme.text,
+                                        color: isSel
+                                            ? ToolerTokens.onColor(theme.primary)
+                                            : theme.text,
                                       ),
                                     ),
                                   ),
@@ -1533,7 +1541,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: theme.primary,
-                  foregroundColor: Colors.white,
+                  foregroundColor: ToolerTokens.onColor(theme.primary),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
                   ),
@@ -1541,12 +1549,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                 ),
                 onPressed: _isPinning ? null : _pinSelectedWidget,
                 icon: _isPinning
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: ToolerTokens.onColor(theme.primary),
                         ),
                       )
                     : const Icon(Icons.add_to_home_screen_rounded, size: 22),
@@ -1669,6 +1677,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     required VoidCallback onTap,
   }) {
     final theme = widget.theme;
+    final onPrimary = ToolerTokens.onColor(theme.primary);
+    final placedDotColor = isSelected
+        ? (onPrimary == Colors.white
+            ? const Color(0xFFA7F3D0)
+            : const Color(0xFF047857))
+        : const Color(0xFF10B981);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
@@ -1688,7 +1702,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
             Icon(
               icon,
               size: 20,
-              color: isSelected ? Colors.white : theme.primary,
+              color: isSelected ? onPrimary : theme.primary,
             ),
             const SizedBox(width: 9),
             Expanded(
@@ -1705,7 +1719,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
-                            color: isSelected ? Colors.white : theme.text,
+                            color: isSelected ? onPrimary : theme.text,
                           ),
                         ),
                       ),
@@ -1715,9 +1729,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           width: 7,
                           height: 7,
                           decoration: BoxDecoration(
-                            color: isSelected
-                                ? const Color(0xFFA7F3D0)
-                                : const Color(0xFF10B981),
+                            color: placedDotColor,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -1730,7 +1742,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 10,
-                      color: isSelected ? Colors.white70 : theme.textSecondary,
+                      color: isSelected
+                          ? onPrimary.withValues(alpha: 0.78)
+                          : theme.textSecondary,
                     ),
                   ),
                 ],

@@ -482,13 +482,13 @@ class _WelcomeStep1 extends StatelessWidget {
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                      color: ToolerTokens.onColor(theme.primary),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Icon(
+                  Icon(
                     Icons.arrow_forward_rounded,
-                    color: Colors.white,
+                    color: ToolerTokens.onColor(theme.primary),
                     size: 24,
                   ),
                 ],
@@ -628,7 +628,7 @@ class _WelcomeStep2 extends StatelessWidget {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: ToolerTokens.onColor(theme.primary),
                       ),
                     ),
                   ),
@@ -1098,7 +1098,7 @@ class _WelcomeStep3 extends StatelessWidget {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: ToolerTokens.onColor(theme.primary),
                       ),
                     ),
                   ),
@@ -1270,7 +1270,16 @@ class _WelcomeStep4State extends State<_WelcomeStep4> {
                       label: 'Privacy',
                       reviewed: widget.privacyReviewed,
                       theme: theme,
-                      onTap: widget.onPrivacyReviewed,
+                      onTap: () {
+                        widget.onPrivacyReviewed();
+                        if (_scrollController.hasClients) {
+                          _scrollController.animateTo(
+                            0,
+                            duration: const Duration(milliseconds: 320),
+                            curve: Curves.easeOutCubic,
+                          );
+                        }
+                      },
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1419,8 +1428,8 @@ class _WelcomeStep4State extends State<_WelcomeStep4> {
                       child: Row(
                         children: [
                           SizedBox(
-                            width: 40,
-                            height: 40,
+                            width: 48,
+                            height: 48,
                             child: Checkbox(
                               key: const ValueKey('onboarding_consent_checkbox'),
                               value: widget.consentAccepted,
@@ -1504,7 +1513,10 @@ class _ReviewStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = reviewed ? const Color(0xFF10B981) : theme.textSecondary;
+    final reviewedColor = theme.isDark
+        ? const Color(0xFF34D399)
+        : const Color(0xFF047857);
+    final accent = reviewed ? reviewedColor : theme.textSecondary;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1520,7 +1532,7 @@ class _ReviewStatusChip extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: reviewed
-                  ? const Color(0xFF10B981).withValues(alpha: 0.65)
+                  ? reviewedColor.withValues(alpha: 0.65)
                   : theme.border,
               width: 1.2,
             ),
@@ -1542,7 +1554,7 @@ class _ReviewStatusChip extends StatelessWidget {
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: reviewed ? const Color(0xFF10B981) : theme.text,
+                    color: reviewed ? reviewedColor : theme.text,
                   ),
                 ),
               ),
@@ -1569,13 +1581,16 @@ class _LegalDocumentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reviewedColor = theme.isDark
+        ? const Color(0xFF34D399)
+        : const Color(0xFF047857);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: theme.cardBg,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: reviewed ? const Color(0xFF10B981) : theme.border,
+          color: reviewed ? reviewedColor : theme.border,
           width: reviewed ? 1.8 : 1,
         ),
       ),
@@ -1624,9 +1639,7 @@ class _LegalDocumentCard extends StatelessWidget {
                           : theme.lavenderCard,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: reviewed
-                            ? const Color(0xFF10B981)
-                            : theme.border,
+                        color: reviewed ? reviewedColor : theme.border,
                       ),
                     ),
                     child: Text(
@@ -1634,9 +1647,7 @@ class _LegalDocumentCard extends StatelessWidget {
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: reviewed
-                            ? const Color(0xFF10B981)
-                            : theme.textSecondary,
+                        color: reviewed ? reviewedColor : theme.textSecondary,
                       ),
                     ),
                   ),
@@ -1709,7 +1720,9 @@ class _OnboardingActionButton extends StatelessWidget {
         style: GoogleFonts.plusJakartaSans(
           fontSize: 15,
           fontWeight: FontWeight.w800,
-          color: active ? Colors.white : theme.textSecondary,
+          color: active
+              ? ToolerTokens.onColor(theme.primary)
+              : theme.textSecondary,
         ),
       ),
     );
@@ -1863,13 +1876,13 @@ class _WelcomeStep5State extends State<_WelcomeStep5>
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: ToolerTokens.onColor(widget.theme.primary),
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Icon(
+                      Icon(
                         Icons.rocket_launch_rounded,
-                        color: Colors.white,
+                        color: ToolerTokens.onColor(widget.theme.primary),
                         size: 28,
                       ),
                     ],

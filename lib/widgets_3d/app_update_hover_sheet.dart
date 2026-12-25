@@ -189,10 +189,17 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
         final String versionLabel = _service.currentVersionName.isNotEmpty
             ? 'v${_service.currentVersionName}'
             : 'Installed';
-        final String sizeValue = _service.formatBytesProgress().isNotEmpty
-            ? _service.formatBytesProgress()
-            : (_service.formatTotalApkSize().isNotEmpty
-                ? _service.formatTotalApkSize()
+        final String bytesProgress = _service.formatBytesProgress();
+        final String totalApkSize = _service.formatTotalApkSize();
+        final bool showingVersionFallback = bytesProgress.isEmpty &&
+            totalApkSize.isEmpty &&
+            !_service.isCheckingRemote &&
+            (isUpToDate || isUncheckedIdle);
+        final String sizeLabel = showingVersionFallback ? 'Installed' : 'APK Size';
+        final String sizeValue = bytesProgress.isNotEmpty
+            ? bytesProgress
+            : (totalApkSize.isNotEmpty
+                ? totalApkSize
                 : (_service.isCheckingRemote
                     ? 'Checking...'
                     : (isUpToDate || isUncheckedIdle ? versionLabel : 'Ready')));
@@ -362,7 +369,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                     child: _buildSvgMetricChip(
                       theme,
                       svgKind: ToolerSvgKind.packageBox,
-                      label: 'APK Size',
+                      label: sizeLabel,
                       value: sizeValue,
                       accent: accentColor,
                     ),
@@ -807,10 +814,10 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const ToolerSvgIcon(
+                      ToolerSvgIcon(
                         kind: ToolerSvgKind.shieldCheck,
                         size: 17,
-                        color: Colors.white,
+                        color: ToolerTokens.onColor(const Color(0xFF10B981)),
                       ),
                       const SizedBox(width: 7),
                       Text(
@@ -821,7 +828,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: ToolerTokens.onColor(const Color(0xFF10B981)),
                         ),
                       ),
                     ],

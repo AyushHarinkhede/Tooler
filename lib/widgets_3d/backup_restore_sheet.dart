@@ -307,8 +307,12 @@ class _BackupRestoreSheetState extends State<BackupRestoreSheet> {
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: _isError
-                      ? const Color(0xFFE11D48)
-                      : const Color(0xFF059669),
+                      ? (theme.isDark
+                          ? const Color(0xFFFB7185)
+                          : const Color(0xFFE11D48))
+                      : (theme.isDark
+                          ? const Color(0xFF34D399)
+                          : const Color(0xFF047857)),
                 ),
               ),
             ),
