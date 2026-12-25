@@ -62,6 +62,8 @@ class AppUpdateService extends ChangeNotifier {
       'tooler_auto_download_wifi_only_v1';
 
   static const Map<int, String> _bundledReleaseNotes = {
+    43010:
+        'Home pull-to-refresh for Weather, AQI, Steps & Currency rates, safer top bar & Clock card bounce settling, Material You half-circle update progress gauge fix, post-update What\'s New notice, Published date/time info line, Auto-download over Wi-Fi toggle, and AGP 9.1.1 CI build fix.',
     43009:
         'Home pull-to-refresh for Weather, AQI, Steps & Currency rates, safer top bar & Clock card bounce settling, Material You half-circle update progress gauge fix, post-update What\'s New notice, published date/time info, and auto-download over Wi-Fi toggle.',
     43008:
@@ -69,6 +71,7 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const Map<int, String> _bundledPublishedAt = {
+    43010: '25 Dec 2026, 02:29 PM IST',
     43009: '25 Dec 2026, 04:22 AM IST',
   };
 
