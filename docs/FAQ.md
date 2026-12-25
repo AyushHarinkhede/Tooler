@@ -8,7 +8,7 @@ Quick answers for first-time users, contributors, and code reviewers.
 Android enforces signing-certificate continuity. If your installed copy was signed with a local debug keystore and the downloaded APK was signed with a different release keystore (or vice versa), Android blocks the in-place upgrade. Back up any needed data, uninstall the older build, and install the new `Tooler.apk` once.
 
 ### Why is `pubspec.yaml` newer than `Tooler.apk` on `main`?
-`pubspec.yaml` can be bumped during feature development (e.g., `v1.0.71+43010`) before a maintainer or the [Build & Release APK](../.github/workflows/release-apk.yml) workflow publishes the matching rebuilt APK (`v1.0.69+43008` in commit `a238866`). Check the **[Releases](https://github.com/AyushHarinkhede/Tooler/releases)** page for the latest compiled APK and its `Tooler.apk.sha256` checksum.
+`pubspec.yaml` (`v1.0.71+43010`) is published automatically via the [Build & Release APK](../.github/workflows/release-apk.yml) workflow to **[GitHub Releases](https://github.com/AyushHarinkhede/Tooler/releases)** (where `Tooler.apk` and `Tooler.apk.sha256` match the latest build), while the root `Tooler.apk` tracked in Git (`v1.0.69+43008` in commit `a238866`) is only updated when rebuilt and committed locally.
 
 ### How does Tooler stay private and ad-free?
 All notes, counters, calculation history, tasks, and Secure Folder vault items stay on-device (`shared_preferences` and Android Hardware Keystore AES-256-GCM storage). Tooler includes no advertising or behavioral analytics SDKs. Network calls only happen when you explicitly use online tools (Weather, Currency forex, FM Radio streams, Speed Test, QR API, Cloud IRDB, Browser, or Update App).
