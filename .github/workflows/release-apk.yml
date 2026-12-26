@@ -125,12 +125,23 @@ jobs:
       - name: Build arm64 release APK
         run: |
           if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
-            flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons --android-project-arg=-PuseReleaseSigning=true
+            flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons --android-project-arg=useReleaseSigning=true
           else
             flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
           fi
           cp build/app/outputs/flutter-apk/app-release.apk Tooler.apk
           ls -lh Tooler.apk
+
+      - name: Verify APK signing certificate
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="$(ls -1 "$SDK_DIR"/build-tools/*/apksigner | sort -V | tail -n1)"
+          CERT_OUT="$("$APKSIGNER" verify --print-certs Tooler.apk)"
+          echo "$CERT_OUT"
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ] && echo "$CERT_OUT" | grep -q "CN=Android Debug"; then
+            echo "::error::Expected release signing certificate, but APK was signed with Android Debug!"
+            exit 1
+          fi
 
       - name: Run Android Kotlin unit tests
         run: bash android/gradlew -p android :app:testDebugUnitTest
