@@ -62,6 +62,8 @@ class AppUpdateService extends ChangeNotifier {
       'tooler_auto_download_wifi_only_v1';
 
   static const Map<int, String> _bundledReleaseNotes = {
+    43012:
+        'Fixed updater stale-APK bug so updates always pull the matching release build with real new features; live backend Published date/time from GitHub Releases & update.json (with local timezone); interactive floating PiP Basic Calculator over other apps (drag, tap/pinch-out to expand, resize grips, bottom X close target, synced theme & state); live online/offline/update status on Home Settings SVG toggle knobs; Clock card bounce overshoot fix; WCAG contrast & weather/update UI polish; and 48dp onboarding consent target.',
     43011:
         'Interactive floating PiP Basic Calculator window over other apps (top drag bar, tap/pinch-out to expand, corner resize grips, bottom drag-to-close X target, synced theme & state), live online/offline/update status on the Home Settings SVG toggle knobs (green/red/blue), Clock card top bounce overshoot fix keeping bouncy scroll physics, WCAG onColor contrast & weather/update UI polish, and 48dp onboarding consent target.',
     43010:
@@ -73,13 +75,14 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const Map<int, String> _bundledPublishedAt = {
+    43012: '26 Dec 2026, 01:15 PM IST',
     43011: '26 Dec 2026, 05:31 AM IST',
     43010: '25 Dec 2026, 02:29 PM IST',
     43009: '25 Dec 2026, 04:22 AM IST',
   };
 
   static const String _defaultUpgradeHighlights =
-      'Interactive floating PiP Basic Calculator window over other apps; live online/offline/update status on the Home Settings SVG toggle knobs; Clock card top bounce overshoot fix; WCAG contrast & weather/update UI polish; and 48dp onboarding consent target.';
+      'Fixed updater stale-APK bug with live backend Published date/time; interactive floating PiP Basic Calculator window over other apps; live online/offline/update status on the Home Settings SVG toggle knobs; Clock card top bounce overshoot fix; WCAG contrast & weather/update UI polish; and 48dp onboarding consent target.';
 
   StreamSubscription<dynamic>? _eventSub;
   Future<bool>? _dailySyncFuture;

@@ -50,4 +50,91 @@ class ToolerAppUpdaterTest {
         assertTrue(ToolerAppUpdater.shouldUseMediaStoreDownloads(Build.VERSION_CODES.Q))
         assertTrue(ToolerAppUpdater.shouldUseMediaStoreDownloads(Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
     }
+
+    @Test
+    fun parsesReleaseVersionCodeAndBodyNotes() {
+        assertEquals(
+            43012L,
+            ToolerAppUpdater.parseReleaseVersionCode("Tooler v1.0.73 (build 43012)", "")
+        )
+        val body = """
+            ### What's New in Tooler v1.0.73 (build `43012`)
+
+            Floating PiP Basic Calculator and live Published timestamp from backend.
+
+            ### Installation & Verification
+            - Download `Tooler.apk`
+        """.trimIndent()
+        assertEquals(43012L, ToolerAppUpdater.parseReleaseVersionCode("Tooler v1.0.73", body))
+        assertEquals(
+            "Floating PiP Basic Calculator and live Published timestamp from backend.",
+            ToolerAppUpdater.parseReleaseNotesFromBody(body)
+        )
+    }
+
+    @Test
+    fun parsesUpdateManifestJsonSafely() {
+        val json = """
+            {
+              "versionName": "1.0.73",
+              "versionCode": 43012,
+              "publishedAt": "2026-12-26T07:45:00Z",
+              "releaseNotes": "Fixed \"stale\" updater & PiP calculator",
+              "apkUrl": "https://github.com/AyushHarinkhede/Tooler/releases/download/v1.0.73/Tooler.apk",
+              "apkSize": 31234567
+            }
+        """.trimIndent()
+        val parsed = ToolerAppUpdater.parseUpdateManifestJson(json)
+        assertTrue(parsed != null)
+        assertEquals("1.0.73", parsed?.versionName)
+        assertEquals(43012L, parsed?.versionCode)
+        assertEquals("2026-12-26T07:45:00Z", parsed?.publishedAtIso)
+        assertEquals("Fixed \"stale\" updater & PiP calculator", parsed?.releaseNotes)
+        assertEquals(31234567L, parsed?.apkSize)
+        assertTrue(ToolerAppUpdater.parseUpdateManifestJson("<html>error</html>") == null)
+    }
+
+    @Test
+    fun prefersReleaseWhenMainApkIsStaleOrBehind() {
+        val dec13 = ToolerAppUpdater.parseIsoEpochMs("2026-12-13T09:17:46Z")
+        val dec25 = ToolerAppUpdater.parseIsoEpochMs("2026-12-25T09:09:31Z")
+        val dec26 = ToolerAppUpdater.parseIsoEpochMs("2026-12-26T08:00:00Z")
+
+        // pubspec bumped to 43011, CI failed (release=43010), main/Tooler.apk still Dec 13 -> MUST pick release
+        assertTrue(
+            ToolerAppUpdater.shouldPreferReleaseOverMain(
+                releaseVersionCode = 43010L,
+                pubVersionCode = 43011L,
+                apkCommitEpochMs = dec13,
+                releasePublishedEpochMs = dec25
+            )
+        )
+        // Release matches pubspec -> prefer Release Channel (real backend published_at + sha256)
+        assertTrue(
+            ToolerAppUpdater.shouldPreferReleaseOverMain(
+                releaseVersionCode = 43012L,
+                pubVersionCode = 43012L,
+                apkCommitEpochMs = dec26,
+                releasePublishedEpochMs = dec26
+            )
+        )
+        // Local main/Tooler.apk freshly committed AFTER latest release for higher versionCode -> allow main
+        assertFalse(
+            ToolerAppUpdater.shouldPreferReleaseOverMain(
+                releaseVersionCode = 43010L,
+                pubVersionCode = 43012L,
+                apkCommitEpochMs = dec26,
+                releasePublishedEpochMs = dec25
+            )
+        )
+        // Unknown main/Tooler.apk commit timestamp (API rate limit) -> prefer release
+        assertTrue(
+            ToolerAppUpdater.shouldPreferReleaseOverMain(
+                releaseVersionCode = 43010L,
+                pubVersionCode = 43012L,
+                apkCommitEpochMs = -1L,
+                releasePublishedEpochMs = dec25
+            )
+        )
+    }
 }

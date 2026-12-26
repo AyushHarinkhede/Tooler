@@ -83,6 +83,8 @@ class ToolerAppUpdater(
             "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/commits?path=$APK_FILE_NAME&per_page=1"
         private const val LATEST_RELEASE_API =
             "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
+        private const val LATEST_MANIFEST_URL =
+            "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest/download/update.json"
         private val MAIN_BRANCH_RAW_URLS = listOf(
             "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/main/$APK_FILE_NAME",
             "https://github.com/$REPO_OWNER/$REPO_NAME/raw/main/$APK_FILE_NAME"
@@ -93,27 +95,188 @@ class ToolerAppUpdater(
         internal fun shouldUseMediaStoreDownloads(sdkInt: Int): Boolean =
             sdkInt >= Build.VERSION_CODES.Q
 
-        internal fun formatIsoPublishedDate(iso: String): String {
+        internal fun parseIsoEpochMs(iso: String): Long {
             val trimmed = iso.trim()
-            if (trimmed.isEmpty()) return ""
+            if (trimmed.isEmpty()) return -1L
             val patterns = listOf(
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
                 "yyyy-MM-dd'T'HH:mm:ss'Z'",
-                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX"
             )
             for (pattern in patterns) {
                 try {
                     val parser = SimpleDateFormat(pattern, Locale.US).apply {
-                        timeZone = TimeZone.getTimeZone("UTC")
+                        isLenient = false
+                        if (pattern.endsWith("'Z'")) {
+                            timeZone = TimeZone.getTimeZone("UTC")
+                        }
                     }
                     val parsed: Date = parser.parse(trimmed) ?: continue
-                    val out = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH).apply {
-                        timeZone = TimeZone.getDefault()
-                    }
-                    return out.format(parsed)
+                    return parsed.time
                 } catch (_: Exception) {
                 }
             }
+            return -1L
+        }
+
+        internal fun formatIsoPublishedDate(iso: String): String {
+            val trimmed = iso.trim()
+            if (trimmed.isEmpty()) return ""
+            val epochMs = parseIsoEpochMs(trimmed)
+            if (epochMs > 0L) {
+                return try {
+                    val out = SimpleDateFormat("dd MMM yyyy, hh:mm a z", Locale.ENGLISH).apply {
+                        timeZone = TimeZone.getDefault()
+                    }
+                    out.format(Date(epochMs))
+                } catch (_: Exception) {
+                    trimmed
+                }
+            }
             return trimmed
+        }
+
+        internal fun parseReleaseVersionCode(name: String, body: String): Long {
+            val regex = Regex("""(?i)\bbuild\s*`?(\d{3,})`?""")
+            val fromName = regex.find(name)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            if (fromName != null && fromName > 0L) return fromName
+            val fromBody = regex.find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            if (fromBody != null && fromBody > 0L) return fromBody
+            return 0L
+        }
+
+        internal fun parseReleaseNotesFromBody(body: String): String {
+            val trimmed = body.trim()
+            if (trimmed.isEmpty()) return ""
+            val lines = trimmed.replace("\r\n", "\n").lines()
+            val collected = mutableListOf<String>()
+            var startedWhatsNew = false
+            for (rawLine in lines) {
+                val line = rawLine.trim()
+                if (line.isEmpty()) {
+                    if (startedWhatsNew && collected.isNotEmpty()) continue
+                    continue
+                }
+                if (line.startsWith("### ") || line.startsWith("## ")) {
+                    val lower = line.lowercase(Locale.ROOT)
+                    if (lower.contains("what's new") || lower.contains("whats new")) {
+                        startedWhatsNew = true
+                        continue
+                    }
+                    if (startedWhatsNew || collected.isNotEmpty()) {
+                        break
+                    }
+                    continue
+                }
+                val lower = line.lowercase(Locale.ROOT)
+                if (lower.startsWith("**full changelog**") ||
+                    lower.startsWith("full changelog:") ||
+                    line == "---"
+                ) {
+                    break
+                }
+                val cleaned = line
+                    .replace(Regex("""^[-*•]\s*"""), "")
+                    .replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
+                    .replace("`", "")
+                    .replace("**", "")
+                    .trim()
+                if (cleaned.isNotEmpty()) {
+                    collected.add(cleaned)
+                }
+            }
+            return collected.joinToString(" ").trim().take(500)
+        }
+
+        private fun unescapeJsonString(raw: String): String {
+            val sb = StringBuilder(raw.length)
+            var i = 0
+            while (i < raw.length) {
+                val ch = raw[i]
+                if (ch == '\\' && i + 1 < raw.length) {
+                    when (val next = raw[i + 1]) {
+                        '"' -> sb.append('"')
+                        '\\' -> sb.append('\\')
+                        '/' -> sb.append('/')
+                        'n' -> sb.append('\n')
+                        'r' -> sb.append('\r')
+                        't' -> sb.append('\t')
+                        'b' -> sb.append('\b')
+                        'u' -> {
+                            if (i + 5 < raw.length) {
+                                val code = raw.substring(i + 2, i + 6).toIntOrNull(16)
+                                if (code != null) {
+                                    sb.append(code.toChar())
+                                    i += 6
+                                    continue
+                                }
+                            }
+                            sb.append(next)
+                        }
+                        else -> sb.append(next)
+                    }
+                    i += 2
+                } else {
+                    sb.append(ch)
+                    i++
+                }
+            }
+            return sb.toString()
+        }
+
+        private fun extractJsonString(json: String, key: String): String {
+            val pattern = Regex("\"${Regex.escape(key)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
+            val raw = pattern.find(json)?.groupValues?.getOrNull(1) ?: return ""
+            return unescapeJsonString(raw).trim()
+        }
+
+        private fun extractJsonLong(json: String, key: String): Long {
+            val pattern = Regex("\"${Regex.escape(key)}\"\\s*:\\s*(\\d+)")
+            return pattern.find(json)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
+        }
+
+        internal fun parseUpdateManifestJson(jsonText: String): ReleaseManifest? {
+            val trimmed = jsonText.trim()
+            if (!trimmed.startsWith("{")) return null
+            val versionName = extractJsonString(trimmed, "versionName").removePrefix("v")
+            val versionCode = extractJsonLong(trimmed, "versionCode").coerceAtLeast(0L)
+            val publishedAtIso = extractJsonString(trimmed, "publishedAt")
+            val releaseNotes = extractJsonString(trimmed, "releaseNotes").take(500)
+            val apkUrl = extractJsonString(trimmed, "apkUrl")
+            val apkSize = extractJsonLong(trimmed, "apkSize")
+            if (versionName.isEmpty() && versionCode <= 0L && apkUrl.isEmpty()) {
+                return null
+            }
+            return ReleaseManifest(
+                versionName = versionName,
+                versionCode = versionCode,
+                publishedAtIso = publishedAtIso,
+                releaseNotes = releaseNotes,
+                apkUrl = apkUrl,
+                apkSize = apkSize
+            )
+        }
+
+        internal fun shouldPreferReleaseOverMain(
+            releaseVersionCode: Long,
+            pubVersionCode: Long,
+            apkCommitEpochMs: Long,
+            releasePublishedEpochMs: Long
+        ): Boolean {
+            if (releaseVersionCode > 0L && pubVersionCode > 0L && releaseVersionCode >= pubVersionCode) {
+                return true
+            }
+            if (releaseVersionCode > 0L && pubVersionCode > releaseVersionCode) {
+                // Only serve main/Tooler.apk when we can verify it was actually updated
+                // at or after the latest GitHub Release; otherwise main/Tooler.apk is stale.
+                return apkCommitEpochMs <= 0L ||
+                    (releasePublishedEpochMs > 0L && apkCommitEpochMs < releasePublishedEpochMs)
+            }
+            if (apkCommitEpochMs > 0L && releasePublishedEpochMs > 0L && apkCommitEpochMs < releasePublishedEpochMs) {
+                return true
+            }
+            return apkCommitEpochMs <= 0L
         }
 
         internal fun parseUpdateMetadata(text: String): UpdateMetadata {
@@ -132,6 +295,15 @@ class ToolerAppUpdater(
         }
     }
 
+    internal data class ReleaseManifest(
+        val versionName: String = "",
+        val versionCode: Long = 0L,
+        val publishedAtIso: String = "",
+        val releaseNotes: String = "",
+        val apkUrl: String = "",
+        val apkSize: Long = -1L
+    )
+
     internal data class UpdateMetadata(
         val name: String = "",
         val code: Long = 0,
@@ -148,7 +320,8 @@ class ToolerAppUpdater(
         val sourceLabel: String,
         val candidateUrls: List<String> = emptyList(),
         val releaseNotes: String = "",
-        val publishedAt: String = ""
+        val publishedAt: String = "",
+        val publishedEpochMs: Long = -1L
     )
 
     private var activityRef: WeakReference<Activity>? = activity?.let { WeakReference(it) }
@@ -906,7 +1079,9 @@ class ToolerAppUpdater(
                         versionCode = localUpgrade.versionCode,
                         commitSha = resolvedSource?.commitSha ?: "",
                         sourceLabel = savedLoc.ifBlank { localUpgrade.label },
-                        releaseNotes = resolvedSource?.releaseNotes ?: ""
+                        releaseNotes = resolvedSource?.releaseNotes ?: "",
+                        publishedAt = resolvedSource?.publishedAt ?: "",
+                        publishedEpochMs = resolvedSource?.publishedEpochMs ?: -1L
                     )
                     cachedSource = src
                     pendingInstallApkPath = staged.absolutePath
@@ -1418,10 +1593,10 @@ class ToolerAppUpdater(
         return false
     }
 
-    private fun fetchLatestReleaseApkSource(pubName: String, pubCode: Long): ApkSource? {
+    private fun fetchLatestReleaseApkSource(): ApkSource? {
         try {
             val apiConn = openWithRedirects(
-                LATEST_RELEASE_API,
+                appendCacheBuster(LATEST_RELEASE_API),
                 "GET",
                 accept = "application/vnd.github+json",
                 timeoutMs = 7000
@@ -1430,7 +1605,14 @@ class ToolerAppUpdater(
                 if (apiConn.responseCode in 200..299) {
                     val body = apiConn.inputStream.bufferedReader().use { it.readText() }
                     val json = JSONObject(body)
-                    val tag = json.optString("tag_name", "").removePrefix("v")
+                    val tag = json.optString("tag_name", "").removePrefix("v").trim()
+                    val releaseName = json.optString("name", "").trim()
+                    val releaseBody = json.optString("body", "")
+                    val rawPublishedAt = json.optString("published_at", "").trim()
+                    val publishedEpochMs = parseIsoEpochMs(rawPublishedAt)
+                    val publishedDisplay = formatIsoPublishedDate(rawPublishedAt)
+                    val parsedCode = parseReleaseVersionCode(releaseName, releaseBody)
+                    val parsedNotes = parseReleaseNotesFromBody(releaseBody)
                     val assets = json.optJSONArray("assets")
                     if (assets != null) {
                         var fallbackUrl: String? = null
@@ -1444,11 +1626,14 @@ class ToolerAppUpdater(
                                 return ApkSource(
                                     url = dlUrl,
                                     totalBytes = assetSize,
-                                    versionName = if (tag.isNotBlank()) tag else pubName,
-                                    versionCode = pubCode,
+                                    versionName = tag,
+                                    versionCode = parsedCode,
                                     commitSha = "",
                                     sourceLabel = "Release Channel",
-                                    candidateUrls = listOf(dlUrl, RELEASE_DIRECT_FALLBACK_URL)
+                                    candidateUrls = listOf(dlUrl, RELEASE_DIRECT_FALLBACK_URL),
+                                    releaseNotes = parsedNotes,
+                                    publishedAt = publishedDisplay,
+                                    publishedEpochMs = publishedEpochMs
                                 )
                             }
                             if (name.endsWith(".apk", ignoreCase = true) && dlUrl.isNotBlank() && fallbackUrl == null) {
@@ -1460,11 +1645,14 @@ class ToolerAppUpdater(
                             return ApkSource(
                                 url = fallbackUrl,
                                 totalBytes = fallbackSize,
-                                versionName = if (tag.isNotBlank()) tag else pubName,
-                                versionCode = pubCode,
+                                versionName = tag,
+                                versionCode = parsedCode,
                                 commitSha = "",
                                 sourceLabel = "Release Channel",
-                                candidateUrls = listOf(fallbackUrl, RELEASE_DIRECT_FALLBACK_URL)
+                                candidateUrls = listOf(fallbackUrl, RELEASE_DIRECT_FALLBACK_URL),
+                                releaseNotes = parsedNotes,
+                                publishedAt = publishedDisplay,
+                                publishedEpochMs = publishedEpochMs
                             )
                         }
                     }
@@ -1477,13 +1665,52 @@ class ToolerAppUpdater(
         return null
     }
 
+    private fun fetchLatestManifestApkSource(): ApkSource? {
+        try {
+            val conn = openWithRedirects(
+                appendCacheBuster(LATEST_MANIFEST_URL),
+                "GET",
+                accept = "application/json",
+                timeoutMs = 7000
+            )
+            try {
+                if (conn.responseCode in 200..299) {
+                    val mime = conn.contentType?.lowercase(Locale.ROOT) ?: ""
+                    if (mime.contains("text/html")) return null
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val manifest = parseUpdateManifestJson(body) ?: return null
+                    val dlUrl = manifest.apkUrl.ifBlank { RELEASE_DIRECT_FALLBACK_URL }
+                    val epochMs = parseIsoEpochMs(manifest.publishedAtIso)
+                    val publishedDisplay = formatIsoPublishedDate(manifest.publishedAtIso)
+                    return ApkSource(
+                        url = dlUrl,
+                        totalBytes = manifest.apkSize,
+                        versionName = manifest.versionName,
+                        versionCode = manifest.versionCode,
+                        commitSha = "",
+                        sourceLabel = "Release Channel",
+                        candidateUrls = listOf(dlUrl, RELEASE_DIRECT_FALLBACK_URL).distinct(),
+                        releaseNotes = manifest.releaseNotes,
+                        publishedAt = publishedDisplay,
+                        publishedEpochMs = epochMs
+                    )
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+        }
+        return null
+    }
+
     private fun resolveLatestApkSource(): ApkSource? {
-        // Phase 1 (Parallel): Fetch main commit SHA + check GitHub Releases concurrently
+        // Phase 1 (Parallel): Fetch main commit SHA + GitHub Releases API + release update.json manifest
         var fullSha = ""
         var shortShaFromMain = ""
         var commitPublishedAt = ""
-        var releaseCandidate: ApkSource? = null
-        val phase1 = CountDownLatch(2)
+        var apiReleaseCandidate: ApkSource? = null
+        var manifestCandidate: ApkSource? = null
+        val phase1 = CountDownLatch(3)
 
         thread(name = "ToolerCheckCommit", isDaemon = true) {
             try {
@@ -1497,17 +1724,50 @@ class ToolerAppUpdater(
         }
         thread(name = "ToolerCheckRelease", isDaemon = true) {
             try {
-                releaseCandidate = fetchLatestReleaseApkSource("", 0L)
+                apiReleaseCandidate = fetchLatestReleaseApkSource()
+            } finally {
+                phase1.countDown()
+            }
+        }
+        thread(name = "ToolerCheckManifest", isDaemon = true) {
+            try {
+                manifestCandidate = fetchLatestManifestApkSource()
             } finally {
                 phase1.countDown()
             }
         }
         try { phase1.await(8, TimeUnit.SECONDS) } catch (_: Exception) {}
 
-        // Phase 2 (Parallel): Fetch commit-locked pubspec version + tree APK size + probe commit-locked binary
+        val releaseCandidate: ApkSource? = when {
+            apiReleaseCandidate != null && manifestCandidate != null -> {
+                val api = apiReleaseCandidate!!
+                val man = manifestCandidate!!
+                val sameVersion = (api.versionCode > 0L && api.versionCode == man.versionCode) ||
+                    (api.versionName.isNotBlank() && api.versionName == man.versionName)
+                if (sameVersion) {
+                    api.copy(
+                        totalBytes = if (api.totalBytes > 65536L) api.totalBytes else man.totalBytes,
+                        versionCode = if (api.versionCode > 0L) api.versionCode else man.versionCode,
+                        releaseNotes = man.releaseNotes.ifBlank { api.releaseNotes },
+                        publishedAt = api.publishedAt.ifBlank { man.publishedAt },
+                        publishedEpochMs = if (api.publishedEpochMs > 0L) api.publishedEpochMs else man.publishedEpochMs
+                    )
+                } else if (man.versionCode > api.versionCode || man.publishedEpochMs > api.publishedEpochMs) {
+                    man
+                } else {
+                    api
+                }
+            }
+            else -> apiReleaseCandidate ?: manifestCandidate
+        }
+
+        // Phase 2 (Parallel): Fetch commit-locked pubspec version + tree APK size + Tooler.apk commit freshness + probe raw main APK
         var metadata = UpdateMetadata()
         var treeBlobSize = -1L
         var contentsSize = -1L
+        var apkShortSha = ""
+        var apkCommitEpochMs = -1L
+        var apkCommitPublishedAt = ""
         var probedMainUrl: String? = null
         var probedMainSize: Long? = null
 
@@ -1521,7 +1781,7 @@ class ToolerAppUpdater(
             addAll(MAIN_BRANCH_RAW_URLS)
         }
 
-        val phase2 = CountDownLatch(3)
+        val phase2 = CountDownLatch(4)
         thread(name = "ToolerCheckPubspec", isDaemon = true) {
             try {
                 metadata = fetchRemotePubspecVersion(fullSha)
@@ -1535,6 +1795,16 @@ class ToolerAppUpdater(
                 if (treeBlobSize <= 65536L) {
                     contentsSize = fetchContentsApkSize(fullSha)
                 }
+            } finally {
+                phase2.countDown()
+            }
+        }
+        thread(name = "ToolerCheckApkCommit", isDaemon = true) {
+            try {
+                val apkMeta = fetchLatestApkCommitMeta()
+                apkShortSha = apkMeta.first
+                apkCommitEpochMs = apkMeta.second
+                apkCommitPublishedAt = apkMeta.third
             } finally {
                 phase2.countDown()
             }
@@ -1556,16 +1826,41 @@ class ToolerAppUpdater(
         try { phase2.await(10, TimeUnit.SECONDS) } catch (_: Exception) {}
 
         val (pubName, pubCode, notes, pubPublishedAt) = metadata
-        val resolvedPublishedAt = pubPublishedAt.ifBlank { commitPublishedAt }
         val authoritativeSize = when {
             treeBlobSize > 65536L -> treeBlobSize
             contentsSize > 65536L -> contentsSize
             else -> -1L
         }
-        val commitSha = if (shortShaFromMain.isNotBlank()) {
-            shortShaFromMain
-        } else {
-            fetchTreeOrCommitSha()
+        val commitSha = apkShortSha.ifBlank { shortShaFromMain }
+
+        val rel = releaseCandidate
+        if (rel != null) {
+            val effectiveRelCode = when {
+                rel.versionCode > 0L -> rel.versionCode
+                rel.versionName.isNotBlank() && rel.versionName == pubName -> pubCode
+                else -> 0L
+            }
+            val matchesPubspec = effectiveRelCode > 0L && effectiveRelCode == pubCode
+            val enrichedRel = rel.copy(
+                versionName = rel.versionName.ifBlank { if (matchesPubspec) pubName else "" },
+                versionCode = effectiveRelCode,
+                releaseNotes = rel.releaseNotes.ifBlank { if (matchesPubspec) notes else "" },
+                publishedAt = rel.publishedAt.ifBlank { if (matchesPubspec) pubPublishedAt else "" },
+                candidateUrls = buildList {
+                    add(rel.url)
+                    rel.candidateUrls.forEach { if (it.isNotBlank() && it != rel.url) add(it) }
+                    val mainIsFreshEnough = apkCommitEpochMs > 0L &&
+                        (rel.publishedEpochMs <= 0L || apkCommitEpochMs >= rel.publishedEpochMs)
+                    if (mainIsFreshEnough) {
+                        probedMainUrl?.let { if (it.isNotBlank() && it !in this) add(it) }
+                    }
+                }
+            )
+            if (shouldPreferReleaseOverMain(effectiveRelCode, pubCode, apkCommitEpochMs, rel.publishedEpochMs) ||
+                probedMainUrl == null
+            ) {
+                return enrichedRel
+            }
         }
 
         val mainUrl = probedMainUrl
@@ -1575,6 +1870,9 @@ class ToolerAppUpdater(
             } else {
                 probedMainSize ?: -1L
             }
+            val resolvedPublishedAt = pubPublishedAt
+                .ifBlank { apkCommitPublishedAt }
+                .ifBlank { commitPublishedAt }
             val fallbackList = buildList {
                 add(mainUrl)
                 orderedMainCandidates.forEach { if (it != mainUrl) add(it) }
@@ -1587,31 +1885,24 @@ class ToolerAppUpdater(
                 versionCode = pubCode,
                 releaseNotes = notes,
                 publishedAt = resolvedPublishedAt,
+                publishedEpochMs = apkCommitEpochMs,
                 commitSha = commitSha,
                 sourceLabel = "Official Build",
                 candidateUrls = fallbackList
             )
         }
 
-        // Fallback to Release API result enriched with pubspec versionCode if resolved
-        val rel = releaseCandidate
-        if (rel != null) {
-            return rel.copy(
-                versionName = rel.versionName.ifBlank { pubName },
-                versionCode = if (pubCode > 0L) pubCode else rel.versionCode,
-                publishedAt = rel.publishedAt.ifBlank { resolvedPublishedAt }
-            )
-        }
-
         // Final fallback release redirect URL
         val releaseSize = probeApkUrlSize(appendCacheBuster(RELEASE_DIRECT_FALLBACK_URL))
         if (releaseSize != null) {
+            val fallbackPublishedAt = pubPublishedAt.ifBlank { apkCommitPublishedAt }.ifBlank { commitPublishedAt }
             return ApkSource(
                 url = RELEASE_DIRECT_FALLBACK_URL,
                 totalBytes = releaseSize,
                 versionName = pubName,
                 versionCode = pubCode,
-                publishedAt = resolvedPublishedAt,
+                releaseNotes = notes,
+                publishedAt = fallbackPublishedAt,
                 commitSha = "",
                 sourceLabel = "Release Channel",
                 candidateUrls = listOf(RELEASE_DIRECT_FALLBACK_URL)
@@ -1820,7 +2111,7 @@ class ToolerAppUpdater(
         return -1L to ""
     }
 
-    private fun fetchTreeOrCommitSha(): String {
+    private fun fetchLatestApkCommitMeta(): Triple<String, Long, String> {
         try {
             val conn = openWithRedirects(
                 appendCacheBuster(APK_COMMITS_API_URL),
@@ -1832,8 +2123,18 @@ class ToolerAppUpdater(
                 if (conn.responseCode in 200..299) {
                     val arr = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
                     if (arr.length() > 0) {
-                        val sha = arr.getJSONObject(0).optString("sha", "")
-                        if (sha.length >= 7) return sha.substring(0, 7)
+                        val first = arr.getJSONObject(0)
+                        val sha = first.optString("sha", "")
+                        val shortSha = if (sha.length >= 7) sha.substring(0, 7) else ""
+                        val rawDate = first.optJSONObject("commit")
+                            ?.optJSONObject("committer")
+                            ?.optString("date", "")
+                            .orEmpty()
+                        return Triple(
+                            shortSha,
+                            parseIsoEpochMs(rawDate),
+                            formatIsoPublishedDate(rawDate)
+                        )
                     }
                 }
             } finally {
@@ -1841,7 +2142,7 @@ class ToolerAppUpdater(
             }
         } catch (_: Exception) {
         }
-        return ""
+        return Triple("", -1L, "")
     }
 
     private fun appendCacheBuster(urlStr: String): String {

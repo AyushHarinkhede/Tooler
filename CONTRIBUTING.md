@@ -72,16 +72,16 @@ Co-authored-by: aakanksha-hr <aakanksha-hr@users.noreply.github.com>
 
 ## Releasing the APK (maintainers)
 
-The in-app updater checks `main/Tooler.apk` first (for backward compatibility with older installed builds) and falls back to **GitHub Releases** (`releases/latest/download/Tooler.apk`):
+The in-app updater prefers **GitHub Releases** (`releases/latest` API + `update.json` manifest with live `publishedAt` timestamp) and falls back to `main/Tooler.apk` only when verified newer than the latest release:
 
 1. Bump `version:` in `pubspec.yaml` (both the name and the build number), and add `tooler_published_<code>:` / `tooler_release_notes_<code>:` lines.
-2. Push to `main` — the [Build & Release APK](.github/workflows/release-apk.yml) workflow runs analysis, tests, builds the arm64 APK with `Tooler.apk.sha256`, and publishes a GitHub Release automatically.
+2. Push to `main` — the [Build & Release APK](.github/workflows/release-apk.yml) workflow runs analysis, tests, builds the arm64 APK with `Tooler.apk.sha256` and `update.json`, and publishes a GitHub Release automatically.
 3. To keep the root `Tooler.apk` on `main` in sync locally as well:
    ```bash
    flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
    cp build/app/outputs/flutter-apk/app-release.apk Tooler.apk
    ```
-   Commit `pubspec.yaml` and `Tooler.apk` together, e.g. `chore(release): v1.0.72+43011`.
+   Commit `pubspec.yaml` and `Tooler.apk` together, e.g. `chore(release): v1.0.73+43012`.
 
 > **Windows tip:** If your local folder path contains spaces or emoji characters (such as `Tooler✂️📏📎`), map an ASCII drive letter before running `flutter analyze` or `flutter build`:
 > ```powershell

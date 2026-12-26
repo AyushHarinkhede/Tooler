@@ -39,11 +39,11 @@ flowchart TD
 
 `ToolerAppUpdater.kt` and `lib/services/app_update_service.dart` manage self-updates:
 
-1. **Commit-SHA Pinning:** Looks up the latest commit SHA on `main` via the GitHub Commits API so Fastly CDN branch caching does not serve a stale `pubspec.yaml` or `Tooler.apk`.
-2. **Cache Invalidation:** Sends `Cache-Control: no-cache` and appends cache-buster query parameters on metadata and tree-size checks. An in-memory source cache expires after 35 seconds.
-3. **Version & Release Notes Parsing:** Reads `version: <name>+<code>`, `tooler_published_<code>:`, and `tooler_release_notes_<code>:` directly from `pubspec.yaml`.
-4. **Integrity & Signing Verification:** Verifies byte completeness, ZIP magic header, package name (`com.tooler.tooler`), and SHA-256 signing-certificate match against the installed APK before prompting installation.
-5. **Fallback Chain:** Checks `main/Tooler.apk` (raw GitHub CDN) first for backward compatibility, with fallback to `releases/latest/download/Tooler.apk`.
+1. **GitHub Releases + `update.json` First:** Queries `releases/latest` (for live `published_at`, `tag_name`, build code, release notes, and asset size) in parallel with `releases/latest/download/update.json` (CDN-served manifest with zero REST API rate limit).
+2. **Stale-APK Guard & Commit-SHA Pinning:** Compares the actual `Tooler.apk` commit date on `main` (`commits?path=Tooler.apk`) against the latest GitHub Release timestamp so a stale root APK is never served under a newer `pubspec.yaml` version.
+3. **Cache Invalidation:** Sends `Cache-Control: no-cache` and appends cache-buster query parameters on metadata and tree-size checks. An in-memory source cache expires after 35 seconds.
+4. **Timezone-Aware Published Timestamp:** Converts backend ISO-8601 UTC `publishedAt` timestamps to the device's local timezone (e.g. `IST`) and displays it right beneath **What's new** before updating and in the post-update **What's New** sheet.
+5. **Integrity & Signing Verification:** Verifies byte completeness, ZIP magic header, package name (`com.tooler.tooler`), and SHA-256 signing-certificate match against the installed APK before prompting installation.
 6. **Install Path:** Installs via Android `PackageInstaller.Session` with `FileProvider` fallback and supports exporting `Tooler_v*.apk` to **Files / Downloads** via MediaStore.
 
 ## CI & GitHub Releases
@@ -51,7 +51,7 @@ flowchart TD
 [`.github/workflows/release-apk.yml`](../.github/workflows/release-apk.yml) runs on every push/PR to `main` (and manual `workflow_dispatch`):
 
 1. **`analyze-and-test`:** Runs `flutter pub get`, `dart analyze lib test`, and `flutter test`.
-2. **`build-apk`:** On pushes to `main` or manual dispatch, builds the `android-arm64` release APK, computes `Tooler.apk.sha256`, uploads a 30-day workflow artifact, and publishes a GitHub Release tagged `v<version_name>`.
+2. **`build-apk`:** On pushes to `main` or manual dispatch, builds the `android-arm64` release APK, computes `Tooler.apk.sha256` and `update.json` (with UTC build timestamp, build code, notes, size, and SHA-256), uploads a 30-day workflow artifact, and publishes a GitHub Release tagged `v<version_name>`.
 3. **Optional Release Signing:** If repository secrets (`TOOLER_KEYSTORE_BASE64`, `TOOLER_KEY_PASSWORD`, `TOOLER_STORE_PASSWORD`, `TOOLER_KEY_ALIAS`) are configured, the workflow signs with the release keystore; otherwise it uses the fallback debug signing config matching `android/app/build.gradle.kts`.
 
 ## Design Conventions

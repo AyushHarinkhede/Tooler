@@ -457,7 +457,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                       Expanded(
                         child: Text(
                           'Published ${_service.publishedAt}',
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.jetBrainsMono(
                             fontSize: 11,

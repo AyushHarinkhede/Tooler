@@ -132,8 +132,36 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk Tooler.apk
           ls -lh Tooler.apk
 
-      - name: Generate SHA-256 checksum
-        run: sha256sum Tooler.apk > Tooler.apk.sha256
+      - name: Run Android Kotlin unit tests
+        run: bash android/gradlew -p android :app:testDebugUnitTest
+
+      - name: Generate SHA-256 checksum and update.json manifest
+        env:
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          RELEASE_NOTES: ${{ steps.meta.outputs.release_notes }}
+        run: |
+          sha256sum Tooler.apk > Tooler.apk.sha256
+          python3 - <<'PY'
+          import datetime, json, os
+          sha = open("Tooler.apk.sha256", "r", encoding="utf-8").read().split()[0]
+          size = os.path.getsize("Tooler.apk")
+          tag = os.environ["RELEASE_TAG"]
+          manifest = {
+              "versionName": os.environ["VERSION_NAME"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "releaseNotes": os.environ["RELEASE_NOTES"].strip(),
+              "apkUrl": f"https://github.com/AyushHarinkhede/Tooler/releases/download/{tag}/Tooler.apk",
+              "apkSize": size,
+              "sha256": sha,
+          }
+          with open("update.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          print(open("update.json", "r", encoding="utf-8").read())
+          PY
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -142,6 +170,7 @@ jobs:
           path: |
             Tooler.apk
             Tooler.apk.sha256
+            update.json
           retention-days: 30
 
       - name: Publish GitHub Release
@@ -162,5 +191,6 @@ jobs:
           files: |
             Tooler.apk
             Tooler.apk.sha256
+            update.json
           generate_release_notes: true
           make_latest: 'true'

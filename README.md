@@ -8,7 +8,7 @@
   Precision calculators, screen calipers & rulers, unit & currency converters, timers, compass, AES-256 Secure Folder, OCR Scanner, Color Picker, IR Remote, NFC, QR Studio, hardware diagnostics, weather, FM radio, and more — crafted with a tactile stationery aesthetic.
 
   [![Download APK](https://img.shields.io/badge/Download-Tooler.apk-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler/releases/latest/download/Tooler.apk)
-  [![Version](https://img.shields.io/badge/version-v1.0.72-8B5CF6?style=for-the-badge)](pubspec.yaml)
+  [![Version](https://img.shields.io/badge/version-v1.0.73-8B5CF6?style=for-the-badge)](pubspec.yaml)
   [![Build & Release](https://github.com/AyushHarinkhede/Tooler/actions/workflows/release-apk.yml/badge.svg)](https://github.com/AyushHarinkhede/Tooler/actions/workflows/release-apk.yml)
   [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
   [![Dart](https://img.shields.io/badge/Dart-%3E%3D3.0%20%3C4.0-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
@@ -85,7 +85,7 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
    ```
 3. Open the downloaded `.apk`, allow **Install unknown apps** for your browser or file manager when prompted, tap **Install**, and launch **Tooler**.
 
-> **Note on signing certificates & version sync:** If you previously installed an APK built with a different signing certificate (e.g. a local debug build vs. a CI-signed release APK), Android requires uninstalling the existing app before installing the new package. **[GitHub Releases](https://github.com/AyushHarinkhede/Tooler/releases)** serves the latest CI-built `v1.0.72+43011` arm64 APK (+ SHA-256), while the root `Tooler.apk` tracked in Git (`v1.0.69+43008`) is updated only when rebuilt and committed locally.
+> **Note on signing certificates & version sync:** If you previously installed an APK built with a different signing certificate (e.g. a local debug build vs. a CI-signed release APK), Android requires uninstalling the existing app before installing the new package. Both **[GitHub Releases](https://github.com/AyushHarinkhede/Tooler/releases)** (`Tooler.apk`, `Tooler.apk.sha256`, and `update.json`) and the root `Tooler.apk` on `main` are synced to `v1.0.73+43012`.
 
 Once installed, future updates can be pulled and exported to Android **Files / Downloads** right inside **Settings → Update App**. The in-app updater pins lookups to the latest commit SHA on `main`, sends `Cache-Control: no-cache`, and validates ZIP magic, package name, and signing certificate before installing.
 

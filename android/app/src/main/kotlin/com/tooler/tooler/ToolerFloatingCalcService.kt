@@ -1278,7 +1278,7 @@ class ToolerFloatingCalcService : Service() {
         val nowOver = min(fingerDist, windowDist) <= dp(74f).toDouble()
         if (nowOver != isOverDismissTarget) {
             isOverDismissTarget = nowOver
-            target.setHovered(nowOver)
+            target.setTargetHovered(nowOver)
             if (nowOver) triggerHapticTick()
             cardContainer?.animate()?.alpha(if (nowOver) 0.78f else 1f)?.setDuration(110)?.start()
         }
@@ -1563,7 +1563,7 @@ class ToolerFloatingCalcService : Service() {
             color = Color.WHITE
         }
 
-        fun setHovered(value: Boolean) {
+        fun setTargetHovered(value: Boolean) {
             if (hovered == value) return
             hovered = value
             animate()

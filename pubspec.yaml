@@ -1,8 +1,10 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.72+43011
+version: 1.0.73+43012
 # Use single plain-text lines keyed by build number for the in-app updater.
+tooler_published_43012: 26 Dec 2026, 01:15 PM IST
+tooler_release_notes_43012: Fixed updater stale-APK bug so updates always pull the matching release build with real new features; live backend Published date/time from GitHub Releases & update.json (with local timezone); interactive floating PiP Basic Calculator over other apps (drag, tap/pinch-out to expand, resize grips, bottom X close target, synced theme & state); live online/offline/update status on Home Settings SVG toggle knobs; Clock card bounce overshoot fix; WCAG contrast & weather/update UI polish; and 48dp onboarding consent target.
 tooler_published_43011: 26 Dec 2026, 05:31 AM IST
 tooler_release_notes_43011: Interactive floating PiP Basic Calculator window over other apps (top drag bar, tap/pinch-out to expand, corner resize grips, bottom drag-to-close X target, synced theme & state), live online/offline/update status on the Home Settings SVG toggle knobs (green/red/blue), Clock card top bounce overshoot fix keeping bouncy scroll physics, WCAG onColor contrast & weather/update UI polish, and 48dp onboarding consent target.
 tooler_published_43010: 25 Dec 2026, 02:29 PM IST
