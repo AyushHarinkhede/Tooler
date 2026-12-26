@@ -7,6 +7,7 @@ import '../theme/notebook_painter.dart';
 import '../models/calc_history_model.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
+import '../services/floating_calc_service.dart';
 import '../services/tooler_input_service.dart';
 import '../utils/calculator_math.dart';
 import '../widgets_3d/stationery_3d_modal.dart';
@@ -153,61 +154,92 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   Future<void> _loadCalculatorState({bool fromResume = false}) async {
     final saved = await StorageService().loadCalculatorState();
-    if (!mounted || saved == null) return;
-    if (!fromResume && _userInteractedBeforeLoad) return;
+    if (!mounted) return;
+    if (saved != null &&
+        (fromResume || !_userInteractedBeforeLoad) &&
+        !(fromResume && _isSlidingUp)) {
+      final modeName = saved['calcMode'] as String?;
+      final restoredMode = CalcMode.values.firstWhere(
+        (m) => m.name == modeName,
+        orElse: () => CalcMode.basic,
+      );
+      final baseName = saved['progBase'] as String?;
+      final restoredBase = ProgBase.values.firstWhere(
+        (b) => b.name == baseName,
+        orElse: () => ProgBase.dec,
+      );
+      final wordName = saved['progWordSize'] as String?;
+      final restoredWord = ProgWordSize.values.firstWhere(
+        (w) => w.name == wordName,
+        orElse: () => ProgWordSize.qword64,
+      );
+      final progBig =
+          BigInt.tryParse(saved['progValue']?.toString() ?? '0') ?? BigInt.zero;
+      final memRaw = saved['memoryValue'];
+      final double? restoredMem = memRaw is num ? memRaw.toDouble() : null;
+      final rawExpr = saved['expression'] as String?;
+      final restoredExpr =
+          (rawExpr != null && rawExpr.isNotEmpty) ? rawExpr : '0';
+      final restoredLastEq = saved['lastEquation'] as String? ?? '';
+      final rawSteps = saved['sessionSteps'];
+      final restoredSteps = rawSteps is List
+          ? rawSteps.map((e) => e.toString()).where((s) => s.isNotEmpty).toList()
+          : <String>[];
+      final restoredEgg = saved['easterEggText'] as String?;
+      final restoredIsRad = saved['isRad'] == true;
+      final restoredIs2nd = saved['is2nd'] == true;
+      final restoredShowingAns =
+          saved['isShowingAnswer'] == true || restoredLastEq.endsWith('=');
+
+      setState(() {
+        _calcMode = restoredMode;
+        _progBase = restoredBase;
+        _progWordSize = restoredWord;
+        _progValue = progBig;
+        _memoryValue = restoredMem;
+        _isRad = restoredIsRad;
+        _is2nd = restoredIs2nd;
+        _expression = restoredExpr;
+        _lastEquation = restoredLastEq;
+        _isShowingAnswer = restoredShowingAns && restoredExpr != '0';
+        _sessionSteps = restoredSteps;
+        _easterEggText = restoredEgg;
+        _previewResult = saved['previewResult'] as String? ?? '';
+        if (_calcMode != CalcMode.programmer && !_isShowingAnswer) {
+          _computePreview();
+        }
+      });
+      _scrollToEnd();
+    }
+    await _syncPendingPipState(fromResume: fromResume);
+  }
+
+  Future<void> _syncPendingPipState({bool fromResume = false}) async {
+    final pendingPip = await FloatingCalcService().consumePendingState();
+    if (!mounted || pendingPip == null) return;
     if (fromResume && _isSlidingUp) return;
 
-    final modeName = saved['calcMode'] as String?;
-    final restoredMode = CalcMode.values.firstWhere(
-      (m) => m.name == modeName,
-      orElse: () => CalcMode.basic,
-    );
-    final baseName = saved['progBase'] as String?;
-    final restoredBase = ProgBase.values.firstWhere(
-      (b) => b.name == baseName,
-      orElse: () => ProgBase.dec,
-    );
-    final wordName = saved['progWordSize'] as String?;
-    final restoredWord = ProgWordSize.values.firstWhere(
-      (w) => w.name == wordName,
-      orElse: () => ProgWordSize.qword64,
-    );
-    final progBig =
-        BigInt.tryParse(saved['progValue']?.toString() ?? '0') ?? BigInt.zero;
-    final memRaw = saved['memoryValue'];
-    final double? restoredMem = memRaw is num ? memRaw.toDouble() : null;
-    final rawExpr = saved['expression'] as String?;
+    final rawPipExpr = pendingPip['expression'] as String?;
     final restoredExpr =
-        (rawExpr != null && rawExpr.isNotEmpty) ? rawExpr : '0';
-    final restoredLastEq = saved['lastEquation'] as String? ?? '';
-    final rawSteps = saved['sessionSteps'];
-    final restoredSteps = rawSteps is List
-        ? rawSteps.map((e) => e.toString()).where((s) => s.isNotEmpty).toList()
-        : <String>[];
-    final restoredEgg = saved['easterEggText'] as String?;
-    final restoredIsRad = saved['isRad'] == true;
-    final restoredIs2nd = saved['is2nd'] == true;
+        (rawPipExpr != null && rawPipExpr.isNotEmpty) ? rawPipExpr : '0';
+    final restoredLastEq = pendingPip['lastEquation'] as String? ?? '';
+    final restoredPreview = pendingPip['previewResult'] as String? ?? '';
     final restoredShowingAns =
-        saved['isShowingAnswer'] == true || restoredLastEq.endsWith('=');
+        pendingPip['isShowingAnswer'] == true && restoredExpr != '0';
 
+    _userInteractedBeforeLoad = true;
     setState(() {
-      _calcMode = restoredMode;
-      _progBase = restoredBase;
-      _progWordSize = restoredWord;
-      _progValue = progBig;
-      _memoryValue = restoredMem;
-      _isRad = restoredIsRad;
-      _is2nd = restoredIs2nd;
+      _calcMode = CalcMode.basic;
       _expression = restoredExpr;
       _lastEquation = restoredLastEq;
-      _isShowingAnswer = restoredShowingAns && restoredExpr != '0';
-      _sessionSteps = restoredSteps;
-      _easterEggText = restoredEgg;
-      _previewResult = saved['previewResult'] as String? ?? '';
-      if (_calcMode != CalcMode.programmer && !_isShowingAnswer) {
+      _previewResult = restoredPreview;
+      _isShowingAnswer = restoredShowingAns;
+      _easterEggText = null;
+      if (!_isShowingAnswer) {
         _computePreview();
       }
     });
+    await _persistCalculatorState();
     _scrollToEnd();
   }
 
@@ -1006,6 +1038,78 @@ class _CalculatorScreenState extends State<CalculatorScreen>
     );
   }
 
+  Future<void> _launchFloatingWindow() async {
+    if (_calcMode != CalcMode.basic) return;
+    SoundService().playClick();
+    await _persistCalculatorState();
+    final canOverlay = await FloatingCalcService().canDrawOverlays();
+    if (!mounted) return;
+
+    if (!canOverlay) {
+      Stationery3DModal.show(
+        context: context,
+        title: "Floating Window",
+        subtitle: "Display over other apps permission required",
+        theme: widget.theme,
+        content: Text(
+          "Allow 'Display over other apps' so the mini Basic Calculator can float over any app. Drag the top bar to move it, pull either bottom corner to resize, drag onto the bottom X to close, or tap the top bar / pinch out to return here.",
+          style: widget.theme.fontDisplay(
+            fontSize: 13.5,
+            color: widget.theme.textSecondary,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              "Cancel",
+              style: widget.theme.fontDisplay(
+                fontWeight: FontWeight.w600,
+                color: widget.theme.textSecondary,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            key: const ValueKey<String>('calc_pip_allow_btn'),
+            onPressed: () async {
+              Navigator.of(context).pop();
+              await FloatingCalcService().openOverlayPermissionSettings();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: widget.theme.primary,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              "Allow",
+              style: widget.theme.fontDisplay(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      );
+      return;
+    }
+
+    final started = await FloatingCalcService().startFloatingCalculator(
+      theme: widget.theme,
+      expression: _isSlidingUp ? _slidingAns : _expression,
+      lastEquation: _lastEquation,
+      previewResult: _isSlidingUp ? '' : _previewResult,
+      isShowingAnswer: _isSlidingUp ? true : _isShowingAnswer,
+      hapticsEnabled: SoundService().hapticsEnabled,
+    );
+    if (!mounted) return;
+    if (!started) {
+      _showToast("Could not open floating calculator");
+    }
+  }
+
   void _showHistoryModal() {
     SoundService().playTap();
     Stationery3DModal.show(
@@ -1193,10 +1297,26 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                             ],
                           ),
                         ),
-                        IconButton(
-                          icon: Icon(Icons.history_rounded, color: widget.theme.text, size: 22),
-                          tooltip: "Tape History",
-                          onPressed: _showHistoryModal,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_calcMode == CalcMode.basic)
+                              IconButton(
+                                key: const ValueKey<String>('calc_pip_mode_btn'),
+                                icon: Icon(
+                                  Icons.picture_in_picture_alt_rounded,
+                                  color: widget.theme.text,
+                                  size: 21,
+                                ),
+                                tooltip: "Floating Window",
+                                onPressed: _launchFloatingWindow,
+                              ),
+                            IconButton(
+                              icon: Icon(Icons.history_rounded, color: widget.theme.text, size: 22),
+                              tooltip: "Tape History",
+                              onPressed: _showHistoryModal,
+                            ),
+                          ],
                         ),
                       ],
                     ),

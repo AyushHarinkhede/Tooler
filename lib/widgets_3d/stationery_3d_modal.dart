@@ -148,8 +148,11 @@ class _Stationery3DModalState extends State<Stationery3DModal> {
                 // Actions
                 if (widget.actions != null && widget.actions!.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: widget.actions!,
                   ),
                 ],

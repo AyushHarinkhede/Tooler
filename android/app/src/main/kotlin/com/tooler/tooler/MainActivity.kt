@@ -87,6 +87,7 @@ open class MainActivity : FlutterActivity() {
     private val SECURE_VAULT_CHANNEL = "com.tooler.tooler/secure_vault"
     private val SECURE_VAULT_EVENTS_CHANNEL = "com.tooler.tooler/secure_vault_events"
     private val MEDIA_TOOLS_CHANNEL = "com.tooler.tooler/media_tools"
+    private val FLOATING_CALC_CHANNEL = "com.tooler.tooler/floating_calc"
 
     companion object {
         @Volatile
@@ -2966,6 +2967,94 @@ open class MainActivity : FlutterActivity() {
                 "stopBleScan" -> {
                     mediaEngine.stopBleScan()
                     result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // Interactive Floating PiP Basic Calculator Overlay Channel
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FLOATING_CALC_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "canDrawOverlays" -> {
+                    result.success(Settings.canDrawOverlays(this))
+                }
+                "openOverlayPermissionSettings" -> {
+                    try {
+                        val pkgUri = Uri.parse("package:$packageName")
+                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        try {
+                            val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(fallback)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                }
+                "startFloatingCalculator" -> {
+                    if (!Settings.canDrawOverlays(this)) {
+                        result.success(false)
+                    } else {
+                        try {
+                            val svcIntent = Intent(this, ToolerFloatingCalcService::class.java).apply {
+                                action = ToolerFloatingCalcService.ACTION_START
+                                putExtra(ToolerFloatingCalcService.EXTRA_EXPRESSION, call.argument<String>("expression") ?: "0")
+                                putExtra(ToolerFloatingCalcService.EXTRA_LAST_EQUATION, call.argument<String>("lastEquation") ?: "")
+                                putExtra(ToolerFloatingCalcService.EXTRA_PREVIEW_RESULT, call.argument<String>("previewResult") ?: "")
+                                putExtra(ToolerFloatingCalcService.EXTRA_IS_SHOWING_ANSWER, call.argument<Boolean>("isShowingAnswer") == true)
+                                putExtra(ToolerFloatingCalcService.EXTRA_IS_DARK, call.argument<Boolean>("isDark") != false)
+                                call.argument<Number>("bgColor")?.toInt()?.let {
+                                    putExtra(ToolerFloatingCalcService.EXTRA_BG, it)
+                                }
+                                call.argument<Number>("cardBgColor")?.toInt()?.let {
+                                    putExtra(ToolerFloatingCalcService.EXTRA_CARD_BG, it)
+                                }
+                                call.argument<Number>("primaryColor")?.toInt()?.let {
+                                    putExtra(ToolerFloatingCalcService.EXTRA_PRIMARY, it)
+                                }
+                                call.argument<Number>("textColor")?.toInt()?.let {
+                                    putExtra(ToolerFloatingCalcService.EXTRA_TEXT, it)
+                                }
+                                call.argument<Number>("textSecondaryColor")?.toInt()?.let {
+                                    putExtra(ToolerFloatingCalcService.EXTRA_TEXT_SECONDARY, it)
+                                }
+                                call.argument<Number>("borderColor")?.toInt()?.let {
+                                    putExtra(ToolerFloatingCalcService.EXTRA_BORDER, it)
+                                }
+                                putExtra(ToolerFloatingCalcService.EXTRA_HAPTICS_ENABLED, call.argument<Boolean>("hapticsEnabled") != false)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(svcIntent)
+                            } else {
+                                startService(svcIntent)
+                            }
+                            if (call.argument<Boolean>("moveToBack") == true) {
+                                moveTaskToBack(true)
+                            }
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                }
+                "stopFloatingCalculator" -> {
+                    try {
+                        stopService(Intent(this, ToolerFloatingCalcService::class.java))
+                    } catch (_: Exception) {}
+                    result.success(true)
+                }
+                "isRunning" -> {
+                    result.success(ToolerFloatingCalcService.isRunning)
+                }
+                "consumePendingState" -> {
+                    result.success(ToolerFloatingCalcService.consumePendingState(this))
                 }
                 else -> result.notImplemented()
             }
