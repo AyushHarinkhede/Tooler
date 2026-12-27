@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:path_provider/path_provider.dart';
@@ -8,7 +9,68 @@ import '../models/calendar_event_model.dart';
 import '../models/counter_model.dart';
 import '../models/task_model.dart';
 import '../theme/stationery_theme.dart';
+import 'security_service.dart';
 import 'storage_service.dart';
+
+/// Quick header-only inspection metadata for a `.tooler` / `.tlrbak` envelope.
+class BackupEnvelopeInfo {
+  final bool isValid;
+  final String formatLabel;
+  final String cipherLabel;
+  final int iterations;
+  final int byteLength;
+  final String? error;
+
+  const BackupEnvelopeInfo({
+    required this.isValid,
+    this.formatLabel = '',
+    this.cipherLabel = '',
+    this.iterations = 0,
+    this.byteLength = 0,
+    this.error,
+  });
+}
+
+/// Decrypted & validated backup summary returned before writing to storage.
+class BackupPreview {
+  final String format;
+  final int schemaVersion;
+  final int taskCount;
+  final int calendarEventCount;
+  final int counterCount;
+  final int calcHistoryCount;
+  final int alarmCount;
+  final int worldClockCount;
+  final int nfcItemCount;
+  final int irRemoteCount;
+  final bool hasPreferences;
+  final DateTime createdAt;
+
+  const BackupPreview({
+    required this.format,
+    required this.schemaVersion,
+    required this.taskCount,
+    required this.calendarEventCount,
+    required this.counterCount,
+    required this.calcHistoryCount,
+    required this.alarmCount,
+    required this.worldClockCount,
+    required this.nfcItemCount,
+    required this.irRemoteCount,
+    required this.hasPreferences,
+    required this.createdAt,
+  });
+
+  int get totalItems =>
+      taskCount +
+      calendarEventCount +
+      counterCount +
+      calcHistoryCount +
+      alarmCount +
+      worldClockCount +
+      nfcItemCount +
+      irRemoteCount;
+}
 
 /// Summary returned after creating or restoring an encrypted Tooler backup.
 class BackupSummary {
@@ -89,6 +151,108 @@ class BackupService {
     return 'tooler_backup_$stamp$fileExtension';
   }
 
+  /// Scores passphrase strength from 0 (too short) to 4 (very strong).
+  static ({int score, String label}) scorePassphrase(String passphrase) {
+    final p = passphrase.trim();
+    if (p.length < 4) return (score: 0, label: 'Too short');
+    int score = 1;
+    if (p.length >= 8) score++;
+    final hasMixedCase =
+        RegExp(r'[a-z]').hasMatch(p) && RegExp(r'[A-Z]').hasMatch(p);
+    final hasDigit = RegExp(r'\d').hasMatch(p);
+    final hasSymbol = RegExp(r'[^a-zA-Z0-9\s]').hasMatch(p);
+    if ((hasMixedCase && hasDigit) || (p.length >= 12 && (hasDigit || hasSymbol))) {
+      score++;
+    }
+    if (p.length >= 12 && hasMixedCase && hasDigit && hasSymbol) {
+      score++;
+    } else if (p.length >= 16 && (hasMixedCase || hasDigit || hasSymbol)) {
+      score++;
+    }
+    final clamped = score.clamp(1, 4);
+    const labels = ['Too short', 'Weak', 'Fair', 'Strong', 'Very strong'];
+    return (score: clamped, label: labels[clamped]);
+  }
+
+  /// Inspects a `.tooler` / `.tlrbak` JSON envelope header without decrypting.
+  static BackupEnvelopeInfo inspectEnvelope(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return const BackupEnvelopeInfo(
+        isValid: false,
+        error: 'Empty backup content.',
+      );
+    }
+    final byteLen = utf8.encode(trimmed).length;
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is! Map) {
+        return BackupEnvelopeInfo(
+          isValid: false,
+          byteLength: byteLen,
+          error: 'Backup file is not a valid JSON object.',
+        );
+      }
+      final fmt = decoded['format']?.toString() ?? '';
+      final iterations = (decoded['iterations'] as num?)?.toInt() ?? 0;
+      if (fmt == formatTagV2) {
+        final hasFields = decoded['salt'] is String &&
+            decoded['nonce'] is String &&
+            decoded['ciphertext'] is String &&
+            decoded['tag'] is String &&
+            iterations >= 1 &&
+            iterations <= 500000;
+        if (!hasFields) {
+          return BackupEnvelopeInfo(
+            isValid: false,
+            byteLength: byteLen,
+            error: 'Missing or invalid V2 backup header fields.',
+          );
+        }
+        return BackupEnvelopeInfo(
+          isValid: true,
+          formatLabel: 'V2 (.tooler)',
+          cipherLabel: 'AES-256-GCM',
+          iterations: iterations,
+          byteLength: byteLen,
+        );
+      }
+      if (fmt == formatTagV1) {
+        final hasFields = decoded['salt'] is String &&
+            decoded['nonce'] is String &&
+            decoded['ciphertext'] is String &&
+            decoded['mac'] is String &&
+            iterations >= 1 &&
+            iterations <= 500000;
+        if (!hasFields) {
+          return BackupEnvelopeInfo(
+            isValid: false,
+            byteLength: byteLen,
+            error: 'Missing or invalid V1 backup header fields.',
+          );
+        }
+        return BackupEnvelopeInfo(
+          isValid: true,
+          formatLabel: 'V1 (.tlrbak)',
+          cipherLabel: 'ChaCha20-HMAC',
+          iterations: iterations,
+          byteLength: byteLen,
+        );
+      }
+      return BackupEnvelopeInfo(
+        isValid: false,
+        byteLength: byteLen,
+        error: 'Unsupported backup format version.',
+      );
+    } catch (_) {
+      return BackupEnvelopeInfo(
+        isValid: false,
+        byteLength: byteLen,
+        error: 'File is corrupted or not a valid .tooler backup.',
+      );
+    }
+  }
+
   /// Collects local Tooler records and preferences into a JSON-serializable map.
   Future<Map<String, dynamic>> buildPayload() async {
     final tasks = await _storage.loadTasks();
@@ -96,14 +260,18 @@ class BackupService {
     final counters = await _storage.loadCounters();
     final calcHistory = await _storage.loadCalcHistory();
     final alarms = await _storage.loadAlarms();
+    final customAlarmSounds = await _storage.loadCustomAlarmSounds();
     final worldClocks = await _storage.loadWorldClocks();
+    final nfcHistory = await _storage.loadNfcHistory();
     final nfcMessages = await _storage.loadNfcSavedMessages();
     final nfcTasks = await _storage.loadNfcTasks();
     final irRemotes = await _storage.loadIrSavedRemotes();
+    final irConfig = await _storage.loadIrBackendConfig();
     final theme = await _storage.loadTheme();
     final soundOn = await _storage.loadSoundEnabled();
     final hapticsOn = await _storage.loadHapticsEnabled();
     final notificationsOn = await _storage.loadNotificationsEnabled();
+    final calendarIntlNotifs = await _storage.loadCalendarIntlNotifications();
     final tamperOn = await _storage.loadTamperProtection();
     final toolOrder = await _storage.loadToolOrder();
     final hiddenIds = await _storage.loadHiddenToolIds();
@@ -112,17 +280,20 @@ class BackupService {
 
     return {
       'app': 'Tooler',
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'tasks': tasks.map((e) => e.toJson()).toList(),
       'calendarEvents': events.map((e) => e.toJson()).toList(),
       'counters': counters.map((e) => e.toJson()).toList(),
       'calcHistory': calcHistory.map((e) => e.toJson()).toList(),
       'alarms': alarms,
+      'customAlarmSounds': customAlarmSounds,
       'worldClocks': worldClocks,
+      'nfcHistory': nfcHistory,
       'nfcSavedMessages': nfcMessages,
       'nfcTasks': nfcTasks,
       'irSavedRemotes': irRemotes,
+      if (irConfig != null) 'irBackendConfig': irConfig,
       'preferences': {
         'isDark': theme.isDark,
         'accent': theme.accentPalette.name,
@@ -130,6 +301,7 @@ class BackupService {
         'soundEnabled': soundOn,
         'hapticsEnabled': hapticsOn,
         'notificationsEnabled': notificationsOn,
+        'calendarIntlNotifications': calendarIntlNotifs,
         'tamperProtection': tamperOn,
         'toolOrder': toolOrder,
         'hiddenToolIds': hiddenIds,
@@ -139,7 +311,7 @@ class BackupService {
     };
   }
 
-  /// Creates an AES-256-GCM authenticated encrypted `.tooler` backup envelope.
+  /// Creates an AES-256-GCM authenticated encrypted `.tooler` backup envelope off the UI isolate.
   Future<({String payload, BackupSummary summary})> createEncryptedBackup(
     String passphrase, {
     int iterations = defaultIterations,
@@ -151,11 +323,9 @@ class BackupService {
     }
 
     final data = await buildPayload();
-    final plaintext = utf8.encode(jsonEncode(data));
-    final envelope = encryptBytes(
-      Uint8List.fromList(plaintext),
-      trimmed,
-      iterations: iterations,
+    final plaintext = Uint8List.fromList(utf8.encode(jsonEncode(data)));
+    final envelope = await Isolate.run(
+      () => encryptBytes(plaintext, trimmed, iterations: iterations),
     );
 
     String? writtenPath;
@@ -170,8 +340,8 @@ class BackupService {
       calcHistoryCount: (data['calcHistory'] as List).length,
       alarmCount: (data['alarms'] as List).length,
       worldClockCount: (data['worldClocks'] as List).length,
-      nfcItemCount:
-          (data['nfcSavedMessages'] as List).length + (data['nfcTasks'] as List).length,
+      nfcItemCount: (data['nfcSavedMessages'] as List).length +
+          (data['nfcTasks'] as List).length,
       irRemoteCount: (data['irSavedRemotes'] as List).length,
       createdAt: DateTime.parse(data['createdAt'] as String),
       filePath: writtenPath,
@@ -179,18 +349,23 @@ class BackupService {
     return (payload: envelope, summary: summary);
   }
 
-  /// Decrypts, verifies authenticity, and restores records + preferences into [StorageService]
-  /// while regenerating SHA-256 integrity checksums for App Data Tamper Protection.
-  Future<BackupSummary> restoreEncryptedBackup(
-    String encodedEnvelope,
-    String passphrase,
-  ) async {
-    final trimmedPass = passphrase.trim();
-    if (trimmedPass.isEmpty) {
-      throw const BackupException('Enter your backup passphrase.');
-    }
-
-    final plainBytes = decryptBytes(encodedEnvelope.trim(), trimmedPass);
+  ({
+    Map<String, dynamic> data,
+    String format,
+    List<TaskItem> tasks,
+    List<CalendarEventModel> events,
+    List<CounterItem> counters,
+    List<CalcHistoryItem> calcHistory,
+    List<Map<String, dynamic>> alarms,
+    List<Map<String, String>> customAlarmSounds,
+    List<Map<String, dynamic>> worldClocks,
+    List<Map<String, dynamic>> nfcHistory,
+    List<Map<String, dynamic>> nfcMsgs,
+    List<Map<String, dynamic>> nfcTasks,
+    List<Map<String, dynamic>> irRemotes,
+    Map<String, dynamic>? irConfig,
+    DateTime createdAt,
+  }) _parseValidatedBackup(String format, Uint8List plainBytes) {
     final Map<String, dynamic> data;
     try {
       final decoded = jsonDecode(utf8.decode(plainBytes));
@@ -202,68 +377,269 @@ class BackupService {
       throw const BackupException('Decrypted backup payload is corrupted.');
     }
 
-    final tasksRaw = (data['tasks'] as List?) ?? const [];
-    final tasks = tasksRaw
-        .whereType<Map>()
-        .map((m) => TaskItem.fromJson(Map<String, dynamic>.from(m)))
-        .toList();
-    await _storage.saveTasks(tasks);
-
-    final eventsRaw = (data['calendarEvents'] as List?) ?? const [];
-    final events = eventsRaw
-        .whereType<Map>()
-        .map((m) => CalendarEventModel.fromJson(Map<String, dynamic>.from(m)))
-        .toList();
-    await _storage.saveCalendarEvents(events);
-
-    final countersRaw = (data['counters'] as List?) ?? const [];
-    final counters = countersRaw
-        .whereType<Map>()
-        .map((m) => CounterItem.fromJson(Map<String, dynamic>.from(m)))
-        .toList();
-    await _storage.saveCounters(counters);
-
-    final calcRaw = (data['calcHistory'] as List?) ?? const [];
-    final calcHistory = calcRaw
-        .whereType<Map>()
-        .map((m) => CalcHistoryItem.fromJson(Map<String, dynamic>.from(m)))
-        .toList();
-    await _storage.saveCalcHistory(calcHistory);
-
-    final alarmsRaw = (data['alarms'] as List?) ?? const [];
-    final alarms = alarmsRaw
-        .whereType<Map>()
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList();
-    await _storage.saveAlarms(alarms);
-
-    final clocksRaw = (data['worldClocks'] as List?) ?? const [];
-    final clocks = clocksRaw
-        .whereType<Map>()
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList();
-    await _storage.saveWorldClocks(clocks);
-
-    final nfcMsgs = ((data['nfcSavedMessages'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList();
-    if (data.containsKey('nfcSavedMessages')) {
-      await _storage.saveNfcSavedMessages(nfcMsgs);
+    final appTag = data['app']?.toString();
+    if (appTag != null && appTag != 'Tooler') {
+      throw const BackupException('This backup file does not belong to Tooler.');
     }
-    final nfcTasks = ((data['nfcTasks'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList();
-    if (data.containsKey('nfcTasks')) {
-      await _storage.saveNfcTasks(nfcTasks);
+
+    try {
+      final tasks = ((data['tasks'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => TaskItem.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+      final events = ((data['calendarEvents'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => CalendarEventModel.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+      final counters = ((data['counters'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => CounterItem.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+      final calcHistory = ((data['calcHistory'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => CalcHistoryItem.fromJson(Map<String, dynamic>.from(m)))
+          .toList();
+      final alarms = ((data['alarms'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      final customAlarmSounds = ((data['customAlarmSounds'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v.toString())))
+          .toList();
+      final worldClocks = ((data['worldClocks'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      final nfcHistory = ((data['nfcHistory'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      final nfcMsgs = ((data['nfcSavedMessages'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      final nfcTasks = ((data['nfcTasks'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      final irRemotes = ((data['irSavedRemotes'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      final irConfigRaw = data['irBackendConfig'];
+      final irConfig = irConfigRaw is Map
+          ? Map<String, dynamic>.from(irConfigRaw)
+          : null;
+      final createdAt =
+          DateTime.tryParse(data['createdAt'] as String? ?? '') ?? DateTime.now();
+
+      return (
+        data: data,
+        format: format,
+        tasks: tasks,
+        events: events,
+        counters: counters,
+        calcHistory: calcHistory,
+        alarms: alarms,
+        customAlarmSounds: customAlarmSounds,
+        worldClocks: worldClocks,
+        nfcHistory: nfcHistory,
+        nfcMsgs: nfcMsgs,
+        nfcTasks: nfcTasks,
+        irRemotes: irRemotes,
+        irConfig: irConfig,
+        createdAt: createdAt,
+      );
+    } catch (_) {
+      throw const BackupException(
+        'Backup contains incompatible or corrupted records.',
+      );
     }
-    final irRemotes = ((data['irSavedRemotes'] as List?) ?? const [])
-        .whereType<Map>()
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList();
-    if (data.containsKey('irSavedRemotes')) {
-      await _storage.saveIrSavedRemotes(irRemotes);
+  }
+
+  /// Decrypts and validates a backup off the UI isolate without modifying stored data.
+  Future<BackupPreview> previewEncryptedBackup(
+    String encodedEnvelope,
+    String passphrase,
+  ) async {
+    final trimmedPass = passphrase.trim();
+    if (trimmedPass.isEmpty) {
+      throw const BackupException('Enter your backup passphrase.');
+    }
+    final trimmedEnv = encodedEnvelope.trim();
+    final info = inspectEnvelope(trimmedEnv);
+    if (!info.isValid) {
+      throw BackupException(info.error ?? 'Invalid backup file.');
+    }
+
+    final plainBytes = await Isolate.run(
+      () => decryptBytes(trimmedEnv, trimmedPass),
+    );
+    final parsed = _parseValidatedBackup(info.formatLabel, plainBytes);
+    final schemaVersion = (parsed.data['schemaVersion'] as num?)?.toInt() ?? 1;
+    return BackupPreview(
+      format: parsed.format,
+      schemaVersion: schemaVersion,
+      taskCount: parsed.tasks.length,
+      calendarEventCount: parsed.events.length,
+      counterCount: parsed.counters.length,
+      calcHistoryCount: parsed.calcHistory.length,
+      alarmCount: parsed.alarms.length,
+      worldClockCount: parsed.worldClocks.length,
+      nfcItemCount: parsed.nfcMsgs.length + parsed.nfcTasks.length,
+      irRemoteCount: parsed.irRemotes.length,
+      hasPreferences: parsed.data['preferences'] is Map,
+      createdAt: parsed.createdAt,
+    );
+  }
+
+  List<Map<String, dynamic>> _mergeMapLists(
+    List<Map<String, dynamic>> existing,
+    List<Map<String, dynamic>> incoming,
+  ) {
+    final result = <Map<String, dynamic>>[...existing];
+    final seenIds = <String>{};
+    final seenJson = <String>{};
+    for (final item in existing) {
+      final id = item['id']?.toString();
+      if (id != null && id.isNotEmpty) seenIds.add(id);
+      seenJson.add(jsonEncode(item));
+    }
+    for (final item in incoming) {
+      final id = item['id']?.toString();
+      if (id != null && id.isNotEmpty) {
+        if (seenIds.contains(id)) continue;
+        seenIds.add(id);
+      } else {
+        final enc = jsonEncode(item);
+        if (seenJson.contains(enc)) continue;
+        seenJson.add(enc);
+      }
+      result.add(item);
+    }
+    return result;
+  }
+
+  /// Decrypts, validates schema, and restores records + preferences into [StorageService]
+  /// off the UI isolate, then re-seals all HMAC-SHA256 integrity checksums.
+  Future<BackupSummary> restoreEncryptedBackup(
+    String encodedEnvelope,
+    String passphrase, {
+    bool merge = false,
+  }) async {
+    final trimmedPass = passphrase.trim();
+    if (trimmedPass.isEmpty) {
+      throw const BackupException('Enter your backup passphrase.');
+    }
+    final trimmedEnv = encodedEnvelope.trim();
+    final info = inspectEnvelope(trimmedEnv);
+    if (!info.isValid) {
+      throw BackupException(info.error ?? 'Invalid backup format.');
+    }
+
+    final plainBytes = await Isolate.run(
+      () => decryptBytes(trimmedEnv, trimmedPass),
+    );
+    // Validate and parse ALL records before mutating any persisted store.
+    final parsed = _parseValidatedBackup(info.formatLabel, plainBytes);
+    final data = parsed.data;
+
+    if (merge) {
+      final existingTasks = await _storage.loadTasks();
+      final taskIds = existingTasks.map((t) => t.id).toSet();
+      final mergedTasks = [
+        ...existingTasks,
+        ...parsed.tasks.where((t) => !taskIds.contains(t.id)),
+      ];
+      await _storage.saveTasks(mergedTasks);
+
+      final existingEvents = await _storage.loadCalendarEvents();
+      final eventIds = existingEvents.map((e) => e.id).toSet();
+      final mergedEvents = [
+        ...existingEvents,
+        ...parsed.events.where((e) => !eventIds.contains(e.id)),
+      ];
+      await _storage.saveCalendarEvents(mergedEvents);
+
+      final existingCounters = await _storage.loadCounters();
+      final counterIds = existingCounters.map((c) => c.id).toSet();
+      final mergedCounters = [
+        ...existingCounters,
+        ...parsed.counters.where((c) => !counterIds.contains(c.id)),
+      ];
+      await _storage.saveCounters(mergedCounters);
+
+      final existingHistory = await _storage.loadCalcHistory();
+      final historyKeys = existingHistory
+          .map((h) => '${h.expression}|${h.result}|${h.timestamp.toIso8601String()}')
+          .toSet();
+      final mergedHistory = [
+        ...existingHistory,
+        ...parsed.calcHistory.where(
+          (h) => !historyKeys
+              .contains('${h.expression}|${h.result}|${h.timestamp.toIso8601String()}'),
+        ),
+      ];
+      await _storage.saveCalcHistory(mergedHistory);
+
+      final existingAlarms = await _storage.loadAlarms();
+      await _storage.saveAlarms(_mergeMapLists(existingAlarms, parsed.alarms));
+
+      final existingClocks = await _storage.loadWorldClocks();
+      await _storage.saveWorldClocks(
+        _mergeMapLists(existingClocks, parsed.worldClocks),
+      );
+
+      if (data.containsKey('nfcSavedMessages')) {
+        final existing = await _storage.loadNfcSavedMessages();
+        await _storage.saveNfcSavedMessages(
+          _mergeMapLists(existing, parsed.nfcMsgs),
+        );
+      }
+      if (data.containsKey('nfcTasks')) {
+        final existing = await _storage.loadNfcTasks();
+        await _storage.saveNfcTasks(_mergeMapLists(existing, parsed.nfcTasks));
+      }
+      if (data.containsKey('irSavedRemotes')) {
+        final existing = await _storage.loadIrSavedRemotes();
+        await _storage.saveIrSavedRemotes(
+          _mergeMapLists(existing, parsed.irRemotes),
+        );
+      }
+      if (data.containsKey('nfcHistory')) {
+        final existing = await _storage.loadNfcHistory();
+        await _storage.saveNfcHistory(
+          _mergeMapLists(existing, parsed.nfcHistory),
+        );
+      }
+    } else {
+      await _storage.saveTasks(parsed.tasks);
+      await _storage.saveCalendarEvents(parsed.events);
+      await _storage.saveCounters(parsed.counters);
+      await _storage.saveCalcHistory(parsed.calcHistory);
+      await _storage.saveAlarms(parsed.alarms);
+      await _storage.saveWorldClocks(parsed.worldClocks);
+
+      if (data.containsKey('nfcSavedMessages')) {
+        await _storage.saveNfcSavedMessages(parsed.nfcMsgs);
+      }
+      if (data.containsKey('nfcTasks')) {
+        await _storage.saveNfcTasks(parsed.nfcTasks);
+      }
+      if (data.containsKey('irSavedRemotes')) {
+        await _storage.saveIrSavedRemotes(parsed.irRemotes);
+      }
+      if (data.containsKey('nfcHistory')) {
+        await _storage.saveNfcHistory(parsed.nfcHistory);
+      }
+    }
+
+    if (data.containsKey('customAlarmSounds')) {
+      await _storage.saveCustomAlarmSounds(parsed.customAlarmSounds);
+    }
+    if (parsed.irConfig != null) {
+      await _storage.saveIrBackendConfig(parsed.irConfig!);
     }
 
     final prefsRaw = data['preferences'];
@@ -289,8 +665,10 @@ class BackupService {
           prefs['notificationsEnabled'] as bool,
         );
       }
-      if (prefs['tamperProtection'] is bool) {
-        await _storage.saveTamperProtection(prefs['tamperProtection'] as bool);
+      if (prefs['calendarIntlNotifications'] is bool) {
+        await _storage.saveCalendarIntlNotifications(
+          prefs['calendarIntlNotifications'] as bool,
+        );
       }
       if (prefs['toolOrder'] is List) {
         await _storage.saveToolOrder(
@@ -312,20 +690,37 @@ class BackupService {
           (prefs['recentToolIds'] as List).map((e) => e.toString()).toList(),
         );
       }
+      if (prefs['tamperProtection'] is bool) {
+        await _storage.saveTamperProtection(prefs['tamperProtection'] as bool);
+      }
     }
 
+    SecurityService().clearTamperAlerts();
+    await _storage.verifyAndResealAll();
+
     return BackupSummary(
-      taskCount: tasks.length,
-      calendarEventCount: events.length,
-      counterCount: counters.length,
-      calcHistoryCount: calcHistory.length,
-      alarmCount: alarms.length,
-      worldClockCount: clocks.length,
-      nfcItemCount: nfcMsgs.length + nfcTasks.length,
-      irRemoteCount: irRemotes.length,
-      createdAt:
-          DateTime.tryParse(data['createdAt'] as String? ?? '') ?? DateTime.now(),
+      taskCount: parsed.tasks.length,
+      calendarEventCount: parsed.events.length,
+      counterCount: parsed.counters.length,
+      calcHistoryCount: parsed.calcHistory.length,
+      alarmCount: parsed.alarms.length,
+      worldClockCount: parsed.worldClocks.length,
+      nfcItemCount: parsed.nfcMsgs.length + parsed.nfcTasks.length,
+      irRemoteCount: parsed.irRemotes.length,
+      createdAt: parsed.createdAt,
     );
+  }
+
+  /// Deletes a locally saved sandbox backup file safely.
+  Future<bool> deleteLocalBackupFile(File file) async {
+    try {
+      if (!SecurityService().isSandboxedPath(file.path)) return false;
+      if (await file.exists()) {
+        await file.delete();
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   Future<String?> _writeBackupFile(String envelope) async {
@@ -507,14 +902,8 @@ class BackupService {
     throw const BackupException('Unsupported backup format version.');
   }
 
-  static bool _constantTimeEquals(Uint8List a, Uint8List b) {
-    if (a.length != b.length) return false;
-    int diff = 0;
-    for (int i = 0; i < a.length; i++) {
-      diff |= a[i] ^ b[i];
-    }
-    return diff == 0;
-  }
+  static bool _constantTimeEquals(Uint8List a, Uint8List b) =>
+      SecurityService.constantTimeEquals(a, b);
 
   // -------------------------------------------------------------------------
   // FIPS 197 AES-256 + NIST SP 800-38D GCM (96-bit IV, 128-bit tag)
@@ -754,114 +1143,12 @@ class BackupService {
   }
 
   // -------------------------------------------------------------------------
-  // FIPS 180-4 SHA-256
+  // FIPS 180-4 SHA-256 & RFC 2104 HMAC-SHA256 (delegated to SecurityService)
   // -------------------------------------------------------------------------
-  static const List<int> _sha256K = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-  ];
+  static Uint8List sha256(Uint8List input) => SecurityService.sha256(input);
 
-  static int _rotr32(int x, int n) =>
-      ((x & 0xFFFFFFFF) >> n) | ((x << (32 - n)) & 0xFFFFFFFF);
-
-  static Uint8List sha256(Uint8List input) {
-    final bitLen = input.length * 8;
-    final padLen = ((56 - (input.length + 1) % 64) + 64) % 64;
-    final padded = Uint8List(input.length + 1 + padLen + 8);
-    padded.setAll(0, input);
-    padded[input.length] = 0x80;
-    final bd = ByteData.sublistView(padded);
-    bd.setUint32(padded.length - 8, (bitLen ~/ 0x100000000) & 0xFFFFFFFF, Endian.big);
-    bd.setUint32(padded.length - 4, bitLen & 0xFFFFFFFF, Endian.big);
-
-    int h0 = 0x6a09e667;
-    int h1 = 0xbb67ae85;
-    int h2 = 0x3c6ef372;
-    int h3 = 0xa54ff53a;
-    int h4 = 0x510e527f;
-    int h5 = 0x9b05688c;
-    int h6 = 0x1f83d9ab;
-    int h7 = 0x5be0cd19;
-
-    final w = List<int>.filled(64, 0);
-    for (int offset = 0; offset < padded.length; offset += 64) {
-      for (int i = 0; i < 16; i++) {
-        w[i] = bd.getUint32(offset + i * 4, Endian.big);
-      }
-      for (int i = 16; i < 64; i++) {
-        final s0 = _rotr32(w[i - 15], 7) ^ _rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
-        final s1 = _rotr32(w[i - 2], 17) ^ _rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
-        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & 0xFFFFFFFF;
-      }
-
-      int a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
-      for (int i = 0; i < 64; i++) {
-        final s1 = _rotr32(e, 6) ^ _rotr32(e, 11) ^ _rotr32(e, 25);
-        final ch = (e & f) ^ ((~e & 0xFFFFFFFF) & g);
-        final temp1 = (h + s1 + ch + _sha256K[i] + w[i]) & 0xFFFFFFFF;
-        final s0 = _rotr32(a, 2) ^ _rotr32(a, 13) ^ _rotr32(a, 22);
-        final maj = (a & b) ^ (a & c) ^ (b & c);
-        final temp2 = (s0 + maj) & 0xFFFFFFFF;
-
-        h = g;
-        g = f;
-        f = e;
-        e = (d + temp1) & 0xFFFFFFFF;
-        d = c;
-        c = b;
-        b = a;
-        a = (temp1 + temp2) & 0xFFFFFFFF;
-      }
-
-      h0 = (h0 + a) & 0xFFFFFFFF;
-      h1 = (h1 + b) & 0xFFFFFFFF;
-      h2 = (h2 + c) & 0xFFFFFFFF;
-      h3 = (h3 + d) & 0xFFFFFFFF;
-      h4 = (h4 + e) & 0xFFFFFFFF;
-      h5 = (h5 + f) & 0xFFFFFFFF;
-      h6 = (h6 + g) & 0xFFFFFFFF;
-      h7 = (h7 + h) & 0xFFFFFFFF;
-    }
-
-    final out = Uint8List(32);
-    final outBd = ByteData.sublistView(out);
-    outBd.setUint32(0, h0, Endian.big);
-    outBd.setUint32(4, h1, Endian.big);
-    outBd.setUint32(8, h2, Endian.big);
-    outBd.setUint32(12, h3, Endian.big);
-    outBd.setUint32(16, h4, Endian.big);
-    outBd.setUint32(20, h5, Endian.big);
-    outBd.setUint32(24, h6, Endian.big);
-    outBd.setUint32(28, h7, Endian.big);
-    return out;
-  }
-
-  // -------------------------------------------------------------------------
-  // RFC 2104 HMAC-SHA256
-  // -------------------------------------------------------------------------
-  static Uint8List hmacSha256(Uint8List key, Uint8List message) {
-    final k = Uint8List(64);
-    if (key.length > 64) {
-      k.setAll(0, sha256(key));
-    } else {
-      k.setAll(0, key);
-    }
-    final inner = Uint8List(64 + message.length);
-    final outer = Uint8List(64 + 32);
-    for (int i = 0; i < 64; i++) {
-      inner[i] = k[i] ^ 0x36;
-      outer[i] = k[i] ^ 0x5c;
-    }
-    inner.setAll(64, message);
-    outer.setAll(64, sha256(inner));
-    return sha256(outer);
-  }
+  static Uint8List hmacSha256(Uint8List key, Uint8List message) =>
+      SecurityService.hmacSha256(key, message);
 
   // -------------------------------------------------------------------------
   // RFC 8018 PBKDF2-HMAC-SHA256

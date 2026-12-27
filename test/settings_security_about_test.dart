@@ -1,0 +1,231 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tooler/screens/settings_screen.dart';
+import 'package:tooler/services/app_update_service.dart';
+import 'package:tooler/services/security_service.dart';
+import 'package:tooler/theme/stationery_theme.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final darkTheme = StationeryTheme.custom(
+    isDark: true,
+    accent: ToolerAccent.rose,
+  );
+
+  final launchedUrls = <String>[];
+
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
+  setUp(() {
+    launchedUrls.clear();
+    SecurityService().resetForTest();
+    SharedPreferences.setMockInitialValues({});
+    AppUpdateService().resetForTest();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/widget_sync'),
+      (_) async => null,
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater'),
+      (_) async => {
+        'ok': true,
+        'versionName': '1.0.74',
+        'versionCode': 43013,
+        'currentVersionName': '1.0.74',
+        'currentVersionCode': 43013,
+        'remoteVersionName': '1.0.74',
+        'remoteVersionCode': 43013,
+        'updateAvailable': false,
+      },
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater_events'),
+      (_) async => null,
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/url_launcher'),
+      (call) async {
+        if (call.method == 'launch' || call.method == 'launchUrl') {
+          final args = call.arguments;
+          if (args is Map && args['url'] != null) {
+            launchedUrls.add(args['url'].toString());
+          }
+          return true;
+        }
+        return true;
+      },
+    );
+  });
+
+  tearDown(() {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/widget_sync'),
+      null,
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater'),
+      null,
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater_events'),
+      null,
+    );
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/url_launcher'),
+      null,
+    );
+  });
+
+  testWidgets(
+      'SettingsScreen hides all row captions, removes Play Protect wording, moves backup solely under Security & Data Shield, and orders About Developer links',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+          onOpenCustomizeHome: () {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Top-half captions removed
+    expect(find.text('Midnight Obsidian'), findsNothing);
+    expect(find.text('Clean Pure White'), findsNothing);
+    expect(
+      find.text('4×1 Bar, Weather, Clock, Steps, Tasks & Tally'),
+      findsNothing,
+    );
+    expect(
+      find.text('Pin quick-launch items, hide or reorder tools'),
+      findsNothing,
+    );
+
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Security & Data Shield'),
+      260,
+      scrollable: scrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    // Feedback, Security & Developer captions + Play Protect word removed
+    expect(
+      find.text('Timers, Stopwatch, Clock, Tasks, Tally, Weather & Steps'),
+      findsNothing,
+    );
+    expect(
+      find.text('SHA-256 cryptographic integrity verification'),
+      findsNothing,
+    );
+    expect(
+      find.text('Offline AES-256-GCM (.tooler) + V1 compatible'),
+      findsNothing,
+    );
+    expect(find.textContaining('Play Protect'), findsNothing);
+    expect(find.text('Encrypted Backup & Restore'), findsNothing);
+    expect(find.text('Data Protection & Backup'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Legal & Privacy'),
+      260,
+      scrollable: scrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    // Export/Import removed from Legal & Privacy
+    expect(find.byKey(const ValueKey('settings_export_tooler_btn')), findsNothing);
+    expect(find.byKey(const ValueKey('settings_import_tooler_btn')), findsNothing);
+    expect(find.text('Export Encrypted Backup (.tooler)'), findsNothing);
+    expect(find.text('Import / Restore Backup (.tooler)'), findsNothing);
+
+    // About Developer row has no caption
+    expect(find.text('Ayush Harinkhede'), findsNothing);
+
+    // Scroll back to About Developer and open dialog
+    final aboutBtn = find.byKey(const ValueKey('settings_about_developer_btn'));
+    await tester.scrollUntilVisible(aboutBtn, -220, scrollable: scrollable);
+    await tester.ensureVisible(aboutBtn);
+    await tester.tap(aboutBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final mailBtn = find.byKey(const ValueKey('about_dev_mail_btn'));
+    final githubBtn = find.byKey(const ValueKey('about_dev_github_btn'));
+    final linkedinBtn = find.byKey(const ValueKey('about_dev_linkedin_btn'));
+    final instagramBtn = find.byKey(const ValueKey('about_dev_instagram_btn'));
+
+    expect(mailBtn, findsOneWidget);
+    expect(githubBtn, findsOneWidget);
+    expect(linkedinBtn, findsOneWidget);
+    expect(instagramBtn, findsOneWidget);
+
+    // Strict left-to-right order: Mail -> GitHub -> LinkedIn -> Instagram
+    expect(
+      tester.getCenter(mailBtn).dx,
+      lessThan(tester.getCenter(githubBtn).dx),
+    );
+    expect(
+      tester.getCenter(githubBtn).dx,
+      lessThan(tester.getCenter(linkedinBtn).dx),
+    );
+    expect(
+      tester.getCenter(linkedinBtn).dx,
+      lessThan(tester.getCenter(instagramBtn).dx),
+    );
+
+    // Tapping each launches exact target URI
+    await tester.tap(mailBtn);
+    await tester.pump();
+    await tester.tap(githubBtn);
+    await tester.pump();
+    await tester.tap(linkedinBtn);
+    await tester.pump();
+    await tester.tap(instagramBtn);
+    await tester.pump();
+
+    expect(launchedUrls, [
+      'mailto:ayushharinkhere2005@gmail.com',
+      'https://github.com/AyushHarinkhede',
+      'https://www.linkedin.com/in/ayush-harinkhede-2280992b2?utm_source=share_via&utm_content=profile&utm_medium=member_android',
+      'https://www.instagram.com/ayush.harinkhede_?gwpx=ZWUxNXM0MGd3ZmNu',
+    ]);
+
+    // Close dialog and verify Data Protection & Backup sheet opens cleanly
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final backupBtn = find.byKey(const ValueKey('settings_backup_restore_btn'));
+    await tester.ensureVisible(backupBtn);
+    await tester.tap(backupBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(
+      find.byKey(const ValueKey('backup_integrity_status_card')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('backup_verify_integrity_btn')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('backup_mode_replace')), findsOneWidget);
+    expect(find.byKey(const ValueKey('backup_mode_merge')), findsOneWidget);
+    expect(find.byKey(const ValueKey('backup_preview_btn')), findsOneWidget);
+  });
+}

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'theme/stationery_theme.dart';
 import 'services/storage_service.dart';
+import 'services/security_service.dart';
 import 'services/notification_service.dart';
 import 'services/sound_service.dart';
 import 'services/tooler_input_service.dart';
@@ -24,7 +25,8 @@ void main() async {
     popupToolId = defaultRoute.substring('/widget_popup/'.length);
   }
 
-  // Load theme & native sound quickly; defer heavy notification init on widget popup for instant launch
+  // Hydrate tamper-protection state & HMAC key, theme, and native sound quickly
+  await SecurityService().ensureInitialized();
   final initialTheme = await StorageService().loadTheme();
   await SoundService().init();
   if (popupToolId == null) {

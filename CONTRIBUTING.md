@@ -81,7 +81,7 @@ The in-app updater prefers **GitHub Releases** (`releases/latest` API + `update.
    flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
    cp build/app/outputs/flutter-apk/app-release.apk Tooler.apk
    ```
-   Commit `pubspec.yaml` and `Tooler.apk` together, e.g. `chore(release): v1.0.73+43012`.
+   Commit `pubspec.yaml` and `Tooler.apk` together, e.g. `chore(release): v1.0.74+43013`.
 
 > **Windows tip:** If your local folder path contains spaces or emoji characters (such as `Tooler✂️📏📎`), map an ASCII drive letter before running `flutter analyze` or `flutter build`:
 > ```powershell

@@ -253,7 +253,7 @@ void main() {
       expect(completed, isFalse);
     });
 
-    testWidgets('HomeScreen filters by Tool Packs and finds OCR, Color Picker, and merged tools via search',
+    testWidgets('HomeScreen finds OCR, Color Picker, Security, and merged tools via search',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 920));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -270,27 +270,9 @@ void main() {
 
       expect(find.byKey(const ValueKey('tool_card_ocr_scanner')), findsOneWidget);
       expect(find.byKey(const ValueKey('tool_card_color_picker')), findsOneWidget);
-
-      final secChip = find.byKey(const ValueKey('tool_pack_chip_Security'));
-      await Scrollable.ensureVisible(
-        tester.element(secChip),
-        alignment: 0.5,
-      );
-      await tester.pump();
-      await tester.tap(secChip);
-      await tester.pump(const Duration(milliseconds: 200));
       expect(find.byKey(const ValueKey('tool_card_secure_folder')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tool_card_calc')), findsNothing);
+      expect(find.byKey(const ValueKey('home_tool_pack_chips')), findsNothing);
 
-      // Search inside All for merged feature keywords
-      final allChip = find.byKey(const ValueKey('tool_pack_chip_All'));
-      await Scrollable.ensureVisible(
-        tester.element(allChip),
-        alignment: 0.5,
-      );
-      await tester.pump();
-      await tester.tap(allChip);
-      await tester.pump(const Duration(milliseconds: 150));
       await tester.enterText(find.byType(TextField), 'cidr');
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.byKey(const ValueKey('tool_card_speed_test')), findsOneWidget);

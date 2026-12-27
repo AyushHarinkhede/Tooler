@@ -1,8 +1,10 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.73+43012
+version: 1.0.74+43013
 # Use single plain-text lines keyed by build number for the in-app updater.
+tooler_published_43013: 27 Dec 2026, 02:18 PM IST
+tooler_release_notes_43013: Clean Home screen (simplified 'Search tools' hint, removed Recently Used/Customize strip & category chips); caption-free Settings with Play Protect label removed; upgraded App Data Tamper Protection backend to per-install HMAC-SHA256 across 10 stores with audit/re-seal; enhanced Data Protection & Backup (.tooler) moved exclusively under Security & Data Shield with background isolate crypto, envelope inspection, passphrase strength meter, restore preview, Replace/Merge mode, and integrity shield card; and About Developer contact links (Email, GitHub, LinkedIn, Instagram).
 tooler_published_43012: 26 Dec 2026, 01:15 PM IST
 tooler_release_notes_43012: Fixed updater stale-APK bug so updates always pull the matching release build with real new features; live backend Published date/time from GitHub Releases & update.json (with local timezone); interactive floating PiP Basic Calculator over other apps (drag, tap/pinch-out to expand, resize grips, bottom X close target, synced theme & state); live online/offline/update status on Home Settings SVG toggle knobs; Clock card bounce overshoot fix; WCAG contrast & weather/update UI polish; and 48dp onboarding consent target.
 tooler_published_43011: 26 Dec 2026, 05:31 AM IST

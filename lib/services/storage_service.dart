@@ -48,17 +48,70 @@ class StorageService {
   static const String keyStopwatchElapsedMs = 'tooler_stopwatch_elapsed_ms';
   static const String keyStopwatchLaps = 'tooler_stopwatch_laps';
   static const String keyAlarms = 'tooler_alarms';
+  static const String keyAlarmsChecksum = 'tooler_alarms_checksum';
   static const String keyLegacyDefaultAlarmsPurged =
       'tooler_legacy_default_alarms_purged_v1';
   static const String keyCustomAlarmSounds = 'tooler_custom_alarm_sounds';
   static const String keyWorldClocks = 'tooler_world_clocks_v1';
+  static const String keyWorldClocksChecksum = 'tooler_world_clocks_checksum';
   static const String keyNfcHistory = 'tooler_nfc_history_v1';
   static const String keyNfcSavedMessages = 'tooler_nfc_saved_messages_v1';
+  static const String keyNfcSavedMessagesChecksum =
+      'tooler_nfc_saved_messages_checksum';
   static const String keyNfcTasks = 'tooler_nfc_tasks_v1';
+  static const String keyNfcTasksChecksum = 'tooler_nfc_tasks_checksum';
   static const String keyIrSavedRemotes = 'tooler_ir_saved_remotes_v1';
+  static const String keyIrSavedRemotesChecksum =
+      'tooler_ir_saved_remotes_checksum';
   static const String keyIrBackendConfig = 'tooler_ir_backend_config_v1';
   static const String keyOnboardingCompleted = 'tooler_onboarding_completed_v1';
   static const String keyOnboardingRestarted = 'tooler_onboarding_restarted_v1';
+
+  static const List<({String dataKey, String checksumKey, String namespace})>
+      _protectedStores = [
+    (dataKey: keyTasks, checksumKey: keyTasksChecksum, namespace: 'tasks'),
+    (
+      dataKey: keyCalendarEvents,
+      checksumKey: keyCalendarEventsChecksum,
+      namespace: 'calendarEvents',
+    ),
+    (
+      dataKey: keyCounters,
+      checksumKey: keyCountersChecksum,
+      namespace: 'counters',
+    ),
+    (
+      dataKey: keyCalcHistory,
+      checksumKey: keyCalcHistoryChecksum,
+      namespace: 'calcHistory',
+    ),
+    (
+      dataKey: keyCalcState,
+      checksumKey: keyCalcStateChecksum,
+      namespace: 'calcState',
+    ),
+    (dataKey: keyAlarms, checksumKey: keyAlarmsChecksum, namespace: 'alarms'),
+    (
+      dataKey: keyWorldClocks,
+      checksumKey: keyWorldClocksChecksum,
+      namespace: 'worldClocks',
+    ),
+    (
+      dataKey: keyNfcSavedMessages,
+      checksumKey: keyNfcSavedMessagesChecksum,
+      namespace: 'nfcSavedMessages',
+    ),
+    (
+      dataKey: keyNfcTasks,
+      checksumKey: keyNfcTasksChecksum,
+      namespace: 'nfcTasks',
+    ),
+    (
+      dataKey: keyIrSavedRemotes,
+      checksumKey: keyIrSavedRemotesChecksum,
+      namespace: 'irSavedRemotes',
+    ),
+  ];
 
   Future<bool> loadOnboardingCompleted() async {
     final prefs = await SharedPreferences.getInstance();
@@ -85,13 +138,115 @@ class StorageService {
 
   Future<bool> loadTamperProtection() async {
     final prefs = await SharedPreferences.getInstance();
+    await SecurityService().syncFromPrefs(prefs);
     return prefs.getBool(keyTamperProtection) ?? true;
   }
 
   Future<void> saveTamperProtection(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(keyTamperProtection, enabled);
+    await SecurityService().syncFromPrefs(prefs);
     SecurityService().tamperProtectionEnabled = enabled;
+    if (enabled) {
+      await verifyAndResealAll();
+    }
+  }
+
+  Future<String?> _readProtectedString(
+    SharedPreferences prefs, {
+    required String dataKey,
+    required String checksumKey,
+    required String namespace,
+  }) async {
+    final str = prefs.getString(dataKey);
+    if (str == null || str.isEmpty) {
+      return null;
+    }
+    final sec = SecurityService();
+    await sec.syncFromPrefs(prefs);
+    final checksum = prefs.getString(checksumKey);
+    if (!sec.verifyIntegrity(
+      content: str,
+      storedChecksum: checksum,
+      namespace: namespace,
+    )) {
+      return null;
+    }
+    if (sec.tamperProtectionEnabled && sec.needsChecksumUpgrade(checksum)) {
+      final upgraded = sec.generateIntegrityChecksum(str, namespace: namespace);
+      await prefs.setString(checksumKey, upgraded);
+    }
+    return str;
+  }
+
+  Future<void> _writeProtectedString(
+    SharedPreferences prefs, {
+    required String dataKey,
+    required String checksumKey,
+    required String namespace,
+    required String value,
+  }) async {
+    final sec = SecurityService();
+    await sec.syncFromPrefs(prefs);
+    final checksum = sec.generateIntegrityChecksum(value, namespace: namespace);
+    await prefs.setString(dataKey, value);
+    await prefs.setString(checksumKey, checksum);
+    sec.clearTamperAlerts(namespace);
+  }
+
+  /// Audits all protected local stores, upgrading legacy FNV-1a tags and
+  /// sealing missing tags with per-install HMAC-SHA256 checksums.
+  Future<IntegrityAuditReport> verifyAndResealAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    final sec = SecurityService();
+    await sec.syncFromPrefs(prefs);
+    final now = DateTime.now();
+    int checked = 0;
+    int upgraded = 0;
+    int resealed = 0;
+    final tampered = <String>[];
+
+    for (final store in _protectedStores) {
+      final raw = prefs.getString(store.dataKey);
+      if (raw == null || raw.isEmpty) continue;
+      checked++;
+      final stored = prefs.getString(store.checksumKey);
+      if (stored == null || stored.isEmpty) {
+        final fresh = sec.generateIntegrityChecksum(
+          raw,
+          namespace: store.namespace,
+        );
+        await prefs.setString(store.checksumKey, fresh);
+        resealed++;
+        continue;
+      }
+
+      final ok = sec.verifyIntegrity(
+        content: raw,
+        storedChecksum: stored,
+        namespace: store.namespace,
+      );
+      if (!ok) {
+        tampered.add(store.namespace);
+      } else if (sec.needsChecksumUpgrade(stored)) {
+        final fresh = sec.generateIntegrityChecksum(
+          raw,
+          namespace: store.namespace,
+        );
+        await prefs.setString(store.checksumKey, fresh);
+        upgraded++;
+      }
+    }
+
+    sec.lastIntegrityCheckAt = now;
+    return IntegrityAuditReport(
+      protectionEnabled: sec.tamperProtectionEnabled,
+      checkedStores: checked,
+      upgradedStores: upgraded,
+      resealedStores: resealed,
+      tamperedStores: tampered,
+      checkedAt: now,
+    );
   }
 
   Future<bool> loadSoundEnabled() async {
@@ -116,15 +271,13 @@ class StorageService {
 
   Future<List<TaskItem>> loadTasks() async {
     final prefs = await SharedPreferences.getInstance();
-    final str = prefs.getString(keyTasks);
-    if (str == null || str.isEmpty) {
-      return [];
-    }
-    // Verify cryptographic integrity
-    final checksum = prefs.getString(keyTasksChecksum);
-    if (!SecurityService().verifyIntegrity(content: str, storedChecksum: checksum)) {
-      return [];
-    }
+    final str = await _readProtectedString(
+      prefs,
+      dataKey: keyTasks,
+      checksumKey: keyTasksChecksum,
+      namespace: 'tasks',
+    );
+    if (str == null) return [];
     try {
       final List decoded = jsonDecode(str);
       return decoded.map((e) => TaskItem.fromJson(e)).toList();
@@ -136,9 +289,13 @@ class StorageService {
   Future<void> saveTasks(List<TaskItem> tasks) async {
     final prefs = await SharedPreferences.getInstance();
     final str = jsonEncode(tasks.map((e) => e.toJson()).toList());
-    final checksum = SecurityService().generateIntegrityChecksum(str);
-    await prefs.setString(keyTasks, str);
-    await prefs.setString(keyTasksChecksum, checksum);
+    await _writeProtectedString(
+      prefs,
+      dataKey: keyTasks,
+      checksumKey: keyTasksChecksum,
+      namespace: 'tasks',
+      value: str,
+    );
     WidgetService().syncTasksToNative();
   }
 
@@ -154,14 +311,13 @@ class StorageService {
 
   Future<List<CalendarEventModel>> loadCalendarEvents() async {
     final prefs = await SharedPreferences.getInstance();
-    final str = prefs.getString(keyCalendarEvents);
-    if (str == null || str.isEmpty) {
-      return [];
-    }
-    final checksum = prefs.getString(keyCalendarEventsChecksum);
-    if (!SecurityService().verifyIntegrity(content: str, storedChecksum: checksum)) {
-      return [];
-    }
+    final str = await _readProtectedString(
+      prefs,
+      dataKey: keyCalendarEvents,
+      checksumKey: keyCalendarEventsChecksum,
+      namespace: 'calendarEvents',
+    );
+    if (str == null) return [];
     try {
       final List decoded = jsonDecode(str);
       return decoded.map((e) => CalendarEventModel.fromJson(e)).toList();
@@ -173,22 +329,24 @@ class StorageService {
   Future<void> saveCalendarEvents(List<CalendarEventModel> events) async {
     final prefs = await SharedPreferences.getInstance();
     final str = jsonEncode(events.map((e) => e.toJson()).toList());
-    final checksum = SecurityService().generateIntegrityChecksum(str);
-    await prefs.setString(keyCalendarEvents, str);
-    await prefs.setString(keyCalendarEventsChecksum, checksum);
+    await _writeProtectedString(
+      prefs,
+      dataKey: keyCalendarEvents,
+      checksumKey: keyCalendarEventsChecksum,
+      namespace: 'calendarEvents',
+      value: str,
+    );
   }
 
   Future<List<CounterItem>> loadCounters() async {
     final prefs = await SharedPreferences.getInstance();
-    final str = prefs.getString(keyCounters);
-    if (str == null || str.isEmpty) {
-      return [];
-    }
-    // Verify cryptographic integrity
-    final checksum = prefs.getString(keyCountersChecksum);
-    if (!SecurityService().verifyIntegrity(content: str, storedChecksum: checksum)) {
-      return [];
-    }
+    final str = await _readProtectedString(
+      prefs,
+      dataKey: keyCounters,
+      checksumKey: keyCountersChecksum,
+      namespace: 'counters',
+    );
+    if (str == null) return [];
     try {
       final List decoded = jsonDecode(str);
       final list = decoded.map((e) => CounterItem.fromJson(e)).toList();
@@ -208,9 +366,13 @@ class StorageService {
   Future<void> saveCounters(List<CounterItem> counters) async {
     final prefs = await SharedPreferences.getInstance();
     final str = jsonEncode(counters.map((e) => e.toJson()).toList());
-    final checksum = SecurityService().generateIntegrityChecksum(str);
-    await prefs.setString(keyCounters, str);
-    await prefs.setString(keyCountersChecksum, checksum);
+    await _writeProtectedString(
+      prefs,
+      dataKey: keyCounters,
+      checksumKey: keyCountersChecksum,
+      namespace: 'counters',
+      value: str,
+    );
     WidgetService().syncCountersToNative();
   }
 
@@ -219,12 +381,13 @@ class StorageService {
     try {
       await prefs.reload();
     } catch (_) {}
-    final str = prefs.getString(keyCalcHistory);
-    if (str == null || str.isEmpty) return [];
-    final checksum = prefs.getString(keyCalcHistoryChecksum);
-    if (!SecurityService().verifyIntegrity(content: str, storedChecksum: checksum)) {
-      return [];
-    }
+    final str = await _readProtectedString(
+      prefs,
+      dataKey: keyCalcHistory,
+      checksumKey: keyCalcHistoryChecksum,
+      namespace: 'calcHistory',
+    );
+    if (str == null) return [];
     try {
       final List decoded = jsonDecode(str);
       return decoded.map((e) => CalcHistoryItem.fromJson(e)).toList();
@@ -236,9 +399,13 @@ class StorageService {
   Future<void> saveCalcHistory(List<CalcHistoryItem> history) async {
     final prefs = await SharedPreferences.getInstance();
     final str = jsonEncode(history.map((e) => e.toJson()).toList());
-    final checksum = SecurityService().generateIntegrityChecksum(str);
-    await prefs.setString(keyCalcHistory, str);
-    await prefs.setString(keyCalcHistoryChecksum, checksum);
+    await _writeProtectedString(
+      prefs,
+      dataKey: keyCalcHistory,
+      checksumKey: keyCalcHistoryChecksum,
+      namespace: 'calcHistory',
+      value: str,
+    );
   }
 
   Future<Map<String, dynamic>?> loadCalculatorState() async {
@@ -246,12 +413,13 @@ class StorageService {
     try {
       await prefs.reload();
     } catch (_) {}
-    final str = prefs.getString(keyCalcState);
-    if (str == null || str.isEmpty) return null;
-    final checksum = prefs.getString(keyCalcStateChecksum);
-    if (!SecurityService().verifyIntegrity(content: str, storedChecksum: checksum)) {
-      return null;
-    }
+    final str = await _readProtectedString(
+      prefs,
+      dataKey: keyCalcState,
+      checksumKey: keyCalcStateChecksum,
+      namespace: 'calcState',
+    );
+    if (str == null) return null;
     try {
       final decoded = jsonDecode(str);
       if (decoded is Map) {
@@ -264,9 +432,13 @@ class StorageService {
   Future<void> saveCalculatorState(Map<String, dynamic> state) async {
     final prefs = await SharedPreferences.getInstance();
     final str = jsonEncode(state);
-    final checksum = SecurityService().generateIntegrityChecksum(str);
-    await prefs.setString(keyCalcState, str);
-    await prefs.setString(keyCalcStateChecksum, checksum);
+    await _writeProtectedString(
+      prefs,
+      dataKey: keyCalcState,
+      checksumKey: keyCalcStateChecksum,
+      namespace: 'calcState',
+      value: str,
+    );
   }
 
   Future<void> clearCalculatorState() async {
@@ -462,7 +634,12 @@ class StorageService {
 
   Future<List<Map<String, dynamic>>> loadAlarms() async {
     final prefs = await SharedPreferences.getInstance();
-    final jsonStr = prefs.getString(keyAlarms);
+    final jsonStr = await _readProtectedString(
+      prefs,
+      dataKey: keyAlarms,
+      checksumKey: keyAlarmsChecksum,
+      namespace: 'alarms',
+    );
     final bool legacyPurged =
         prefs.getBool(keyLegacyDefaultAlarmsPurged) ?? false;
 
@@ -483,7 +660,13 @@ class StorageService {
           return id != 'default_1' && id != 'default_2';
         }).toList();
         if (cleaned.length != alarms.length) {
-          await prefs.setString(keyAlarms, jsonEncode(cleaned));
+          await _writeProtectedString(
+            prefs,
+            dataKey: keyAlarms,
+            checksumKey: keyAlarmsChecksum,
+            namespace: 'alarms',
+            value: jsonEncode(cleaned),
+          );
         }
         await prefs.setBool(keyLegacyDefaultAlarmsPurged, true);
         return cleaned;
@@ -498,7 +681,13 @@ class StorageService {
   Future<void> saveAlarms(List<Map<String, dynamic>> alarms) async {
     final prefs = await SharedPreferences.getInstance();
     final jsonStr = jsonEncode(alarms);
-    await prefs.setString(keyAlarms, jsonStr);
+    await _writeProtectedString(
+      prefs,
+      dataKey: keyAlarms,
+      checksumKey: keyAlarmsChecksum,
+      namespace: 'alarms',
+      value: jsonStr,
+    );
   }
 
   Future<List<Map<String, String>>> loadCustomAlarmSounds() async {
@@ -523,7 +712,12 @@ class StorageService {
 
   Future<List<Map<String, dynamic>>> loadWorldClocks() async {
     final prefs = await SharedPreferences.getInstance();
-    final jsonStr = prefs.getString(keyWorldClocks);
+    final jsonStr = await _readProtectedString(
+      prefs,
+      dataKey: keyWorldClocks,
+      checksumKey: keyWorldClocksChecksum,
+      namespace: 'worldClocks',
+    );
     if (jsonStr == null || jsonStr.isEmpty) return [];
     try {
       final List<dynamic> list = jsonDecode(jsonStr);
@@ -535,12 +729,29 @@ class StorageService {
 
   Future<void> saveWorldClocks(List<Map<String, dynamic>> clocks) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(keyWorldClocks, jsonEncode(clocks));
+    await _writeProtectedString(
+      prefs,
+      dataKey: keyWorldClocks,
+      checksumKey: keyWorldClocksChecksum,
+      namespace: 'worldClocks',
+      value: jsonEncode(clocks),
+    );
   }
 
-  Future<List<Map<String, dynamic>>> _loadJsonMapList(String key) async {
+  Future<List<Map<String, dynamic>>> _loadJsonMapList(
+    String key, {
+    String? checksumKey,
+    String? namespace,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final jsonStr = prefs.getString(key);
+    final String? jsonStr = checksumKey != null && namespace != null
+        ? await _readProtectedString(
+            prefs,
+            dataKey: key,
+            checksumKey: checksumKey,
+            namespace: namespace,
+          )
+        : prefs.getString(key);
     if (jsonStr == null || jsonStr.isEmpty) return [];
     try {
       final List<dynamic> list = jsonDecode(jsonStr);
@@ -550,28 +761,68 @@ class StorageService {
     }
   }
 
-  Future<void> _saveJsonMapList(String key, List<Map<String, dynamic>> items) async {
+  Future<void> _saveJsonMapList(
+    String key,
+    List<Map<String, dynamic>> items, {
+    String? checksumKey,
+    String? namespace,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, jsonEncode(items));
+    final encoded = jsonEncode(items);
+    if (checksumKey != null && namespace != null) {
+      await _writeProtectedString(
+        prefs,
+        dataKey: key,
+        checksumKey: checksumKey,
+        namespace: namespace,
+        value: encoded,
+      );
+    } else {
+      await prefs.setString(key, encoded);
+    }
   }
 
   Future<List<Map<String, dynamic>>> loadNfcHistory() => _loadJsonMapList(keyNfcHistory);
   Future<void> saveNfcHistory(List<Map<String, dynamic>> items) =>
       _saveJsonMapList(keyNfcHistory, items);
 
-  Future<List<Map<String, dynamic>>> loadNfcSavedMessages() =>
-      _loadJsonMapList(keyNfcSavedMessages);
+  Future<List<Map<String, dynamic>>> loadNfcSavedMessages() => _loadJsonMapList(
+        keyNfcSavedMessages,
+        checksumKey: keyNfcSavedMessagesChecksum,
+        namespace: 'nfcSavedMessages',
+      );
   Future<void> saveNfcSavedMessages(List<Map<String, dynamic>> items) =>
-      _saveJsonMapList(keyNfcSavedMessages, items);
+      _saveJsonMapList(
+        keyNfcSavedMessages,
+        items,
+        checksumKey: keyNfcSavedMessagesChecksum,
+        namespace: 'nfcSavedMessages',
+      );
 
-  Future<List<Map<String, dynamic>>> loadNfcTasks() => _loadJsonMapList(keyNfcTasks);
-  Future<void> saveNfcTasks(List<Map<String, dynamic>> items) =>
-      _saveJsonMapList(keyNfcTasks, items);
+  Future<List<Map<String, dynamic>>> loadNfcTasks() => _loadJsonMapList(
+        keyNfcTasks,
+        checksumKey: keyNfcTasksChecksum,
+        namespace: 'nfcTasks',
+      );
+  Future<void> saveNfcTasks(List<Map<String, dynamic>> items) => _saveJsonMapList(
+        keyNfcTasks,
+        items,
+        checksumKey: keyNfcTasksChecksum,
+        namespace: 'nfcTasks',
+      );
 
-  Future<List<Map<String, dynamic>>> loadIrSavedRemotes() =>
-      _loadJsonMapList(keyIrSavedRemotes);
+  Future<List<Map<String, dynamic>>> loadIrSavedRemotes() => _loadJsonMapList(
+        keyIrSavedRemotes,
+        checksumKey: keyIrSavedRemotesChecksum,
+        namespace: 'irSavedRemotes',
+      );
   Future<void> saveIrSavedRemotes(List<Map<String, dynamic>> items) =>
-      _saveJsonMapList(keyIrSavedRemotes, items);
+      _saveJsonMapList(
+        keyIrSavedRemotes,
+        items,
+        checksumKey: keyIrSavedRemotesChecksum,
+        namespace: 'irSavedRemotes',
+      );
 
   Future<Map<String, dynamic>?> loadIrBackendConfig() async {
     final prefs = await SharedPreferences.getInstance();
@@ -592,11 +843,17 @@ class StorageService {
   Future<void> clearAllData() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(keyTasks);
+    await prefs.remove(keyTasksChecksum);
     await prefs.remove(keyCounters);
+    await prefs.remove(keyCountersChecksum);
     await prefs.remove(keyCalcHistory);
     await prefs.remove(keyCalcHistoryChecksum);
     await clearCalculatorState();
     await clearTimerState();
     await clearStopwatchState();
+    SecurityService().clearTamperAlerts('tasks');
+    SecurityService().clearTamperAlerts('counters');
+    SecurityService().clearTamperAlerts('calcHistory');
+    SecurityService().clearTamperAlerts('calcState');
   }
 }

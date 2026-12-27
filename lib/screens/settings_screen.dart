@@ -541,6 +541,68 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  Future<void> _launchExternalLink(Uri uri, String label) async {
+    SoundService().playSpecialClick();
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open $label.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open $label.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildDevSocialButton({
+    required Key key,
+    required ToolerSvgKind iconKind,
+    required String tooltip,
+    required StationeryTheme theme,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: BouncyTap(
+        key: key,
+        onTap: onTap,
+        scaleFraction: 0.88,
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: theme.lavenderCard,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: theme.primary.withValues(alpha: 0.30),
+              width: 1.15,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: ToolerSvgIcon(
+            kind: iconKind,
+            size: 20,
+            color: theme.primary,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showAboutDialog() {
     SoundService().playSpecialClick();
     showDialog(
@@ -581,6 +643,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               const SizedBox(height: 16),
               Container(
+                width: double.infinity,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
@@ -622,7 +685,64 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 14),
+              Row(
+                key: const ValueKey('about_dev_social_row'),
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _buildDevSocialButton(
+                    key: const ValueKey('about_dev_mail_btn'),
+                    iconKind: ToolerSvgKind.brandMail,
+                    tooltip: 'Email',
+                    theme: theme,
+                    onTap: () => _launchExternalLink(
+                      Uri(
+                        scheme: 'mailto',
+                        path: 'ayushharinkhere2005@gmail.com',
+                      ),
+                      'email client',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _buildDevSocialButton(
+                    key: const ValueKey('about_dev_github_btn'),
+                    iconKind: ToolerSvgKind.brandGithub,
+                    tooltip: 'GitHub',
+                    theme: theme,
+                    onTap: () => _launchExternalLink(
+                      Uri.parse('https://github.com/AyushHarinkhede'),
+                      'GitHub',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _buildDevSocialButton(
+                    key: const ValueKey('about_dev_linkedin_btn'),
+                    iconKind: ToolerSvgKind.brandLinkedin,
+                    tooltip: 'LinkedIn',
+                    theme: theme,
+                    onTap: () => _launchExternalLink(
+                      Uri.parse(
+                        'https://www.linkedin.com/in/ayush-harinkhede-2280992b2?utm_source=share_via&utm_content=profile&utm_medium=member_android',
+                      ),
+                      'LinkedIn',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _buildDevSocialButton(
+                    key: const ValueKey('about_dev_instagram_btn'),
+                    iconKind: ToolerSvgKind.brandInstagram,
+                    tooltip: 'Instagram',
+                    theme: theme,
+                    onTap: () => _launchExternalLink(
+                      Uri.parse(
+                        'https://www.instagram.com/ayush.harinkhede_?gwpx=ZWUxNXM0MGd3ZmNu',
+                      ),
+                      'Instagram',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
             ],
           ),
           actions: [
@@ -889,29 +1009,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Dark Mode',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: theme.text,
-                                ),
-                              ),
-                              Text(
-                                _isDark
-                                    ? 'Midnight Obsidian'
-                                    : 'Clean Pure White',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12,
-                                  color: theme.textSecondary,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            'Dark Mode',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: theme.text,
+                            ),
                           ),
                         ),
                       ],
@@ -1135,27 +1241,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Home Screen Widgets',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: theme.text,
-                                  ),
-                                ),
-                                Text(
-                                  '4×1 Bar, Weather, Clock, Steps, Tasks & Tally',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 11.5,
-                                    color: theme.textSecondary,
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              'Home Screen Widgets',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: theme.text,
+                              ),
                             ),
                           ),
                         ],
@@ -1204,27 +1298,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                             ),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Customize Home Layout',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: theme.text,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Pin quick-launch items, hide or reorder tools',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 11.5,
-                                      color: theme.textSecondary,
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                'Customize Home Layout',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.text,
+                                ),
                               ),
                             ),
                           ],
@@ -1334,25 +1416,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 size: 20, color: theme.textSecondary),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Background Notifications',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.text,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Timers, Stopwatch, Clock, Tasks, Tally, Weather & Steps',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 11,
-                                      color: theme.textSecondary,
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                'Background Notifications',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.text,
+                                ),
                               ),
                             ),
                           ],
@@ -1386,25 +1458,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 size: 20, color: theme.primary),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'App Data Tamper Protection',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.text,
-                                    ),
-                                  ),
-                                  Text(
-                                    'SHA-256 cryptographic integrity verification',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 11,
-                                      color: theme.textSecondary,
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                'App Data Tamper Protection',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.text,
+                                ),
                               ),
                             ),
                           ],
@@ -1433,7 +1495,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Play Protect Verified • RSA-2048 Signed • Zero Cloud Leaks • Encrypted App Sandbox',
+                            'RSA-2048 Signed • Zero Cloud Leaks • Encrypted App Sandbox',
                             style: GoogleFonts.plusJakartaSans(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
@@ -1458,25 +1520,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                               size: 20, color: theme.primary),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Encrypted Backup & Restore',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: theme.text,
-                                  ),
-                                ),
-                                Text(
-                                  'Offline AES-256-GCM (.tooler) + V1 compatible',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 11,
-                                    color: theme.textSecondary,
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              'Data Protection & Backup',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: theme.text,
+                              ),
                             ),
                           ),
                           Icon(
@@ -1500,6 +1552,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               child: Column(
                 children: [
                   InkWell(
+                    key: const ValueKey('settings_about_developer_btn'),
                     onTap: _showAboutDialog,
                     borderRadius: BorderRadius.circular(12),
                     child: Padding(
@@ -1514,30 +1567,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                                     size: 20, color: theme.primary),
                                 const SizedBox(width: 12),
                                 Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'About Developer',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: theme.text,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Ayush Harinkhede',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 12,
-                                          color: theme.textSecondary,
-                                        ),
-                                      ),
-                                    ],
+                                  child: Text(
+                                    'About Developer',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.text,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1654,80 +1692,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 Expanded(
                                   child: Text(
                                     'Privacy Policy',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.text,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right_rounded,
-                              size: 20, color: theme.textSecondary),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Divider(color: theme.border, height: 16),
-                  InkWell(
-                    key: const ValueKey('settings_export_tooler_btn'),
-                    onTap: () => _openBackupSheet(initialMode: 'export'),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                Icon(Icons.file_upload_outlined,
-                                    size: 20, color: theme.primary),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    'Export Encrypted Backup (.tooler)',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.text,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right_rounded,
-                              size: 20, color: theme.textSecondary),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Divider(color: theme.border, height: 16),
-                  InkWell(
-                    key: const ValueKey('settings_import_tooler_btn'),
-                    onTap: () => _openBackupSheet(initialMode: 'import'),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                Icon(Icons.file_download_outlined,
-                                    size: 20, color: theme.primary),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    'Import / Restore Backup (.tooler)',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.plusJakartaSans(

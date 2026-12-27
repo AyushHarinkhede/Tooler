@@ -62,6 +62,8 @@ class AppUpdateService extends ChangeNotifier {
       'tooler_auto_download_wifi_only_v1';
 
   static const Map<int, String> _bundledReleaseNotes = {
+    43013:
+        'Clean Home screen (simplified \'Search tools\' hint, removed Recently Used/Customize strip & category chips); caption-free Settings with Play Protect label removed; upgraded App Data Tamper Protection backend to per-install HMAC-SHA256 across 10 stores with audit/re-seal; enhanced Data Protection & Backup (.tooler) moved exclusively under Security & Data Shield with background isolate crypto, envelope inspection, passphrase strength meter, restore preview, Replace/Merge mode, and integrity shield card; and About Developer contact links (Email, GitHub, LinkedIn, Instagram).',
     43012:
         'Fixed updater stale-APK bug so updates always pull the matching release build with real new features; live backend Published date/time from GitHub Releases & update.json (with local timezone); interactive floating PiP Basic Calculator over other apps (drag, tap/pinch-out to expand, resize grips, bottom X close target, synced theme & state); live online/offline/update status on Home Settings SVG toggle knobs; Clock card bounce overshoot fix; WCAG contrast & weather/update UI polish; and 48dp onboarding consent target.',
     43011:
@@ -75,6 +77,7 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const Map<int, String> _bundledPublishedAt = {
+    43013: '27 Dec 2026, 02:18 PM IST',
     43012: '26 Dec 2026, 01:15 PM IST',
     43011: '26 Dec 2026, 05:31 AM IST',
     43010: '25 Dec 2026, 02:29 PM IST',
@@ -82,7 +85,7 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const String _defaultUpgradeHighlights =
-      'Fixed updater stale-APK bug with live backend Published date/time; interactive floating PiP Basic Calculator window over other apps; live online/offline/update status on the Home Settings SVG toggle knobs; Clock card top bounce overshoot fix; WCAG contrast & weather/update UI polish; and 48dp onboarding consent target.';
+      'Clean Home screen (simplified \'Search tools\' hint, removed Recently Used/Customize strip & category chips); caption-free Settings with Play Protect label removed; HMAC-SHA256 App Data Tamper Protection across 10 stores; enhanced Data Protection & Backup (.tooler) with isolate crypto, preview & Merge mode; and About Developer contact icons.';
 
   StreamSubscription<dynamic>? _eventSub;
   Future<bool>? _dailySyncFuture;
