@@ -213,9 +213,9 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 350));
 
-    // Pinned strip visible and hidden tool absent from default grid
-    expect(find.byKey(const ValueKey('home_pinned_recent_strip')), findsOneWidget);
-    expect(find.byKey(const ValueKey('quick_chip_weather')), findsOneWidget);
+    // Pinned/recent strip is removed from HomeScreen and hidden tool remains absent from default grid
+    expect(find.byKey(const ValueKey('home_pinned_recent_strip')), findsNothing);
+    expect(find.byKey(const ValueKey('quick_chip_weather')), findsNothing);
     expect(find.byKey(const ValueKey('tool_card_radio')), findsNothing);
 
     // Search unit conversion renders inline card

@@ -115,19 +115,29 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 350));
 
-    // 1. Legacy category chips & Favorite tags are gone; new Tool Pack filter chips are present
-    final packChips = find.byKey(const ValueKey('home_tool_pack_chips'));
-    expect(packChips, findsOneWidget);
-    expect(find.descendant(of: packChips, matching: find.text('All')), findsOneWidget);
-    expect(find.descendant(of: packChips, matching: find.text('Hardware')), findsOneWidget);
-    expect(find.descendant(of: packChips, matching: find.text('Text & Media')), findsOneWidget);
-    expect(find.descendant(of: packChips, matching: find.text('Security')), findsOneWidget);
-    expect(find.descendant(of: packChips, matching: find.text('Math/Network')), findsOneWidget);
+    // 1. Legacy category chips, Tool Pack filter chips, Recently Used strip & Favorite tags are gone
+    expect(find.byKey(const ValueKey('home_tool_pack_chips')), findsNothing);
+    expect(find.byKey(const ValueKey('tool_pack_chip_All')), findsNothing);
+    expect(find.byKey(const ValueKey('tool_pack_chip_Hardware')), findsNothing);
+    expect(find.byKey(const ValueKey('tool_pack_chip_Text & Media')), findsNothing);
+    expect(find.byKey(const ValueKey('tool_pack_chip_Security')), findsNothing);
+    expect(find.byKey(const ValueKey('tool_pack_chip_Math/Network')), findsNothing);
+    expect(find.byKey(const ValueKey('home_pinned_recent_strip')), findsNothing);
+    expect(find.byKey(const ValueKey('home_customize_layout_btn')), findsNothing);
+    expect(find.text('Recently Used'), findsNothing);
+    expect(find.text('Customize'), findsNothing);
+    expect(find.text('All'), findsNothing);
+    expect(find.text('Hardware'), findsNothing);
+    expect(find.text('Text & Media'), findsNothing);
+    expect(find.text('Math/Network'), findsNothing);
     expect(find.text('Calculate'), findsNothing);
     expect(find.text('Convert'), findsNothing);
     expect(find.text('Time & Tasks'), findsNothing);
     expect(find.byIcon(Icons.favorite_rounded), findsNothing);
     expect(find.byIcon(Icons.favorite_outline_rounded), findsNothing);
+
+    final searchField = tester.widget<TextField>(find.byType(TextField));
+    expect(searchField.decoration?.hintText, 'Search tools');
 
     // 2. Both top tools (Calculator, Calendar, Weather, Games) AND lower tools (Step Counter, Clock)
     // render side-by-side in the same 2-column grid
