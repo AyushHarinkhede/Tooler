@@ -191,7 +191,7 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 250));
-    final selectedBarLabel = tester.widget<Text>(find.text('4 × 1 Bar').last);
+    final selectedBarLabel = tester.widget<Text>(find.text('Quick Bar').last);
     expect(selectedBarLabel.style?.color, expectedFg);
   });
 
