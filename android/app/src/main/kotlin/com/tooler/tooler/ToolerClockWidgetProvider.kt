@@ -54,6 +54,18 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        val action = intent.action
+        if (action == android.content.Intent.ACTION_DATE_CHANGED ||
+            action == android.content.Intent.ACTION_TIME_CHANGED ||
+            action == android.content.Intent.ACTION_TIMEZONE_CHANGED
+        ) {
+            updateAllWidgets(context)
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -99,15 +111,46 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                         views.setViewVisibility(R.id.widget_clock_analog_light, View.VISIBLE)
                         views.setViewVisibility(R.id.widget_clock_analog_dark, View.GONE)
 
-                        val dialSize = 168
-                        val dialBmp = ToolerWidgetRenderer.renderClockDialBitmap(dialSize, palette)
+                        val opts = options ?: appWidgetManager.getAppWidgetOptions(appWidgetId)
+                        val isLandscape = context.resources.configuration.orientation ==
+                            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        val minW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                        val maxW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+                        val minH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                        val maxH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+                        val wDp = (if (isLandscape) maxW.takeIf { it > 0 } ?: minW else minW.takeIf { it > 0 } ?: maxW)
+                            .takeIf { it > 0 } ?: 160
+                        val hDp = (if (isLandscape) minH.takeIf { it > 0 } ?: maxH else maxH.takeIf { it > 0 } ?: minH)
+                            .takeIf { it > 0 } ?: 160
+                        val targetDp = (kotlin.math.min(wDp, hDp) - 2).coerceAtLeast(80).toFloat()
+
+                        // Keep total RemoteViews bitmap parcel well under Android's 1MB Binder limit
+                        val dialSize = 256
+                        val handSize = 144
+                        val dialDensity = ((dialSize / targetDp) * android.util.DisplayMetrics.DENSITY_DEFAULT)
+                            .roundToInt().coerceAtLeast(1)
+                        val handDensity = ((handSize / targetDp) * android.util.DisplayMetrics.DENSITY_DEFAULT)
+                            .roundToInt().coerceAtLeast(1)
+
+                        val dialBmp = ToolerWidgetRenderer.renderClockDialBitmap(
+                            sizePx = dialSize,
+                            palette = palette,
+                            dialMarkers = ToolerWidgetRenderer.getClockDialMarkers(context),
+                            showDayWindow = ToolerWidgetRenderer.getClockShowDayWindow(context),
+                            showDateWindow = ToolerWidgetRenderer.getClockShowDateWindow(context),
+                            windowPosition = ToolerWidgetRenderer.getClockWindowPosition(context),
+                            showDayNightPhase = ToolerWidgetRenderer.getClockShowDayNightPhase(context),
+                            calendar = java.util.Calendar.getInstance()
+                        ).apply { density = dialDensity }
                         val hourBmp = ToolerWidgetRenderer.renderClockHandBitmap(
-                            dialSize, 0.036f, 0.24f, palette.ink
-                        )
+                            handSize, 0.036f, 0.24f, palette.ink
+                        ).apply { density = handDensity }
                         val minBmp = ToolerWidgetRenderer.renderClockHandBitmap(
-                            dialSize, 0.024f, 0.34f, palette.ink
-                        )
-                        val secBmp = ToolerWidgetRenderer.renderClockSecondHandBitmap(dialSize, palette)
+                            handSize, 0.024f, 0.34f, palette.ink
+                        ).apply { density = handDensity }
+                        val secBmp = ToolerWidgetRenderer.renderClockSecondHandBitmap(
+                            handSize, palette
+                        ).apply { density = handDensity }
 
                         views.setIcon(R.id.widget_clock_analog_light, "setDial", Icon.createWithBitmap(dialBmp))
                         views.setIcon(R.id.widget_clock_analog_light, "setHourHand", Icon.createWithBitmap(hourBmp))

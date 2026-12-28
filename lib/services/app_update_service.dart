@@ -71,6 +71,8 @@ class AppUpdateService extends ChangeNotifier {
       'tooler_auto_download_wifi_only_v1';
 
   static const Map<int, String> _bundledReleaseNotes = {
+    43014:
+        'Relative update publish timestamps (just now, min/hour/day/week/month/year ago); Home clock bar remembers your last Currency Converter pair; Weather pill opens in hover sheet with cleaner floating pull-to-refresh pill; 3-step Android 13+ Restricted Settings unlock guide for Floating Calculator overlay; clean 2x4 Widget Studio (pure names with fixed ratios or Free Size, locked fixed ratios on home screen); edge-to-edge resizable Circular Clock with Edit Dial options (Ticks, Dots, 123, Roman I-XII, Day/Date windows at 3 o\'clock or 12 & 6, Day/Night Sun/Moon phase); Tally Counter icon cleanup without 2x2 badge; and new live 2x2 Battery widget.',
     43013:
         'Clean Home screen (simplified \'Search tools\' hint, removed Recently Used/Customize strip & category chips); caption-free Settings with Play Protect label removed; upgraded App Data Tamper Protection backend to per-install HMAC-SHA256 across 10 stores with audit/re-seal; enhanced Data Protection & Backup (.tooler) moved exclusively under Security & Data Shield with background isolate crypto, envelope inspection, passphrase strength meter, restore preview, Replace/Merge mode, and integrity shield card; and About Developer contact links (Email, GitHub, LinkedIn, Instagram).',
     43012:
@@ -86,6 +88,7 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const Map<int, String> _bundledPublishedAt = {
+    43014: '28 Dec 2026, 06:05 AM IST',
     43013: '27 Dec 2026, 02:18 PM IST',
     43012: '26 Dec 2026, 01:15 PM IST',
     43011: '26 Dec 2026, 05:31 AM IST',
@@ -94,7 +97,7 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const String _defaultUpgradeHighlights =
-      'Clean Home screen (simplified \'Search tools\' hint, removed Recently Used/Customize strip & category chips); caption-free Settings with Play Protect label removed; HMAC-SHA256 App Data Tamper Protection across 10 stores; enhanced Data Protection & Backup (.tooler) with isolate crypto, preview & Merge mode; and About Developer contact icons.';
+      'Relative update timestamps; remembered Home Currency pair & Weather hover sheet; Floating Calculator Restricted Settings guide; clean 2x4 Widget Studio with locked ratios & Free Size; edge-to-edge Clock with Edit Dial options & Day/Night phase; Tally Counter SVG cleanup; and new live 2x2 Battery widget.';
 
   StreamSubscription<dynamic>? _eventSub;
   Future<bool>? _dailySyncFuture;

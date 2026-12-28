@@ -102,16 +102,9 @@ class ToolerCounterWidgetProvider : AppWidgetProvider() {
                 val iconBmp = ToolerWidgetRenderer.renderSmallCounterIconBitmap(56, palette)
                 views.setImageViewBitmap(R.id.widget_counter_icon, iconBmp)
 
-                // Counter name, pill badge & colors
+                // Counter name & color
                 views.setTextViewText(R.id.widget_counter_name, name)
                 views.setTextColor(R.id.widget_counter_name, palette.ink)
-                views.setTextColor(R.id.widget_counter_badge, palette.primary)
-                ToolerWidgetRenderer.applyBadgeStyle(
-                    views = views,
-                    fillId = R.id.widget_counter_badge_bg,
-                    primaryColor = palette.primary,
-                    isDark = palette.isDark
-                )
 
                 // Counter value & color
                 views.setTextViewText(R.id.widget_counter_value, value.toString())

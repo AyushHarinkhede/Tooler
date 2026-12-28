@@ -1665,6 +1665,21 @@ open class MainActivity : FlutterActivity() {
                         call.argument<Boolean>("clockShowSteps")?.let {
                             editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_STEPS, it)
                         }
+                        call.argument<String>("clockDialMarkers")?.let {
+                            editor.putString(ToolerWidgetRenderer.KEY_CLOCK_DIAL_MARKERS, it)
+                        }
+                        call.argument<Boolean>("clockShowDayWindow")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_DAY_WINDOW, it)
+                        }
+                        call.argument<Boolean>("clockShowDateWindow")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_DATE_WINDOW, it)
+                        }
+                        call.argument<String>("clockWindowPosition")?.let {
+                            editor.putString(ToolerWidgetRenderer.KEY_CLOCK_WINDOW_POSITION, it)
+                        }
+                        call.argument<Boolean>("clockShowDayNightPhase")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_DAY_NIGHT_PHASE, it)
+                        }
                         call.argument<Number>("appCardBg")?.let {
                             editor.putInt(ToolerWidgetRenderer.KEY_APP_CARD_BG, it.toInt())
                         }
@@ -1693,6 +1708,7 @@ open class MainActivity : FlutterActivity() {
                         ToolerClockWidgetProvider.updateAllWidgets(applicationContext)
                         ToolerTasksWidgetProvider.updateAllWidgets(applicationContext)
                         ToolerWeatherWidgetProvider.updateAllWidgets(applicationContext)
+                        ToolerPowerWidgetProvider.updateAllWidgets(applicationContext)
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("WIDGET_SAVE_ERROR", e.message, null)
@@ -1710,7 +1726,8 @@ open class MainActivity : FlutterActivity() {
                             "steps" to awm.getAppWidgetIds(ComponentName(this, ToolerStepWidgetProvider::class.java)).size,
                             "clock" to awm.getAppWidgetIds(ComponentName(this, ToolerClockWidgetProvider::class.java)).size,
                             "tasks" to awm.getAppWidgetIds(ComponentName(this, ToolerTasksWidgetProvider::class.java)).size,
-                            "weather" to awm.getAppWidgetIds(ComponentName(this, ToolerWeatherWidgetProvider::class.java)).size
+                            "weather" to awm.getAppWidgetIds(ComponentName(this, ToolerWeatherWidgetProvider::class.java)).size,
+                            "power" to awm.getAppWidgetIds(ComponentName(this, ToolerPowerWidgetProvider::class.java)).size
                         )
                         result.success(
                             mapOf(
@@ -1740,6 +1757,7 @@ open class MainActivity : FlutterActivity() {
                                     "steps", "step", "3x2" -> ComponentName(this, ToolerStepWidgetProvider::class.java)
                                     "tasks", "task", "notes" -> ComponentName(this, ToolerTasksWidgetProvider::class.java)
                                     "weather" -> ComponentName(this, ToolerWeatherWidgetProvider::class.java)
+                                    "power", "battery" -> ComponentName(this, ToolerPowerWidgetProvider::class.java)
                                     else -> ComponentName(this, ToolerQuickBarWidgetProvider::class.java)
                                 }
                                 val pinned = appWidgetManager.requestPinAppWidget(provider, null, null)
@@ -1773,6 +1791,10 @@ open class MainActivity : FlutterActivity() {
                 }
                 "refreshCounterWidget" -> {
                     ToolerCounterWidgetProvider.updateAllWidgets(applicationContext)
+                    result.success(true)
+                }
+                "refreshPowerWidget" -> {
+                    ToolerPowerWidgetProvider.updateAllWidgets(applicationContext)
                     result.success(true)
                 }
                 "getSystemWidgetColors" -> {
@@ -2978,25 +3000,17 @@ open class MainActivity : FlutterActivity() {
                 "canDrawOverlays" -> {
                     result.success(Settings.canDrawOverlays(this))
                 }
+                "isRestrictedOverlayLikely" -> {
+                    result.success(
+                        ToolerAlertEngine.isRestrictedSideloadLikely(this) &&
+                            !Settings.canDrawOverlays(this)
+                    )
+                }
                 "openOverlayPermissionSettings" -> {
-                    try {
-                        val pkgUri = Uri.parse("package:$packageName")
-                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        startActivity(intent)
-                        result.success(true)
-                    } catch (_: Exception) {
-                        try {
-                            val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            startActivity(fallback)
-                            result.success(true)
-                        } catch (_: Exception) {
-                            result.success(false)
-                        }
-                    }
+                    result.success(ToolerAlertEngine.openOverlayPermissionSettings(this))
+                }
+                "openAppInfoSettings" -> {
+                    result.success(ToolerAlertEngine.openAppInfoSettings(this))
                 }
                 "startFloatingCalculator" -> {
                     if (!Settings.canDrawOverlays(this)) {

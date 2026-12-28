@@ -69,6 +69,11 @@ class WidgetService {
   static const String _keyClockShowDate = 'tooler_widget_clock_show_date';
   static const String _keyClockShowWeather = 'tooler_widget_clock_show_weather';
   static const String _keyClockShowSteps = 'tooler_widget_clock_show_steps';
+  static const String _keyClockDialMarkers = 'tooler_widget_clock_dial_markers'; // 'ticks', 'dots', 'numbers', 'roman'
+  static const String _keyClockShowDayWindow = 'tooler_widget_clock_show_day_window';
+  static const String _keyClockShowDateWindow = 'tooler_widget_clock_show_date_window';
+  static const String _keyClockWindowPosition = 'tooler_widget_clock_window_position'; // '3oclock' or '12_6'
+  static const String _keyClockShowDayNightPhase = 'tooler_widget_clock_show_day_night_phase';
 
   String _colorMode = 'app';
   String _favToolId = 'calc';
@@ -81,6 +86,11 @@ class WidgetService {
   bool _clockShowDate = true;
   bool _clockShowWeather = true;
   bool _clockShowSteps = true;
+  String _clockDialMarkers = 'ticks';
+  bool _clockShowDayWindow = false;
+  bool _clockShowDateWindow = false;
+  String _clockWindowPosition = '3oclock';
+  bool _clockShowDayNightPhase = false;
 
   String get colorMode => _colorMode;
   String get favToolId => _favToolId;
@@ -93,6 +103,11 @@ class WidgetService {
   bool get clockShowDate => _clockShowDate;
   bool get clockShowWeather => _clockShowWeather;
   bool get clockShowSteps => _clockShowSteps;
+  String get clockDialMarkers => _clockDialMarkers;
+  bool get clockShowDayWindow => _clockShowDayWindow;
+  bool get clockShowDateWindow => _clockShowDateWindow;
+  String get clockWindowPosition => _clockWindowPosition;
+  bool get clockShowDayNightPhase => _clockShowDayNightPhase;
 
   void Function(String toolId)? _onLaunchCallback;
 
@@ -146,6 +161,15 @@ class WidgetService {
       _clockShowDate = prefs.getBool(_keyClockShowDate) ?? true;
       _clockShowWeather = prefs.getBool(_keyClockShowWeather) ?? true;
       _clockShowSteps = prefs.getBool(_keyClockShowSteps) ?? true;
+      final markers = prefs.getString(_keyClockDialMarkers) ?? 'ticks';
+      _clockDialMarkers = const {'ticks', 'dots', 'numbers', 'roman'}.contains(markers)
+          ? markers
+          : 'ticks';
+      _clockShowDayWindow = prefs.getBool(_keyClockShowDayWindow) ?? false;
+      _clockShowDateWindow = prefs.getBool(_keyClockShowDateWindow) ?? false;
+      final winPos = prefs.getString(_keyClockWindowPosition) ?? '3oclock';
+      _clockWindowPosition = (winPos == '12_6') ? '12_6' : '3oclock';
+      _clockShowDayNightPhase = prefs.getBool(_keyClockShowDayNightPhase) ?? false;
     } catch (_) {}
   }
 
@@ -162,6 +186,11 @@ class WidgetService {
     _clockShowDate = true;
     _clockShowWeather = true;
     _clockShowSteps = true;
+    _clockDialMarkers = 'ticks';
+    _clockShowDayWindow = false;
+    _clockShowDateWindow = false;
+    _clockWindowPosition = '3oclock';
+    _clockShowDayNightPhase = false;
   }
 
   Future<void> syncCounterToNative({
@@ -196,6 +225,11 @@ class WidgetService {
     bool? clockShowDate,
     bool? clockShowWeather,
     bool? clockShowSteps,
+    String? clockDialMarkers,
+    bool? clockShowDayWindow,
+    bool? clockShowDateWindow,
+    String? clockWindowPosition,
+    bool? clockShowDayNightPhase,
   }) async {
     if (colorMode != null) _colorMode = colorMode;
     if (favToolId != null) _favToolId = favToolId;
@@ -206,6 +240,18 @@ class WidgetService {
     if (clockShowDate != null) _clockShowDate = clockShowDate;
     if (clockShowWeather != null) _clockShowWeather = clockShowWeather;
     if (clockShowSteps != null) _clockShowSteps = clockShowSteps;
+    if (clockDialMarkers != null &&
+        const {'ticks', 'dots', 'numbers', 'roman'}.contains(clockDialMarkers)) {
+      _clockDialMarkers = clockDialMarkers;
+    }
+    if (clockShowDayWindow != null) _clockShowDayWindow = clockShowDayWindow;
+    if (clockShowDateWindow != null) _clockShowDateWindow = clockShowDateWindow;
+    if (clockWindowPosition != null) {
+      _clockWindowPosition = (clockWindowPosition == '12_6') ? '12_6' : '3oclock';
+    }
+    if (clockShowDayNightPhase != null) {
+      _clockShowDayNightPhase = clockShowDayNightPhase;
+    }
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -216,6 +262,11 @@ class WidgetService {
       await prefs.setBool(_keyClockShowDate, _clockShowDate);
       await prefs.setBool(_keyClockShowWeather, _clockShowWeather);
       await prefs.setBool(_keyClockShowSteps, _clockShowSteps);
+      await prefs.setString(_keyClockDialMarkers, _clockDialMarkers);
+      await prefs.setBool(_keyClockShowDayWindow, _clockShowDayWindow);
+      await prefs.setBool(_keyClockShowDateWindow, _clockShowDateWindow);
+      await prefs.setString(_keyClockWindowPosition, _clockWindowPosition);
+      await prefs.setBool(_keyClockShowDayNightPhase, _clockShowDayNightPhase);
     } catch (_) {}
 
     await syncToNative(theme);
@@ -235,6 +286,11 @@ class WidgetService {
         'clockShowDate': _clockShowDate,
         'clockShowWeather': _clockShowWeather,
         'clockShowSteps': _clockShowSteps,
+        'clockDialMarkers': _clockDialMarkers,
+        'clockShowDayWindow': _clockShowDayWindow,
+        'clockShowDateWindow': _clockShowDateWindow,
+        'clockWindowPosition': _clockWindowPosition,
+        'clockShowDayNightPhase': _clockShowDayNightPhase,
         'appCardBg': theme.cardBg.toARGB32(),
         'appBubble': theme.lavenderBubble.toARGB32(),
         'appPrimary': theme.primary.toARGB32(),
@@ -279,6 +335,13 @@ class WidgetService {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('refreshCounterWidget');
+    } catch (_) {}
+  }
+
+  Future<void> syncPowerToNative() async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('refreshPowerWidget');
     } catch (_) {}
   }
 

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -27,13 +28,18 @@ class WidgetSettingsScreen extends StatefulWidget {
 }
 
 class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
-  String _selectedRatio = '4x1'; // '4x1', 'clock', 'tasks', 'steps', '2x2', or '1x1'
+  String _selectedRatio = '4x1'; // '4x1', 'clock', 'tasks', 'steps', '2x2', 'weather', 'power', or '1x1'
   String _colorMode = 'app';     // 'app' or 'system'
   String _favToolId = 'calc';
   String _clockStyle = 'circular'; // 'circular' or 'digital'
   bool _clockShowDate = true;
   bool _clockShowWeather = true;
   bool _clockShowSteps = true;
+  String _clockDialMarkers = 'ticks';
+  bool _clockShowDayWindow = false;
+  bool _clockShowDateWindow = false;
+  String _clockWindowPosition = '3oclock';
+  bool _clockShowDayNightPhase = false;
   WidgetSystemColors? _systemColors;
   WidgetPlacementStatus _placementStatus = const WidgetPlacementStatus();
   bool _isPinning = false;
@@ -49,6 +55,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   double _stepDistanceKm = 0.0;
   double _stepAvgSpeed = 4.5;
   int _stepCalories = 0;
+
+  // Battery preview telemetry (live offline snapshot when available)
+  static const MethodChannel _powerChannel =
+      MethodChannel('com.tooler.tooler/power_telemetry');
+  int _batteryPercent = 84;
+  bool _batteryIsCharging = false;
+  double _batteryTempC = 31.2;
+  double _batteryVoltageV = 4.18;
+  String _batteryHealth = 'Good';
 
   static const List<Map<String, String>> _allSections = [
     {'id': 'calc', 'title': 'Calculator', 'iconType': 'calc'},
@@ -100,6 +115,22 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     final sys = await WidgetService().getSystemColors(widget.theme);
     final placement = await WidgetService().getPlacementStatus();
     final pedometer = PedometerSensorService();
+    int batPct = _batteryPercent;
+    bool batCharging = _batteryIsCharging;
+    double batTemp = _batteryTempC;
+    double batVolt = _batteryVoltageV;
+    String batHealth = _batteryHealth;
+    try {
+      final res =
+          await _powerChannel.invokeMethod<Map<dynamic, dynamic>>('getPowerTelemetry');
+      if (res != null) {
+        batPct = ((res['percentage'] as num?)?.toInt() ?? batPct).clamp(0, 100);
+        batCharging = res['isCharging'] as bool? ?? batCharging;
+        batTemp = (res['temperatureC'] as num?)?.toDouble() ?? batTemp;
+        batVolt = (res['voltageV'] as num?)?.toDouble() ?? batVolt;
+        batHealth = res['health'] as String? ?? batHealth;
+      }
+    } catch (_) {}
     if (mounted) {
       setState(() {
         _selectedRatio = WidgetService().selectedRatio;
@@ -109,6 +140,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         _clockShowDate = WidgetService().clockShowDate;
         _clockShowWeather = WidgetService().clockShowWeather;
         _clockShowSteps = WidgetService().clockShowSteps;
+        _clockDialMarkers = WidgetService().clockDialMarkers;
+        _clockShowDayWindow = WidgetService().clockShowDayWindow;
+        _clockShowDateWindow = WidgetService().clockShowDateWindow;
+        _clockWindowPosition = WidgetService().clockWindowPosition;
+        _clockShowDayNightPhase = WidgetService().clockShowDayNightPhase;
         _systemColors = sys;
         _placementStatus = placement;
         _userCounters = counters;
@@ -117,6 +153,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         _stepDistanceKm = pedometer.distanceKm;
         _stepAvgSpeed = pedometer.avgSpeedKmh;
         _stepCalories = pedometer.caloriesKcal;
+        _batteryPercent = batPct;
+        _batteryIsCharging = batCharging;
+        _batteryTempC = batTemp;
+        _batteryVoltageV = batVolt;
+        _batteryHealth = batHealth;
         if (counters.isNotEmpty) {
           final active = counters.firstWhere(
             (c) => c.id == WidgetService().counterId,
@@ -283,6 +324,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     bool? clockShowDate,
     bool? clockShowWeather,
     bool? clockShowSteps,
+    String? clockDialMarkers,
+    bool? clockShowDayWindow,
+    bool? clockShowDateWindow,
+    String? clockWindowPosition,
+    bool? clockShowDayNightPhase,
   }) async {
     SoundService().playClick();
     HapticFeedback.selectionClick();
@@ -294,6 +340,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       if (clockShowDate != null) _clockShowDate = clockShowDate;
       if (clockShowWeather != null) _clockShowWeather = clockShowWeather;
       if (clockShowSteps != null) _clockShowSteps = clockShowSteps;
+      if (clockDialMarkers != null) _clockDialMarkers = clockDialMarkers;
+      if (clockShowDayWindow != null) _clockShowDayWindow = clockShowDayWindow;
+      if (clockShowDateWindow != null) _clockShowDateWindow = clockShowDateWindow;
+      if (clockWindowPosition != null) _clockWindowPosition = clockWindowPosition;
+      if (clockShowDayNightPhase != null) {
+        _clockShowDayNightPhase = clockShowDayNightPhase;
+      }
     });
     await WidgetService().saveConfig(
       theme: widget.theme,
@@ -304,6 +357,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       clockShowDate: _clockShowDate,
       clockShowWeather: _clockShowWeather,
       clockShowSteps: _clockShowSteps,
+      clockDialMarkers: _clockDialMarkers,
+      clockShowDayWindow: _clockShowDayWindow,
+      clockShowDateWindow: _clockShowDateWindow,
+      clockWindowPosition: _clockWindowPosition,
+      clockShowDayNightPhase: _clockShowDayNightPhase,
     );
     final placement = await WidgetService().getPlacementStatus();
     if (mounted) {
@@ -327,23 +385,21 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         _isPinning = false;
         _placementStatus = placement;
       });
+      final pinMessage = switch (_selectedRatio) {
+        '4x1' => 'Tap "Add" to place Tooler Quick Bar on Home Screen!',
+        'clock' => 'Tap "Add" to place Tooler Clock Widget on Home Screen!',
+        'weather' => 'Tap "Add" to place Tooler Weather Widget on Home Screen!',
+        'tasks' => 'Tap "Add" to place Tasks & Notes Widget on Home Screen!',
+        'steps' => 'Tap "Add" to place Tooler Step Counter on Home Screen!',
+        '2x2' => 'Tap "Add" to place Tooler Tally Counter on Home Screen!',
+        'power' => 'Tap "Add" to place Tooler Battery Widget on Home Screen!',
+        _ => 'Tap "Add" to place your Shortcut Icon on Home Screen!',
+      };
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             ok
-                ? (_selectedRatio == '4x1'
-                    ? 'Tap "Add" to place Tooler 4×1 Quick Bar on Home Screen!'
-                    : (_selectedRatio == 'clock'
-                        ? 'Tap "Add" to place Tooler Clock Widget on Home Screen!'
-                        : (_selectedRatio == 'weather'
-                            ? 'Tap "Add" to place Tooler Weather Widget on Home Screen!'
-                            : (_selectedRatio == 'tasks'
-                                ? 'Tap "Add" to place Resizable Tasks Widget on Home Screen!'
-                                : (_selectedRatio == 'steps'
-                                    ? 'Tap "Add" to place Tooler 3×2 Step Counter on Home Screen!'
-                                    : (_selectedRatio == '2x2'
-                                        ? 'Tap "Add" to place Tooler 2×2 Tally Counter on Home Screen!'
-                                        : 'Tap "Add" to place your 1×1 Icon Shortcut on Home Screen!'))))))
+                ? pinMessage
                 : 'Long-press your phone Home Screen → Widgets → Tooler to place it.',
             style: GoogleFonts.plusJakartaSans(
               color: ToolerTokens.onColor(widget.theme.primary),
@@ -452,21 +508,18 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                             border: Border.all(color: theme.border),
                           ),
                           child: Text(
-                            _selectedRatio == '4x1'
-                                ? '4 × 1 Bar'
-                                : (_selectedRatio == 'clock'
-                                    ? (_clockStyle == 'circular'
-                                        ? 'Clock • Circular'
-                                        : 'Clock • Number')
-                                    : (_selectedRatio == 'weather'
-                                        ? 'Weather 3×2'
-                                        : (_selectedRatio == 'tasks'
-                                            ? 'Tasks & Notes'
-                                            : (_selectedRatio == 'steps'
-                                                ? 'Steps 3×2'
-                                                : (_selectedRatio == '2x2'
-                                                    ? 'Tally 2×2'
-                                                    : '1 × 1 Icon'))))),
+                            switch (_selectedRatio) {
+                              '4x1' => 'Quick Bar',
+                              'clock' => _clockStyle == 'circular'
+                                  ? 'Clock • Circular'
+                                  : 'Clock • Number',
+                              'weather' => 'Weather',
+                              'tasks' => 'Tasks & Notes',
+                              'steps' => 'Steps',
+                              '2x2' => 'Tally Counter',
+                              'power' => 'Battery',
+                              _ => 'Shortcut Icon',
+                            },
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.plusJakartaSans(
@@ -481,7 +534,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   ),
                   const SizedBox(height: 22),
 
-                  // Render 4x1, tasks, steps, 2x2, or 1x1 Widget Preview
+                  // Render 4x1, clock, weather, tasks, steps, 2x2, power, or 1x1 Widget Preview
                   if (_selectedRatio == '4x1')
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 340),
@@ -562,6 +615,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       showDate: _clockShowDate,
                       showWeather: _clockShowWeather,
                       showSteps: _clockShowSteps,
+                      dialMarkers: _clockDialMarkers,
+                      showDayWindow: _clockShowDayWindow,
+                      showDateWindow: _clockShowDateWindow,
+                      windowPosition: _clockWindowPosition,
+                      showDayNightPhase: _clockShowDayNightPhase,
                       cardBg: previewCardBg,
                       bubbleBg: previewBubble,
                       primary: previewPrimary,
@@ -987,7 +1045,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // Header: Icon + Name + Badge
+                          // Header: Tally Counter icon + Name (no 2x2 badge)
                           Row(
                             children: [
                               Container(
@@ -996,9 +1054,13 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                   color: previewBubble,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: Icon(Icons.exposure_plus_1_rounded, size: 15, color: previewPrimary),
+                                child: _TallyCounterIcon(
+                                  size: 15,
+                                  color: previewPrimary,
+                                  fillColor: previewPrimary.withValues(alpha: 0.14),
+                                ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 7),
                               Expanded(
                                 child: Text(
                                   _counterName,
@@ -1008,22 +1070,6 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                                     fontSize: 12,
                                     fontWeight: FontWeight.w800,
                                     color: previewInk,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: previewPrimary.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(7),
-                                ),
-                                child: Text(
-                                  '2×2',
-                                  style: GoogleFonts.jetBrainsMono(
-                                    fontSize: 8.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: previewPrimary,
                                   ),
                                 ),
                               ),
@@ -1094,6 +1140,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         ],
                       ),
                     )
+                  else if (_selectedRatio == 'power')
+                    _buildPreviewBatteryWidget(
+                      previewCardBg: previewCardBg,
+                      previewBorder: previewBorder,
+                      previewBubble: previewBubble,
+                      previewPrimary: previewPrimary,
+                      previewInk: previewInk,
+                      previewIsDark: previewIsDark,
+                    )
                   else
                     // 1x1 Icon-Only Squircle Preview (Zero Name Text!)
                     Container(
@@ -1124,21 +1179,18 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
 
                   const SizedBox(height: 16),
                   Text(
-                    _selectedRatio == '4x1'
-                        ? 'Calculator · Calendar · Weather · All Tools'
-                        : (_selectedRatio == 'clock'
-                            ? (_clockStyle == 'circular'
-                                ? 'Pure Full Circular Analog Clock · Real-time theme dial'
-                                : 'Number Clock · Toggle Day & Date, Weather & Steps below')
-                            : (_selectedRatio == 'weather'
-                                ? 'Weather 3×2 · Live temperature, condition, AQI, humidity & wind'
-                                : (_selectedRatio == 'tasks'
-                                    ? 'Resizable Tasks & Notes Widget · Complete tasks & add new ones directly from Home Screen'
-                                    : (_selectedRatio == 'steps'
-                                        ? 'Step Counter · Steps, Distance, Avg Speed & Calories with live hardware telemetry'
-                                        : (_selectedRatio == '2x2'
-                                            ? 'Interactive Tally Counter · Tap + / - directly from phone Home Screen'
-                                            : 'Icon-only shortcut · Opens ${selectedSection['title']} hover page'))))),
+                    switch (_selectedRatio) {
+                      '4x1' => 'Calculator · Calendar · Weather · All Tools',
+                      'clock' => _clockStyle == 'circular'
+                          ? 'Free-size analog watch dial · Customize markers, windows & phase below'
+                          : 'Free-size number clock · Toggle Day & Date, Weather & Steps below',
+                      'weather' => 'Fixed 3×2 · Live temperature, condition, AQI, humidity & wind',
+                      'tasks' => 'Free-size list · Complete tasks & add new ones directly from Home Screen',
+                      'steps' => 'Fixed 3×2 · Steps, Distance, Avg Speed & Calories with live telemetry',
+                      '2x2' => 'Fixed 2×2 · Tap + / − directly from phone Home Screen',
+                      'power' => 'Fixed 2×2 · Live battery ring, charging status, temperature & voltage',
+                      _ => 'Fixed 1×1 shortcut · Opens ${selectedSection['title']} hover page',
+                    },
                     textAlign: TextAlign.center,
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11.5,
@@ -1152,7 +1204,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
 
             const SizedBox(height: 18),
 
-            // 2. Ratio Selector (4x1 vs Tasks vs Steps vs Tally vs 1x1)
+            // 2. Ratio Selector (2x4 Symmetrical Grid: Pure Name + Ratio / Free Size)
             _buildSectionCard(
               title: 'Widget Ratio & Type',
               child: Column(
@@ -1209,8 +1261,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     children: [
                       Expanded(
                         child: _buildChoiceTile(
-                          label: '4 × 1 Bar',
-                          subtitle: _ratioSubtitle('Quick Bar', '4x1'),
+                          label: 'Quick Bar',
+                          subtitle: '4×1',
                           icon: Icons.view_week_rounded,
                           isSelected: _selectedRatio == '4x1',
                           isPlaced: _placementStatus.isPlaced('4x1'),
@@ -1221,7 +1273,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       Expanded(
                         child: _buildChoiceTile(
                           label: 'Tasks & Notes',
-                          subtitle: _ratioSubtitle('Resizable List', 'tasks'),
+                          subtitle: 'Free Size',
                           icon: Icons.checklist_rounded,
                           isSelected: _selectedRatio == 'tasks',
                           isPlaced: _placementStatus.isPlaced('tasks'),
@@ -1235,8 +1287,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     children: [
                       Expanded(
                         child: _buildChoiceTile(
-                          label: 'Steps 3×2',
-                          subtitle: _ratioSubtitle('Fitness Pedometer', 'steps'),
+                          label: 'Steps',
+                          subtitle: '3×2',
                           icon: Icons.directions_walk_rounded,
                           isSelected: _selectedRatio == 'steps',
                           isPlaced: _placementStatus.isPlaced('steps'),
@@ -1246,9 +1298,17 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _buildChoiceTile(
-                          label: 'Tally 2×2',
-                          subtitle: _ratioSubtitle('Counter & Ginti', '2x2'),
-                          icon: Icons.exposure_plus_1_rounded,
+                          label: 'Tally Counter',
+                          subtitle: '2×2',
+                          iconWidget: _TallyCounterIcon(
+                            size: 20,
+                            color: _selectedRatio == '2x2'
+                                ? ToolerTokens.onColor(theme.primary)
+                                : theme.primary,
+                            fillColor: _selectedRatio == '2x2'
+                                ? ToolerTokens.onColor(theme.primary).withValues(alpha: 0.16)
+                                : theme.primary.withValues(alpha: 0.12),
+                          ),
                           isSelected: _selectedRatio == '2x2',
                           isPlaced: _placementStatus.isPlaced('2x2'),
                           onTap: () => _updateConfig(ratio: '2x2'),
@@ -1262,7 +1322,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       Expanded(
                         child: _buildChoiceTile(
                           label: 'Clock',
-                          subtitle: _ratioSubtitle('Circular or Number', 'clock'),
+                          subtitle: 'Free Size',
                           icon: Icons.access_time_filled_rounded,
                           isSelected: _selectedRatio == 'clock',
                           isPlaced: _placementStatus.isPlaced('clock'),
@@ -1272,8 +1332,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _buildChoiceTile(
-                          label: '1 × 1 Icon',
-                          subtitle: _ratioSubtitle('Quick Shortcut', '1x1'),
+                          label: 'Shortcut Icon',
+                          subtitle: '1×1',
                           icon: Icons.crop_square_rounded,
                           isSelected: _selectedRatio == '1x1',
                           isPlaced: _placementStatus.isPlaced('1x1'),
@@ -1287,8 +1347,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     children: [
                       Expanded(
                         child: _buildChoiceTile(
-                          label: 'Weather 3×2',
-                          subtitle: _ratioSubtitle('Temp, AQI & Wind', 'weather'),
+                          label: 'Weather',
+                          subtitle: '3×2',
                           icon: Icons.wb_sunny_rounded,
                           isSelected: _selectedRatio == 'weather',
                           isPlaced: _placementStatus.isPlaced('weather'),
@@ -1296,7 +1356,16 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Expanded(child: SizedBox.shrink()),
+                      Expanded(
+                        child: _buildChoiceTile(
+                          label: 'Battery',
+                          subtitle: '2×2',
+                          icon: Icons.battery_charging_full_rounded,
+                          isSelected: _selectedRatio == 'power',
+                          isPlaced: _placementStatus.isPlaced('power'),
+                          onTap: () => _updateConfig(ratio: 'power'),
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -1333,22 +1402,37 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
               ),
             ),
 
-            // 4. Clock Widget Style & Telemetry Toggles (for Clock Widget)
+            // 4. Clock Widget Style & Dial Editor (for Clock Widget)
             if (_selectedRatio == 'clock') ...[
               const SizedBox(height: 14),
               _buildSectionCard(
-                title: 'Clock Widget Layout & Data',
+                title: 'Edit Clock Widget',
                 child: ToolerClockWidgetControls(
                   theme: theme,
                   clockStyle: _clockStyle,
                   showDate: _clockShowDate,
                   showWeather: _clockShowWeather,
                   showSteps: _clockShowSteps,
+                  dialMarkers: _clockDialMarkers,
+                  showDayWindow: _clockShowDayWindow,
+                  showDateWindow: _clockShowDateWindow,
+                  windowPosition: _clockWindowPosition,
+                  showDayNightPhase: _clockShowDayNightPhase,
                   onStyleChanged: (v) => _updateConfig(clockStyle: v),
                   onShowDateChanged: (v) => _updateConfig(clockShowDate: v),
                   onShowWeatherChanged: (v) =>
                       _updateConfig(clockShowWeather: v),
                   onShowStepsChanged: (v) => _updateConfig(clockShowSteps: v),
+                  onDialMarkersChanged: (v) =>
+                      _updateConfig(clockDialMarkers: v),
+                  onShowDayWindowChanged: (v) =>
+                      _updateConfig(clockShowDayWindow: v),
+                  onShowDateWindowChanged: (v) =>
+                      _updateConfig(clockShowDateWindow: v),
+                  onWindowPositionChanged: (v) =>
+                      _updateConfig(clockWindowPosition: v),
+                  onShowDayNightPhaseChanged: (v) =>
+                      _updateConfig(clockShowDayNightPhase: v),
                 ),
               ),
             ],
@@ -1559,19 +1643,16 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       )
                     : const Icon(Icons.add_to_home_screen_rounded, size: 22),
                 label: Text(
-                  _selectedRatio == '4x1'
-                      ? 'Add 4×1 Widget to Home Screen'
-                      : (_selectedRatio == 'clock'
-                          ? 'Add Clock Widget to Home Screen'
-                          : (_selectedRatio == 'weather'
-                              ? 'Add Weather Widget to Home Screen'
-                              : (_selectedRatio == 'tasks'
-                                  ? 'Add Tasks Widget to Home Screen'
-                                  : (_selectedRatio == 'steps'
-                                      ? 'Add 3×2 Step Counter to Home Screen'
-                                      : (_selectedRatio == '2x2'
-                                          ? 'Add 2×2 Counter Widget to Home Screen'
-                                          : 'Add 1×1 Widget to Home Screen'))))),
+                  switch (_selectedRatio) {
+                    '4x1' => 'Add Quick Bar to Home Screen',
+                    'clock' => 'Add Clock Widget to Home Screen',
+                    'weather' => 'Add Weather Widget to Home Screen',
+                    'tasks' => 'Add Tasks & Notes to Home Screen',
+                    'steps' => 'Add Step Counter to Home Screen',
+                    '2x2' => 'Add Tally Counter to Home Screen',
+                    'power' => 'Add Battery Widget to Home Screen',
+                    _ => 'Add Shortcut Icon to Home Screen',
+                  },
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.plusJakartaSans(
@@ -1596,6 +1677,160 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
             const SizedBox(height: 24),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPreviewBatteryWidget({
+    required Color previewCardBg,
+    required Color previewBorder,
+    required Color previewBubble,
+    required Color previewPrimary,
+    required Color previewInk,
+    required bool previewIsDark,
+  }) {
+    final secondary = previewInk.withValues(alpha: 0.68);
+    final ringColor = _batteryIsCharging
+        ? const Color(0xFF10B981)
+        : (_batteryPercent <= 20
+            ? const Color(0xFFEF4444)
+            : (_batteryPercent <= 35
+                ? const Color(0xFFF59E0B)
+                : previewPrimary));
+    final badgeText = _batteryIsCharging ? 'Charging' : _batteryHealth;
+
+    return Container(
+      key: const ValueKey<String>('battery_widget_preview_card'),
+      width: 176,
+      constraints: const BoxConstraints(minHeight: 176),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: previewCardBg,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: previewBorder, width: 1.4),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: previewIsDark ? 0.34 : 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Icon(
+                _batteryIsCharging
+                    ? Icons.bolt_rounded
+                    : Icons.battery_charging_full_rounded,
+                size: 16,
+                color: ringColor,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'BATTERY',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
+                    color: previewInk,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: ringColor.withValues(alpha: previewIsDark ? 0.22 : 0.14),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  badgeText,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w800,
+                    color: ringColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: 82,
+            height: 82,
+            child: CustomPaint(
+              painter: _BatteryRingPainter(
+                percent: _batteryPercent,
+                trackColor: previewBubble,
+                activeColor: ringColor,
+              ),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$_batteryPercent%',
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      color: previewInk,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: previewBubble,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: previewBorder),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    '${_batteryTempC.toStringAsFixed(1)}°C',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: previewInk,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    '•',
+                    style: TextStyle(fontSize: 9.5, color: secondary),
+                  ),
+                ),
+                Flexible(
+                  child: Text(
+                    '${_batteryVoltageV.toStringAsFixed(2)}V',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.jetBrainsMono(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: previewInk,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1663,15 +1898,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     );
   }
 
-  String _ratioSubtitle(String base, String ratio) {
-    final count = _placementStatus.countFor(ratio);
-    return count > 0 ? 'Placed ($count) • $base' : base;
-  }
-
   Widget _buildChoiceTile({
     required String label,
     required String subtitle,
-    required IconData icon,
+    IconData? icon,
+    Widget? iconWidget,
     required bool isSelected,
     bool isPlaced = false,
     required VoidCallback onTap,
@@ -1699,11 +1930,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         ),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 20,
-              color: isSelected ? onPrimary : theme.primary,
-            ),
+            iconWidget ??
+                Icon(
+                  icon ?? Icons.widgets_rounded,
+                  size: 20,
+                  color: isSelected ? onPrimary : theme.primary,
+                ),
             const SizedBox(width: 9),
             Expanded(
               child: Column(
@@ -1958,5 +2190,142 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         ],
       ),
     );
+  }
+}
+
+/// Custom vector-crisp Tally Counter icon matching Android's ic_widget_counter.xml
+/// (rounded tally box with 3 vertical strokes instead of "+1").
+class _TallyCounterIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  final Color fillColor;
+
+  const _TallyCounterIcon({
+    required this.size,
+    required this.color,
+    required this.fillColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TallyCounterIconPainter(
+          strokeColor: color,
+          fillColor: fillColor,
+        ),
+      ),
+    );
+  }
+}
+
+class _TallyCounterIconPainter extends CustomPainter {
+  final Color strokeColor;
+  final Color fillColor;
+
+  const _TallyCounterIconPainter({
+    required this.strokeColor,
+    required this.fillColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 24.0;
+    final sy = size.height / 24.0;
+    final rrect = RRect.fromLTRBR(
+      3.0 * sx,
+      3.0 * sy,
+      21.0 * sx,
+      21.0 * sy,
+      Radius.circular(3.0 * math.min(sx, sy)),
+    );
+
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..color = fillColor
+        ..style = PaintingStyle.fill,
+    );
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..color = strokeColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.9 * math.min(sx, sy),
+    );
+
+    final tallyPaint = Paint()
+      ..color = strokeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0 * math.min(sx, sy)
+      ..strokeCap = StrokeCap.round;
+
+    for (final x in const [8.5, 12.0, 15.5]) {
+      canvas.drawLine(
+        Offset(x * sx, 7.5 * sy),
+        Offset(x * sx, 16.5 * sy),
+        tallyPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TallyCounterIconPainter oldDelegate) {
+    return oldDelegate.strokeColor != strokeColor ||
+        oldDelegate.fillColor != fillColor;
+  }
+}
+
+class _BatteryRingPainter extends CustomPainter {
+  final int percent;
+  final Color trackColor;
+  final Color activeColor;
+
+  const _BatteryRingPainter({
+    required this.percent,
+    required this.trackColor,
+    required this.activeColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.11;
+    final rect = Offset(stroke, stroke) &
+        Size(size.width - stroke * 2, size.height - stroke * 2);
+
+    canvas.drawArc(
+      rect,
+      0,
+      math.pi * 2,
+      false,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
+    );
+
+    final clamped = percent.clamp(0, 100);
+    if (clamped > 0) {
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        (clamped / 100.0) * math.pi * 2,
+        false,
+        Paint()
+          ..color = activeColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BatteryRingPainter oldDelegate) {
+    return oldDelegate.percent != percent ||
+        oldDelegate.trackColor != trackColor ||
+        oldDelegate.activeColor != activeColor;
   }
 }

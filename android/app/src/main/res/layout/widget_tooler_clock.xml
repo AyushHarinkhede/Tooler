@@ -2,8 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_clock_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:padding="@dimen/widget_outer_padding">
+    android:layout_height="match_parent">
 
     <!-- MODE 1: Pure Full Circular Analog Clock -->
     <FrameLayout
@@ -39,6 +38,7 @@
         android:id="@+id/widget_clock_digital_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:padding="@dimen/widget_outer_padding"
         android:visibility="gone">
 
         <ImageView

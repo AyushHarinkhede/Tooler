@@ -182,4 +182,69 @@ void main() {
     expect(persisted['calcMode'], equals('basic'));
     expect(persisted['isShowingAnswer'], isTrue);
   });
+
+  testWidgets(
+      'PiP button shows 3-step Android Restricted Settings unlock guide when sideloaded overlay access is restricted',
+      (WidgetTester tester) async {
+    int overlayOpens = 0;
+    int appInfoOpens = 0;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pipChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'canDrawOverlays':
+          return false;
+        case 'isRestrictedOverlayLikely':
+          return true;
+        case 'openOverlayPermissionSettings':
+          overlayOpens++;
+          return true;
+        case 'openAppInfoSettings':
+          appInfoOpens++;
+          return true;
+        case 'consumePendingState':
+          return null;
+        default:
+          return null;
+      }
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CalculatorScreen(theme: darkTheme),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('calc_pip_mode_btn')));
+    await tester.pumpAndSettle();
+
+    final step1Btn = find.byKey(const ValueKey<String>('calc_pip_allow_btn'));
+    final step2Btn = find.byKey(const ValueKey<String>('calc_pip_app_info_btn'));
+    final step3Btn =
+        find.byKey(const ValueKey<String>('calc_pip_step3_overlay_btn'));
+
+    expect(step1Btn, findsOneWidget);
+    expect(step2Btn, findsOneWidget);
+    expect(step3Btn, findsOneWidget);
+    expect(find.textContaining('Allow restricted settings'), findsOneWidget);
+    expect(find.textContaining('Split Screen'), findsOneWidget);
+
+    await tester.tap(step1Btn);
+    await tester.pumpAndSettle();
+    expect(overlayOpens, equals(1));
+
+    await tester.tap(step2Btn);
+    await tester.pumpAndSettle();
+    expect(appInfoOpens, equals(1));
+
+    await tester.tap(step3Btn);
+    await tester.pumpAndSettle();
+    expect(overlayOpens, equals(2));
+  });
 }

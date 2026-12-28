@@ -64,33 +64,6 @@
                 android:textColor="@color/widget_ink"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
-
-            <FrameLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content">
-
-                <ImageView
-                    android:id="@+id/widget_counter_badge_bg"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:importantForAccessibility="no"
-                    android:scaleType="fitXY"
-                    android:src="@drawable/widget_badge_fill"
-                    android:tint="@color/widget_primary_soft" />
-
-                <TextView
-                    android:id="@+id/widget_counter_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="5dp"
-                    android:paddingTop="1.5dp"
-                    android:paddingEnd="5dp"
-                    android:paddingBottom="1.5dp"
-                    android:text="2×2"
-                    android:textColor="@color/widget_primary"
-                    android:textSize="9sp"
-                    android:textStyle="bold" />
-            </FrameLayout>
         </LinearLayout>
 
         <!-- Center: Prominent Bold Count -->

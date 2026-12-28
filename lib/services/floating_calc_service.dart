@@ -19,10 +19,32 @@ class FloatingCalcService {
     }
   }
 
-  Future<void> openOverlayPermissionSettings() async {
+  Future<bool> isRestrictedOverlayLikely() async {
     try {
-      await _channel.invokeMethod<bool>('openOverlayPermissionSettings');
-    } catch (_) {}
+      final ok = await _channel.invokeMethod<bool>('isRestrictedOverlayLikely');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openOverlayPermissionSettings() async {
+    try {
+      final ok =
+          await _channel.invokeMethod<bool>('openOverlayPermissionSettings');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> openAppInfoSettings() async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('openAppInfoSettings');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<bool> startFloatingCalculator({

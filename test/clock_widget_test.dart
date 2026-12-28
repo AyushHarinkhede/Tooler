@@ -271,7 +271,85 @@ void main() {
     await tester.pump();
   });
 
-  test('WidgetService persists Clock widget toggles across reload', () async {
+  testWidgets(
+      'Circular Clock edit controls toggle Roman/numbers/dots, Day/Date windows, 12&6 position, and Day/Night phase',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final fixedNow = DateTime(2026, 12, 28, 21, 15, 0);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => ToolerClockWidgetSheet.show(
+                ctx,
+                theme: darkTheme,
+                nowProvider: () => fixedNow,
+              ),
+              child: const Text('Open Clock Dial'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Clock Dial'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      find.byKey(const ValueKey<String>('clock_circular_edit_panel')),
+      findsOneWidget,
+    );
+    // Position picker hidden until Day or Date window is enabled
+    expect(find.byKey(const ValueKey<String>('clock_pos_3oclock_btn')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('clock_marker_roman_btn')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(WidgetService().clockDialMarkers, 'roman');
+
+    await tester.tap(find.byKey(const ValueKey<String>('clock_marker_numbers_btn')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(WidgetService().clockDialMarkers, 'numbers');
+
+    await tester.tap(find.byKey(const ValueKey<String>('clock_marker_dots_btn')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(WidgetService().clockDialMarkers, 'dots');
+
+    final daySwitch = find.byKey(const ValueKey<String>('clock_toggle_day_window'));
+    await tester.ensureVisible(daySwitch);
+    await tester.tap(daySwitch);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(WidgetService().clockShowDayWindow, isTrue);
+
+    final dateSwitch = find.byKey(const ValueKey<String>('clock_toggle_date_window'));
+    await tester.ensureVisible(dateSwitch);
+    await tester.tap(dateSwitch);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(WidgetService().clockShowDateWindow, isTrue);
+
+    // Position picker now appears
+    final pos126 = find.byKey(const ValueKey<String>('clock_pos_12_6_btn'));
+    await tester.ensureVisible(pos126);
+    await tester.tap(pos126);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(WidgetService().clockWindowPosition, '12_6');
+
+    final phaseSwitch =
+        find.byKey(const ValueKey<String>('clock_toggle_day_night_phase'));
+    await tester.ensureVisible(phaseSwitch);
+    await tester.tap(phaseSwitch);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(WidgetService().clockShowDayNightPhase, isTrue);
+
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  test('WidgetService persists Clock widget toggles and circular dial prefs across reload', () async {
     final theme = darkTheme;
     await WidgetService().saveConfig(
       theme: theme,
@@ -280,10 +358,20 @@ void main() {
       clockShowDate: true,
       clockShowWeather: false,
       clockShowSteps: true,
+      clockDialMarkers: 'roman',
+      clockShowDayWindow: true,
+      clockShowDateWindow: true,
+      clockWindowPosition: '12_6',
+      clockShowDayNightPhase: true,
     );
 
     WidgetService().resetForTest();
     expect(WidgetService().clockStyle, 'circular');
+    expect(WidgetService().clockDialMarkers, 'ticks');
+    expect(WidgetService().clockShowDayWindow, isFalse);
+    expect(WidgetService().clockShowDateWindow, isFalse);
+    expect(WidgetService().clockWindowPosition, '3oclock');
+    expect(WidgetService().clockShowDayNightPhase, isFalse);
 
     await WidgetService().loadPrefs();
     expect(WidgetService().selectedRatio, 'clock');
@@ -291,5 +379,10 @@ void main() {
     expect(WidgetService().clockShowDate, isTrue);
     expect(WidgetService().clockShowWeather, isFalse);
     expect(WidgetService().clockShowSteps, isTrue);
+    expect(WidgetService().clockDialMarkers, 'roman');
+    expect(WidgetService().clockShowDayWindow, isTrue);
+    expect(WidgetService().clockShowDateWindow, isTrue);
+    expect(WidgetService().clockWindowPosition, '12_6');
+    expect(WidgetService().clockShowDayNightPhase, isTrue);
   });
 }

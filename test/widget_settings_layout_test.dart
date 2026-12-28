@@ -20,7 +20,7 @@ void main() {
 
   for (final isDark in [false, true]) {
     testWidgets(
-      'WidgetSettingsScreen renders all 6 widget previews without overflow on narrow screen (isDark=$isDark)',
+      'WidgetSettingsScreen renders all 8 widget previews without overflow on narrow screen (isDark=$isDark)',
       (WidgetTester tester) async {
         await tester.binding.setSurfaceSize(const Size(320, 740));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -36,37 +36,90 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
 
         final ratioLabels = [
-          '4 × 1 Bar',
+          'Quick Bar',
           'Tasks & Notes',
-          'Steps 3×2',
-          'Tally 2×2',
+          'Steps',
+          'Tally Counter',
           'Clock',
-          '1 × 1 Icon',
+          'Weather',
+          'Battery',
+          'Shortcut Icon',
         ];
 
-        for (final label in ratioLabels) {
-          final target = find.text(label).last;
-          await tester.ensureVisible(target);
-          await tester.tap(target);
+        final mainScrollable = find.byType(Scrollable).first;
+        Future<void> scrollToTop() async {
+          final state = tester.state<ScrollableState>(mainScrollable);
+          state.position.jumpTo(0);
+          await tester.pump();
+        }
+
+        Future<void> tapTile(String label) async {
+          await scrollToTop();
+          final target = find.text(label);
+          if (target.evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              target.last,
+              140,
+              scrollable: mainScrollable,
+            );
+          }
+          final lastTarget = target.last;
+          await Scrollable.ensureVisible(
+            tester.element(lastTarget),
+            alignment: 0.5,
+          );
+          await tester.pump();
+          await tester.tap(lastTarget);
           await tester.pump(const Duration(milliseconds: 220));
+        }
+
+        for (final label in ratioLabels) {
+          await tapTile(label);
           expect(tester.takeException(), isNull, reason: 'Overflow for $label');
         }
 
-        // Toggle Device System color mode while viewing Steps 3x2 to verify contrast & layout
-        final stepsChip = find.text('Steps 3×2').last;
-        await tester.ensureVisible(stepsChip);
-        await tester.scrollUntilVisible(
-          stepsChip,
-          -120,
-          scrollable: find.byType(Scrollable).first,
+        // Verify Battery preview card renders cleanly
+        await tapTile('Battery');
+        await scrollToTop();
+        expect(
+          find.byKey(const ValueKey<String>('battery_widget_preview_card')),
+          findsOneWidget,
         );
-        await tester.drag(find.byType(ListView).first, const Offset(0, 120));
-        await tester.pump(const Duration(milliseconds: 150));
-        await tester.tap(stepsChip);
-        await tester.pump(const Duration(milliseconds: 150));
 
+        // Verify pure ratio / Free Size subtitles and zero removed captions
+        final freeSizeFinder = find.text('Free Size');
+        await tester.scrollUntilVisible(
+          freeSizeFinder.first,
+          140,
+          scrollable: mainScrollable,
+        );
+        expect(freeSizeFinder, findsNWidgets(2));
+        expect(find.text('Resizable List'), findsNothing);
+        expect(find.text('Fitness Pedometer'), findsNothing);
+        expect(find.text('Counter & Ginti'), findsNothing);
+        expect(find.text('Circular or Number'), findsNothing);
+        expect(find.text('Quick Shortcut'), findsNothing);
+        expect(find.text('Temp, AQI & Wind'), findsNothing);
+        expect(find.byIcon(Icons.exposure_plus_1_rounded), findsNothing);
+
+        // Switch to Tally Counter and confirm preview has no 2x2 badge
+        await tapTile('Tally Counter');
+        expect(find.byIcon(Icons.exposure_plus_1_rounded), findsNothing);
+        expect(find.text('2×2'), findsNWidgets(2)); // Only selector subtitles (Tally & Battery)
+
+        // Toggle Device System color mode while viewing Steps to verify contrast & layout
+        await tapTile('Steps');
         final sysChoice = find.text('Device System');
-        await tester.ensureVisible(sysChoice);
+        await tester.scrollUntilVisible(
+          sysChoice,
+          140,
+          scrollable: mainScrollable,
+        );
+        await Scrollable.ensureVisible(
+          tester.element(sysChoice),
+          alignment: 0.5,
+        );
+        await tester.pump();
         await tester.tap(sysChoice);
         await tester.pump(const Duration(milliseconds: 200));
         expect(tester.takeException(), isNull);

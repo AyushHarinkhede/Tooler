@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_power_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="@dimen/widget_outer_padding">
+
+    <!-- Vector-crisp rounded card fill & border -->
+    <ImageView
+        android:id="@+id/widget_power_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_power_label"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_fill"
+        android:tint="@color/widget_card_bg" />
+
+    <ImageView
+        android:id="@+id/widget_power_border"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_stroke"
+        android:tint="@color/widget_card_border" />
+
+    <LinearLayout
+        android:id="@+id/widget_power_click_area"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_ripple_card"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="@dimen/widget_content_padding">
+
+        <!-- Header: Icon + BATTERY + Status dot/badge -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/widget_power_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="Battery Icon"
+                android:src="@drawable/ic_widget_power" />
+
+            <TextView
+                android:id="@+id/widget_power_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:paddingEnd="4dp"
+                android:text="BATTERY"
+                android:textColor="@color/widget_ink"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
+
+                <ImageView
+                    android:id="@+id/widget_power_status_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_badge_fill"
+                    android:tint="@color/widget_primary_soft" />
+
+                <TextView
+                    android:id="@+id/widget_power_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="5dp"
+                    android:paddingTop="1.5dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="1.5dp"
+                    android:singleLine="true"
+                    android:text="Good"
+                    android:textColor="@color/widget_primary"
+                    android:textSize="8.5sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- Center: Crisp circular ring gauge bitmap + bold percentage -->
+        <FrameLayout
+            android:layout_width="76dp"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp">
+
+            <ImageView
+                android:id="@+id/widget_power_ring"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:contentDescription="Battery Percentage Ring"
+                android:scaleType="fitCenter" />
+
+            <TextView
+                android:id="@+id/widget_power_percent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:fontFamily="monospace"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="84%"
+                android:textColor="@color/widget_ink"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+
+        <!-- Bottom: Temp | Voltage compact pill -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="26dp">
+
+            <ImageView
+                android:id="@+id/widget_power_metrics_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_pill_fill"
+                android:tint="@color/widget_bubble_bg" />
+
+            <ImageView
+                android:id="@+id/widget_power_metrics_border"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_pill_stroke"
+                android:tint="@color/widget_card_border" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+
+                <TextView
+                    android:id="@+id/widget_power_temp"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:text="31.2°C"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_power_sep"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="•"
+                    android:textColor="@color/widget_ink_secondary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/widget_power_voltage"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:text="4.18V"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>
