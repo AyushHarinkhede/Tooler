@@ -492,11 +492,10 @@ class _AlertLockHomeReadinessCardState
       buttonLabel = 'ENABLE';
       action = NativeAlertService().requestFullScreenIntentPermission;
     } else {
-      final bool likelyRestricted =
-          s.isRestrictedOverlayLikely || s.sdkInt >= 33;
+      final bool likelyRestricted = s.isRestrictedOverlayLikely;
       title = 'Home-App Popup (Optional)';
       subtitle = likelyRestricted
-          ? 'Alarms & Lock Screen work already. Restricted on Android 13+?'
+          ? 'Tap Unlock to enable Display over other apps on Android 15+'
           : 'Enable Display over other apps to pop up over Home Screen';
       buttonLabel = likelyRestricted ? 'UNLOCK ⋮' : 'ENABLE';
       action = likelyRestricted

@@ -85,7 +85,7 @@ class ToolerCounterWidgetProvider : AppWidgetProvider() {
         ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_2x2)
-                val palette = ToolerWidgetRenderer.resolvePalette(context)
+                val palette = ToolerWidgetRenderer.resolvePalette(context, "2x2")
 
                 val name = ToolerWidgetRenderer.getCounterName(context)
                 val value = ToolerWidgetRenderer.getCounterValue(context)
@@ -98,9 +98,9 @@ class ToolerCounterWidgetProvider : AppWidgetProvider() {
                     palette = palette
                 )
 
-                // Small counter icon in header
-                val iconBmp = ToolerWidgetRenderer.renderSmallCounterIconBitmap(56, palette)
-                views.setImageViewBitmap(R.id.widget_counter_icon, iconBmp)
+                // Small crisp counter icon in header
+                val iconBmp = ToolerWidgetRenderer.renderSmallCounterIconBitmap(160, palette)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_counter_icon, iconBmp)
 
                 // Counter name & color
                 views.setTextViewText(R.id.widget_counter_name, name)

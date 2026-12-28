@@ -75,7 +75,10 @@ class ToolerPowerWidgetProvider : AppWidgetProvider() {
         ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_power)
-                val palette = ToolerWidgetRenderer.resolvePalette(context)
+                val palette = ToolerWidgetRenderer.resolvePalette(context, "power")
+                val showTemp = ToolerWidgetRenderer.getPowerShowTemp(context)
+                val showVoltage = ToolerWidgetRenderer.getPowerShowVoltage(context)
+                val showStatus = ToolerWidgetRenderer.getPowerShowStatus(context)
 
                 val batteryIntent = context.registerReceiver(
                     null,
@@ -126,6 +129,10 @@ class ToolerPowerWidgetProvider : AppWidgetProvider() {
                 ToolerWidgetRenderer.applyShapeTint(views, R.id.widget_power_icon, accentColor)
                 views.setTextColor(R.id.widget_power_title, palette.ink)
 
+                views.setViewVisibility(
+                    R.id.widget_power_status_container,
+                    if (showStatus) android.view.View.VISIBLE else android.view.View.GONE
+                )
                 views.setTextViewText(R.id.widget_power_status, statusLabel)
                 views.setTextColor(R.id.widget_power_status, accentColor)
                 ToolerWidgetRenderer.applyBadgeStyle(
@@ -135,30 +142,51 @@ class ToolerPowerWidgetProvider : AppWidgetProvider() {
                     isDark = palette.isDark
                 )
 
-                val ringBmp = ToolerWidgetRenderer.renderBatteryRingBitmap(
-                    sizePx = 180,
+                val arcBmp = ToolerWidgetRenderer.renderBatteryHalfArcBitmap(
+                    widthPx = 640,
+                    heightPx = 380,
                     percent = percent,
                     isCharging = isCharging,
+                    tempC = tempC,
                     palette = palette
                 )
-                views.setImageViewBitmap(R.id.widget_power_ring, ringBmp)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_power_ring, arcBmp)
                 views.setTextViewText(R.id.widget_power_percent, "$percent%")
                 views.setTextColor(R.id.widget_power_percent, palette.ink)
 
-                ToolerWidgetRenderer.applyPillStyle(
-                    views = views,
-                    fillId = R.id.widget_power_metrics_bg,
-                    borderId = R.id.widget_power_metrics_border,
-                    fillColor = if (palette.isDark) Color.parseColor("#242733") else palette.bubbleBg,
-                    borderColor = palette.border
+                val showMetricsBar = showTemp || showVoltage
+                views.setViewVisibility(
+                    R.id.widget_power_metrics_container,
+                    if (showMetricsBar) android.view.View.VISIBLE else android.view.View.GONE
                 )
-                val tempText = if (tempTenths > 0) String.format(Locale.US, "%.1f°C", tempC) else "--°C"
-                val voltText = if (voltageMv > 0) String.format(Locale.US, "%.2fV", voltageV) else "--V"
-                views.setTextViewText(R.id.widget_power_temp, tempText)
-                views.setTextColor(R.id.widget_power_temp, palette.ink)
-                views.setTextColor(R.id.widget_power_sep, ToolerWidgetRenderer.withAlpha(palette.ink, 160))
-                views.setTextViewText(R.id.widget_power_voltage, voltText)
-                views.setTextColor(R.id.widget_power_voltage, palette.ink)
+                if (showMetricsBar) {
+                    ToolerWidgetRenderer.applyPillStyle(
+                        views = views,
+                        fillId = R.id.widget_power_metrics_bg,
+                        borderId = R.id.widget_power_metrics_border,
+                        fillColor = if (palette.isDark) Color.parseColor("#242733") else palette.bubbleBg,
+                        borderColor = palette.border
+                    )
+                    val tempText = if (tempTenths > 0) String.format(Locale.US, "%.1f°C", tempC) else "--°C"
+                    val voltText = if (voltageMv > 0) String.format(Locale.US, "%.2fV", voltageV) else "--V"
+                    views.setViewVisibility(
+                        R.id.widget_power_temp,
+                        if (showTemp) android.view.View.VISIBLE else android.view.View.GONE
+                    )
+                    views.setViewVisibility(
+                        R.id.widget_power_sep,
+                        if (showTemp && showVoltage) android.view.View.VISIBLE else android.view.View.GONE
+                    )
+                    views.setViewVisibility(
+                        R.id.widget_power_voltage,
+                        if (showVoltage) android.view.View.VISIBLE else android.view.View.GONE
+                    )
+                    views.setTextViewText(R.id.widget_power_temp, tempText)
+                    views.setTextColor(R.id.widget_power_temp, palette.ink)
+                    views.setTextColor(R.id.widget_power_sep, ToolerWidgetRenderer.withAlpha(palette.ink, 160))
+                    views.setTextViewText(R.id.widget_power_voltage, voltText)
+                    views.setTextColor(R.id.widget_power_voltage, palette.ink)
+                }
 
                 val launchPi = ToolerWidgetRenderer.buildLaunchPendingIntent(context, "power", 710)
                 views.setOnClickPendingIntent(R.id.widget_power_click_area, launchPi)

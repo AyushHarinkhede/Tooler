@@ -9,6 +9,7 @@ import '../services/pedometer_sensor_service.dart';
 import '../services/sound_service.dart';
 import '../services/weather_telemetry_service.dart';
 import '../services/widget_service.dart';
+import '../services/world_clock_service.dart';
 import '../theme/stationery_theme.dart';
 import 'bouncy_tap.dart';
 
@@ -37,6 +38,7 @@ class ToolerClockWidgetPreview extends StatefulWidget {
   final Color ink;
   final Color border;
   final bool isDark;
+  final double dialSize;
   final DateTime Function()? nowProvider;
 
   const ToolerClockWidgetPreview({
@@ -56,6 +58,7 @@ class ToolerClockWidgetPreview extends StatefulWidget {
     required this.ink,
     required this.border,
     required this.isDark,
+    this.dialSize = 192.0,
     this.nowProvider,
   });
 
@@ -66,12 +69,15 @@ class ToolerClockWidgetPreview extends StatefulWidget {
 
 class _ToolerClockWidgetPreviewState extends State<ToolerClockWidgetPreview> {
   Timer? _ticker;
+  StreamSubscription<ClockBatteryState>? _batterySub;
+  bool _isQuartzMode = false;
   late DateTime _now;
 
   @override
   void initState() {
     super.initState();
     _now = widget.nowProvider?.call() ?? DateTime.now();
+    _bindBatteryState();
     _ticker = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (!mounted) return;
       final next = widget.nowProvider?.call() ?? DateTime.now();
@@ -81,9 +87,30 @@ class _ToolerClockWidgetPreviewState extends State<ToolerClockWidgetPreview> {
     });
   }
 
+  void _bindBatteryState() {
+    try {
+      _batterySub = WorldClockService().batteryStateStream.listen(
+        (state) {
+          if (!mounted) return;
+          if (_isQuartzMode != state.isQuartzMode) {
+            setState(() => _isQuartzMode = state.isQuartzMode);
+          }
+        },
+        onError: (_) {},
+      );
+    } catch (_) {}
+    WorldClockService().fetchBatteryState().then((state) {
+      if (!mounted) return;
+      if (_isQuartzMode != state.isQuartzMode) {
+        setState(() => _isQuartzMode = state.isQuartzMode);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _ticker?.cancel();
+    _batterySub?.cancel();
     super.dispose();
   }
 
@@ -92,17 +119,20 @@ class _ToolerClockWidgetPreviewState extends State<ToolerClockWidgetPreview> {
     if (widget.clockStyle == 'circular') {
       return Container(
         key: const ValueKey<String>('clock_widget_preview_circular'),
-        width: 192,
-        height: 192,
+        width: widget.dialSize,
+        height: widget.dialSize,
         decoration: BoxDecoration(
           color: widget.cardBg,
           shape: BoxShape.circle,
-          border: Border.all(color: widget.border, width: 2.0),
+          border: Border.all(
+            color: widget.border,
+            width: widget.dialSize < 130 ? 1.5 : 2.0,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: widget.isDark ? 0.38 : 0.10),
-              blurRadius: 18,
-              offset: const Offset(0, 7),
+              color: Colors.black.withValues(alpha: widget.isDark ? 0.34 : 0.09),
+              blurRadius: widget.dialSize < 130 ? 10 : 18,
+              offset: Offset(0, widget.dialSize < 130 ? 4 : 7),
             ),
           ],
         ),
@@ -120,6 +150,7 @@ class _ToolerClockWidgetPreviewState extends State<ToolerClockWidgetPreview> {
             ink: widget.ink,
             border: widget.border,
             isDark: widget.isDark,
+            isQuartzMode: _isQuartzMode,
           ),
         ),
       );
@@ -422,6 +453,7 @@ class _WidgetCircularClockPainter extends CustomPainter {
   final Color ink;
   final Color border;
   final bool isDark;
+  final bool isQuartzMode;
 
   const _WidgetCircularClockPainter({
     required this.now,
@@ -436,7 +468,29 @@ class _WidgetCircularClockPainter extends CustomPainter {
     required this.ink,
     required this.border,
     required this.isDark,
+    this.isQuartzMode = false,
   });
+
+  static double _computeSecondHandAngle(
+    DateTime wallTime, {
+    required bool isQuartzMode,
+  }) {
+    if (!isQuartzMode) {
+      final double seconds = wallTime.second +
+          wallTime.millisecond / 1000.0 +
+          wallTime.microsecond / 1000000.0;
+      return seconds * 6.0 * math.pi / 180.0;
+    }
+
+    final double ms = wallTime.millisecond + wallTime.microsecond / 1000.0;
+    if (ms < 75.0) {
+      final double t = (ms / 75.0).clamp(0.0, 1.0);
+      final double eased = Curves.easeOutBack.transform(t);
+      final double seconds = (wallTime.second - 1) + eased;
+      return seconds * 6.0 * math.pi / 180.0;
+    }
+    return wallTime.second.toDouble() * 6.0 * math.pi / 180.0;
+  }
 
   static const List<String> _romanNumerals = [
     'XII',
@@ -492,6 +546,8 @@ class _WidgetCircularClockPainter extends CustomPainter {
     _drawMarkers(canvas, center, radius);
     _drawWindowsAndPhase(canvas, center, radius);
 
+    final s = (radius / 92.0).clamp(0.45, 1.8);
+
     // Hour hand
     final hourAngle =
         ((now.hour % 12) + now.minute / 60.0) * 30.0 * math.pi / 180.0;
@@ -503,7 +559,7 @@ class _WidgetCircularClockPainter extends CustomPainter {
       ),
       Paint()
         ..color = ink
-        ..strokeWidth = 4.2
+        ..strokeWidth = 4.2 * s
         ..strokeCap = StrokeCap.round,
     );
 
@@ -521,13 +577,12 @@ class _WidgetCircularClockPainter extends CustomPainter {
       ),
       Paint()
         ..color = ink
-        ..strokeWidth = 2.8
+        ..strokeWidth = 2.8 * s
         ..strokeCap = StrokeCap.round,
     );
 
     // Second hand
-    final secAngle =
-        (now.second + now.millisecond / 1000.0) * 6.0 * math.pi / 180.0;
+    final secAngle = _computeSecondHandAngle(now, isQuartzMode: isQuartzMode);
     canvas.drawLine(
       Offset(
         center.dx - radius * 0.22 * math.sin(secAngle),
@@ -539,12 +594,20 @@ class _WidgetCircularClockPainter extends CustomPainter {
       ),
       Paint()
         ..color = primary
-        ..strokeWidth = 1.8
+        ..strokeWidth = 1.8 * s
         ..strokeCap = StrokeCap.round,
     );
+    canvas.drawCircle(
+      Offset(
+        center.dx - radius * 0.175 * math.sin(secAngle),
+        center.dy + radius * 0.175 * math.cos(secAngle),
+      ),
+      2.6 * s,
+      Paint()..color = primary,
+    );
 
-    canvas.drawCircle(center, 4.8, Paint()..color = primary);
-    canvas.drawCircle(center, 1.8, Paint()..color = cardBg);
+    canvas.drawCircle(center, 4.8 * s, Paint()..color = primary);
+    canvas.drawCircle(center, 1.8 * s, Paint()..color = cardBg);
   }
 
   void _drawMarkers(Canvas canvas, Offset center, double radius) {
@@ -721,7 +784,7 @@ class _WidgetCircularClockPainter extends CustomPainter {
     String leftText,
     String? rightText,
   ) {
-    final fontSize = radius * 0.105;
+    final fontSize = radius * 0.112;
     final style = TextStyle(
       fontSize: fontSize,
       fontWeight: FontWeight.w800,
@@ -744,42 +807,92 @@ class _WidgetCircularClockPainter extends CustomPainter {
       )..layout();
     }
 
-    final padH = radius * 0.055;
-    final gap = rightTp != null ? radius * 0.075 : 0.0;
+    final padH = radius * 0.062;
+    final gap = rightTp != null ? radius * 0.092 : 0.0;
     final width = leftTp.width + (rightTp?.width ?? 0) + gap + padH * 2;
-    final height = radius * 0.155;
+    final height = radius * 0.175;
+    final corner = Radius.circular(radius * 0.048);
     final rect = RRect.fromRectAndRadius(
       Rect.fromCenter(center: center, width: width, height: height),
-      Radius.circular(radius * 0.04),
+      corner,
+    );
+
+    // Outer beveled recessed housing
+    final bevelRect = RRect.fromRectAndRadius(
+      rect.outerRect.inflate(radius * 0.012),
+      Radius.circular(radius * 0.058),
+    );
+    canvas.drawRRect(
+      bevelRect,
+      Paint()
+        ..color = isDark
+            ? Colors.white.withValues(alpha: 0.35)
+            : Colors.black.withValues(alpha: 0.24)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+
+    final topFill = isDark ? const Color(0xFF181B24) : const Color(0xFFF5F6FA);
+    final botFill = isDark ? const Color(0xFF252936) : cardBg;
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [topFill, botFill],
+        ).createShader(rect.outerRect),
+    );
+
+    // Subtle tinted panel behind the date when Day & Date are paired
+    final startX = center.dx - width / 2 + padH;
+    if (rightTp != null) {
+      final dividerX = startX + leftTp.width + gap / 2;
+      canvas.save();
+      canvas.clipRRect(rect);
+      canvas.drawRect(
+        Rect.fromLTRB(
+          dividerX,
+          rect.top,
+          rect.right,
+          rect.bottom,
+        ),
+        Paint()..color = primary.withValues(alpha: isDark ? 0.22 : 0.12),
+      );
+      canvas.restore();
+
+      canvas.drawLine(
+        Offset(dividerX, rect.top + height * 0.16),
+        Offset(dividerX, rect.bottom - height * 0.16),
+        Paint()
+          ..color = border.withValues(alpha: 0.90)
+          ..strokeWidth = 1.0,
+      );
+    }
+
+    // Top inner aperture shadow
+    canvas.drawLine(
+      Offset(rect.left + radius * 0.03, rect.top + radius * 0.008),
+      Offset(rect.right - radius * 0.03, rect.top + radius * 0.008),
+      Paint()
+        ..color = Colors.black.withValues(alpha: isDark ? 0.42 : 0.14)
+        ..strokeWidth = 1.2,
     );
 
     canvas.drawRRect(
       rect,
-      Paint()..color = isDark ? const Color(0xFF1F222C) : cardBg,
-    );
-    canvas.drawRRect(
-      rect,
       Paint()
-        ..color = border.withValues(alpha: 0.95)
+        ..color = border
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.1,
     );
 
-    final startX = center.dx - width / 2 + padH;
     leftTp.paint(
       canvas,
       Offset(startX, center.dy - leftTp.height / 2),
     );
 
     if (rightTp != null) {
-      final dividerX = startX + leftTp.width + gap / 2;
-      canvas.drawLine(
-        Offset(dividerX, center.dy - height * 0.30),
-        Offset(dividerX, center.dy + height * 0.30),
-        Paint()
-          ..color = border
-          ..strokeWidth = 1.0,
-      );
       rightTp.paint(
         canvas,
         Offset(startX + leftTp.width + gap, center.dy - rightTp.height / 2),
@@ -788,79 +901,171 @@ class _WidgetCircularClockPainter extends CustomPainter {
   }
 
   void _drawDayNightPhase(Canvas canvas, Offset center, double r, int hour) {
-    final bool isDaytime = hour >= 6 && hour < 18;
-    // Recessed circular bezel
+    final bool isDawn = hour >= 5 && hour <= 6;
+    final bool isDusk = hour >= 17 && hour <= 18;
+    final bool isDaytime = hour >= 7 && hour <= 16;
+
+    final Color skyTop;
+    final Color skyBot;
+    final Color rimColor;
+    if (isDawn) {
+      skyTop = const Color(0xFF3B82F6);
+      skyBot = const Color(0xFFFDBA74);
+      rimColor = const Color(0xFFFB923C);
+    } else if (isDaytime) {
+      skyTop = const Color(0xFF0284C7);
+      skyBot = const Color(0xFFBAE6FD);
+      rimColor = const Color(0xFF38BDF8);
+    } else if (isDusk) {
+      skyTop = const Color(0xFF312E81);
+      skyBot = const Color(0xFFFB7185);
+      rimColor = const Color(0xFFF472B6);
+    } else {
+      skyTop = const Color(0xFF0B1120);
+      skyBot = const Color(0xFF1E293B);
+      rimColor = const Color(0xFF93C5FD);
+    }
+
+    // Outer metallic bezel ring
     canvas.drawCircle(
       center,
-      r,
+      r * 1.09,
       Paint()
-        ..color = isDaytime
-            ? (isDark ? const Color(0xFF2B2418) : const Color(0xFFFFF4DB))
-            : (isDark ? const Color(0xFF161E34) : const Color(0xFF1E293B)),
-    );
-    canvas.drawCircle(
-      center,
-      r,
-      Paint()
-        ..color = (isDaytime ? const Color(0xFFF59E0B) : const Color(0xFF93C5FD))
-            .withValues(alpha: 0.65)
+        ..color = isDark
+            ? Colors.white.withValues(alpha: 0.25)
+            : Colors.black.withValues(alpha: 0.20)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1,
+        ..strokeWidth = 1.0,
     );
 
-    if (isDaytime) {
-      const sunColor = Color(0xFFF59E0B);
-      final sunPaint = Paint()..color = sunColor;
+    canvas.save();
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: center, radius: r)),
+    );
+
+    final skyRect = Rect.fromCircle(center: center, radius: r);
+    canvas.drawRect(
+      skyRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [skyTop, skyBot],
+        ).createShader(skyRect),
+    );
+
+    if (isDaytime || isDawn || isDusk) {
+      final sunCenter = Offset(
+        center.dx,
+        isDaytime ? center.dy - r * 0.14 : center.dy + r * 0.18,
+      );
+      final sunCol =
+          isDaytime ? const Color(0xFFFDE047) : const Color(0xFFFEF08A);
+      final haloCol =
+          isDaytime ? const Color(0xFFF59E0B) : const Color(0xFFFB923C);
+      canvas.drawCircle(
+        sunCenter,
+        r * 0.62,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              sunCol.withValues(alpha: 0.58),
+              haloCol.withValues(alpha: 0.16),
+              Colors.transparent,
+            ],
+            stops: const [0.0, 0.55, 1.0],
+          ).createShader(Rect.fromCircle(center: sunCenter, radius: r * 0.62)),
+      );
       final rayPaint = Paint()
-        ..color = sunColor
-        ..strokeWidth = math.max(1.1, r * 0.14)
+        ..color = sunCol.withValues(alpha: 0.88)
+        ..strokeWidth = math.max(1.0, r * 0.095)
         ..strokeCap = StrokeCap.round;
-      canvas.drawCircle(center, r * 0.36, sunPaint);
       for (int i = 0; i < 8; i++) {
         final a = i * math.pi / 4;
         canvas.drawLine(
-          Offset(center.dx + r * 0.50 * math.cos(a),
-              center.dy + r * 0.50 * math.sin(a)),
-          Offset(center.dx + r * 0.72 * math.cos(a),
-              center.dy + r * 0.72 * math.sin(a)),
+          Offset(sunCenter.dx + r * 0.34 * math.cos(a),
+              sunCenter.dy + r * 0.34 * math.sin(a)),
+          Offset(sunCenter.dx + r * 0.52 * math.cos(a),
+              sunCenter.dy + r * 0.52 * math.sin(a)),
           rayPaint,
         );
       }
+      canvas.drawCircle(sunCenter, r * 0.25, Paint()..color = sunCol);
     } else {
-      // Crescent moon + 2 tiny stars
-      canvas.save();
-      canvas.clipPath(
-        Path()..addOval(Rect.fromCircle(center: center, radius: r - 0.8)),
-      );
+      final moonCenter = Offset(center.dx - r * 0.08, center.dy - r * 0.06);
       canvas.drawCircle(
-        Offset(center.dx - r * 0.08, center.dy + r * 0.02),
-        r * 0.44,
-        Paint()..color = const Color(0xFFFDE68A),
-      );
-      canvas.drawCircle(
-        Offset(center.dx + r * 0.14, center.dy - r * 0.12),
-        r * 0.38,
+        moonCenter,
+        r * 0.65,
         Paint()
-          ..color = isDark ? const Color(0xFF161E34) : const Color(0xFF1E293B),
+          ..shader = RadialGradient(
+            colors: [
+              const Color(0xFFFDE68A).withValues(alpha: 0.38),
+              Colors.transparent,
+            ],
+          ).createShader(Rect.fromCircle(center: moonCenter, radius: r * 0.65)),
+      );
+      // True carved crescent via saveLayer + BlendMode.clear
+      canvas.saveLayer(skyRect, Paint());
+      canvas.drawCircle(
+        moonCenter,
+        r * 0.38,
+        Paint()..color = const Color(0xFFFEF3C7),
       );
       canvas.drawCircle(
-        Offset(center.dx + r * 0.38, center.dy - r * 0.30),
-        r * 0.08,
-        Paint()..color = const Color(0xFFE0F2FE),
-      );
-      canvas.drawCircle(
-        Offset(center.dx + r * 0.48, center.dy + r * 0.14),
-        r * 0.06,
-        Paint()..color = const Color(0xFFE0F2FE),
+        Offset(moonCenter.dx + r * 0.20, moonCenter.dy - r * 0.14),
+        r * 0.32,
+        Paint()..blendMode = BlendMode.clear,
       );
       canvas.restore();
+
+      final starPaint = Paint()..color = const Color(0xFFE0F2FE);
+      canvas.drawCircle(
+        Offset(center.dx + r * 0.36, center.dy - r * 0.36),
+        r * 0.075,
+        starPaint,
+      );
+      canvas.drawCircle(
+        Offset(center.dx + r * 0.50, center.dy - r * 0.04),
+        r * 0.055,
+        starPaint,
+      );
+      canvas.drawCircle(
+        Offset(center.dx - r * 0.48, center.dy - r * 0.34),
+        r * 0.05,
+        starPaint,
+      );
     }
+
+    // Subtle curved horizon silhouette
+    canvas.drawCircle(
+      Offset(center.dx, center.dy + r * 1.48),
+      r * 1.04,
+      Paint()
+        ..color = isDaytime
+            ? const Color(0xFF0E7490).withValues(alpha: 0.47)
+            : (isDawn || isDusk)
+                ? const Color(0xFF1E1B4B).withValues(alpha: 0.59)
+                : const Color(0xFF0F172A).withValues(alpha: 0.70),
+    );
+
+    canvas.restore();
+
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..color = rimColor.withValues(alpha: 0.76)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
   }
 
   @override
   bool shouldRepaint(covariant _WidgetCircularClockPainter oldDelegate) {
     return oldDelegate.now.millisecond != now.millisecond ||
         oldDelegate.now.second != now.second ||
+        oldDelegate.now.hour != now.hour ||
+        oldDelegate.isQuartzMode != isQuartzMode ||
         oldDelegate.dialMarkers != dialMarkers ||
         oldDelegate.showDayWindow != showDayWindow ||
         oldDelegate.showDateWindow != showDateWindow ||
@@ -1411,6 +1616,8 @@ class ToolerClockWidgetSheet extends StatefulWidget {
 }
 
 class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
+  String _colorMode = WidgetService().colorModeFor('clock');
+  WidgetSystemColors? _systemColors;
   String _clockStyle = WidgetService().clockStyle;
   bool _showDate = WidgetService().clockShowDate;
   bool _showWeather = WidgetService().clockShowWeather;
@@ -1420,6 +1627,8 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
   bool _showDateWindow = WidgetService().clockShowDateWindow;
   String _windowPosition = WidgetService().clockWindowPosition;
   bool _showDayNightPhase = WidgetService().clockShowDayNightPhase;
+  bool _isPlaced = false;
+  String _pinState = ''; // 'added' | 'manual'
   bool _isPinning = false;
 
   @override
@@ -1430,8 +1639,13 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
 
   Future<void> _loadLatest() async {
     await WidgetService().loadPrefs();
+    final sys = await WidgetService().getSystemColors(widget.theme);
+    final placement = await WidgetService().getPlacementStatus();
     if (!mounted) return;
     setState(() {
+      _colorMode = WidgetService().colorModeFor('clock');
+      _systemColors = sys;
+      _isPlaced = placement.isPlaced('clock');
       _clockStyle = WidgetService().clockStyle;
       _showDate = WidgetService().clockShowDate;
       _showWeather = WidgetService().clockShowWeather;
@@ -1445,6 +1659,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
   }
 
   Future<void> _save({
+    String? colorMode,
     String? clockStyle,
     bool? showDate,
     bool? showWeather,
@@ -1456,6 +1671,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
     bool? showDayNightPhase,
   }) async {
     setState(() {
+      if (colorMode != null) _colorMode = colorMode;
       if (clockStyle != null) _clockStyle = clockStyle;
       if (showDate != null) _showDate = showDate;
       if (showWeather != null) _showWeather = showWeather;
@@ -1469,6 +1685,8 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
     await WidgetService().saveConfig(
       theme: widget.theme,
       selectedRatio: 'clock',
+      colorMode: colorMode,
+      colorModeRatio: colorMode != null ? 'clock' : null,
       clockStyle: _clockStyle,
       clockShowDate: _showDate,
       clockShowWeather: _showWeather,
@@ -1488,6 +1706,8 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
     await WidgetService().saveConfig(
       theme: widget.theme,
       selectedRatio: 'clock',
+      colorMode: _colorMode,
+      colorModeRatio: 'clock',
       clockStyle: _clockStyle,
       clockShowDate: _showDate,
       clockShowWeather: _showWeather,
@@ -1499,23 +1719,65 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
       clockShowDayNightPhase: _showDayNightPhase,
     );
     final ok = await WidgetService().pinWidgetToHomeScreen('clock', widget.theme);
+    final placement = await WidgetService().getPlacementStatus();
     if (!mounted) return;
-    setState(() => _isPinning = false);
-    Navigator.of(context).maybePop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'Tap "Add" to place Tooler Clock Widget on your Home Screen!'
-              : 'Long-press your Home Screen → Widgets → Tooler Clock to place it.',
-          style: GoogleFonts.plusJakartaSans(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+    setState(() {
+      _isPinning = false;
+      _isPlaced = placement.isPlaced('clock');
+      _pinState = ok ? 'added' : 'manual';
+    });
+  }
+
+  Widget _buildThemeChip({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final theme = widget.theme;
+    final onPrimary = ToolerTokens.onColor(theme.primary);
+    return Expanded(
+      child: BouncyTap(
+        onTap: () {
+          SoundService().playClick();
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? theme.primary : theme.bg,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: selected ? theme.primary : theme.border,
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: selected ? onPrimary : theme.primary,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? onPrimary : theme.text,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        backgroundColor: widget.theme.primary,
-        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -1524,6 +1786,31 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
     final mq = MediaQuery.of(context);
+    final bool useSystem = _colorMode == 'system' && _systemColors != null;
+    final Color pCardBg = useSystem ? _systemColors!.cardBg : theme.cardBg;
+    final Color pBubble =
+        useSystem ? _systemColors!.bubbleBg : theme.lavenderBubble;
+    final Color pPrimary = useSystem ? _systemColors!.primary : theme.primary;
+    final Color pInk = useSystem ? _systemColors!.ink : theme.text;
+    final Color pBorder = useSystem ? _systemColors!.border : theme.border;
+    final bool pIsDark = useSystem ? _systemColors!.isDark : theme.isDark;
+
+    final bool isAdded = _isPlaced || _pinState == 'added';
+    final bool isManual = _pinState == 'manual' && !isAdded;
+    final Color ctaBg = isAdded
+        ? const Color(0xFF10B981)
+        : (isManual ? theme.bg : theme.primary);
+    final Color ctaFg = isAdded
+        ? Colors.white
+        : (isManual ? theme.text : ToolerTokens.onColor(theme.primary));
+    final String ctaLabel = isAdded
+        ? 'Added'
+        : (isManual ? 'Long-press Home' : 'Add');
+    final IconData ctaIcon = isAdded
+        ? Icons.check_circle_rounded
+        : (isManual
+            ? Icons.touch_app_rounded
+            : Icons.add_to_home_screen_rounded);
 
     return Align(
       alignment: Alignment.bottomCenter,
@@ -1650,17 +1937,35 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
                               showDateWindow: _showDateWindow,
                               windowPosition: _windowPosition,
                               showDayNightPhase: _showDayNightPhase,
-                              cardBg: theme.cardBg,
-                              bubbleBg: theme.lavenderBubble,
-                              primary: theme.primary,
-                              ink: theme.text,
-                              border: theme.border,
-                              isDark: theme.isDark,
+                              cardBg: pCardBg,
+                              bubbleBg: pBubble,
+                              primary: pPrimary,
+                              ink: pInk,
+                              border: pBorder,
+                              isDark: pIsDark,
                               nowProvider: widget.nowProvider,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            _buildThemeChip(
+                              label: 'App Theme',
+                              icon: Icons.palette_rounded,
+                              selected: _colorMode == 'app',
+                              onTap: () => _save(colorMode: 'app'),
+                            ),
+                            const SizedBox(width: 8),
+                            _buildThemeChip(
+                              label: 'Device Theme',
+                              icon: Icons.phone_android_rounded,
+                              selected: _colorMode == 'system',
+                              onTap: () => _save(colorMode: 'system'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
                         ToolerClockWidgetControls(
                           theme: theme,
                           clockStyle: _clockStyle,
@@ -1731,22 +2036,26 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
                                 key: const ValueKey<String>(
                                     'clock_widget_pin_btn'),
                                 onTap: _isPinning ? null : _pinClockWidget,
-                                child: Container(
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
                                   height: 46,
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 10),
                                   decoration: BoxDecoration(
-                                    color: theme.primary,
+                                    color: ctaBg,
                                     borderRadius: BorderRadius.circular(14),
+                                    border: isManual
+                                        ? Border.all(color: theme.border)
+                                        : null,
                                   ),
                                   alignment: Alignment.center,
                                   child: _isPinning
-                                      ? const SizedBox(
+                                      ? SizedBox(
                                           width: 18,
                                           height: 18,
                                           child: CircularProgressIndicator(
                                             strokeWidth: 2,
-                                            color: Colors.white,
+                                            color: ctaFg,
                                           ),
                                         )
                                       : FittedBox(
@@ -1754,19 +2063,19 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              const Icon(
-                                                Icons.add_to_home_screen_rounded,
+                                              Icon(
+                                                ctaIcon,
                                                 size: 18,
-                                                color: Colors.white,
+                                                color: ctaFg,
                                               ),
                                               const SizedBox(width: 7),
                                               Text(
-                                                'Add Clock to Home',
+                                                ctaLabel,
                                                 style:
                                                     GoogleFonts.plusJakartaSans(
                                                   fontSize: 13.5,
                                                   fontWeight: FontWeight.w800,
-                                                  color: Colors.white,
+                                                  color: ctaFg,
                                                 ),
                                               ),
                                             ],

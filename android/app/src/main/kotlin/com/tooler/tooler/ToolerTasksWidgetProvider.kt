@@ -131,7 +131,7 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
         ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_tasks)
-                val palette = ToolerWidgetRenderer.resolvePalette(context)
+                val palette = ToolerWidgetRenderer.resolvePalette(context, "tasks")
 
                 // Vector-crisp rounded card fill & border
                 ToolerWidgetRenderer.applyCardStyle(
@@ -142,8 +142,8 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
                 )
 
                 // Header Icon: Tasks / Notebook
-                val taskIconBmp = ToolerWidgetRenderer.renderTasksIconBitmap(48, palette)
-                views.setImageViewBitmap(R.id.widget_tasks_icon, taskIconBmp)
+                val taskIconBmp = ToolerWidgetRenderer.renderTasksIconBitmap(144, palette)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_tasks_icon, taskIconBmp)
 
                 // Header Titles, Pill Badge & Divider
                 views.setTextColor(R.id.widget_tasks_title, palette.ink)
@@ -161,14 +161,14 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
                 )
 
                 // Add Task [+] button icon in header
-                val addIconBmp = ToolerWidgetRenderer.renderAddTaskIconBitmap(52, palette)
-                views.setImageViewBitmap(R.id.widget_btn_add_task_icon, addIconBmp)
+                val addIconBmp = ToolerWidgetRenderer.renderAddTaskIconBitmap(160, palette)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_btn_add_task_icon, addIconBmp)
 
                 val secondaryInk = ToolerWidgetRenderer.withAlpha(palette.ink, 175)
 
                 // Empty state icon
-                val emptyIconBmp = ToolerWidgetRenderer.renderTaskEmptyIconBitmap(48, palette)
-                views.setImageViewBitmap(R.id.widget_tasks_empty_icon, emptyIconBmp)
+                val emptyIconBmp = ToolerWidgetRenderer.renderTaskEmptyIconBitmap(160, palette)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_tasks_empty_icon, emptyIconBmp)
                 views.setTextColor(R.id.widget_tasks_empty_text, secondaryInk)
 
                 // Tasks collection
@@ -250,7 +250,12 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
                     R.id.widget_task_sub_5
                 )
 
-                val checkBmp = ToolerWidgetRenderer.renderTaskCheckmarkBitmap(44, false, palette)
+                val checkBmp = ToolerWidgetRenderer.renderTaskCheckmarkBitmap(128, false, palette)
+                val checkIcon = try {
+                    ToolerWidgetRenderer.toCrispPngIcon(checkBmp)
+                } catch (_: Throwable) {
+                    null
+                }
 
                 if (pendingTasks.isEmpty()) {
                     views.setViewVisibility(R.id.widget_tasks_empty, View.VISIBLE)
@@ -265,7 +270,11 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
                         if (i < visibleCount) {
                             val task = pendingTasks[i]
                             views.setViewVisibility(rowIds[i], View.VISIBLE)
-                            views.setImageViewBitmap(checkIds[i], checkBmp)
+                            if (checkIcon != null) {
+                                views.setImageViewIcon(checkIds[i], checkIcon)
+                            } else {
+                                views.setImageViewBitmap(checkIds[i], checkBmp)
+                            }
                             views.setTextViewText(titleIds[i], task.text.ifEmpty { task.notes.take(30) })
                             views.setTextColor(titleIds[i], palette.ink)
 
@@ -309,6 +318,9 @@ class ToolerTasksWidgetProvider : AppWidgetProvider() {
                     }
                 }
 
+                if (checkIcon != null) {
+                    checkBmp.recycle()
+                }
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (e: Throwable) {
                 android.util.Log.e("ToolerTasksWidget", "Error updating tasks widget $appWidgetId: ${e.message}", e)

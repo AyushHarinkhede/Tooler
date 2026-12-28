@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -11,6 +11,9 @@ import '../services/storage_service.dart';
 import '../services/notification_service.dart';
 import '../services/widget_service.dart';
 import '../services/app_update_service.dart';
+import '../widgets_3d/animated_color_palette_slider.dart';
+import '../widgets_3d/donate_support_sheet.dart';
+import '../widgets_3d/tooler_hover_sheet.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/bouncy_tap.dart';
 import '../widgets_3d/tooler_character.dart';
@@ -19,18 +22,16 @@ import '../widgets_3d/app_update_hover_sheet.dart';
 import '../widgets_3d/backup_restore_sheet.dart';
 import 'widget_settings_screen.dart';
 
-class _RestartConfirmationDialog extends StatefulWidget {
+class _RestartHoverSheet extends StatefulWidget {
   final StationeryTheme theme;
 
-  const _RestartConfirmationDialog({required this.theme});
+  const _RestartHoverSheet({required this.theme});
 
   @override
-  State<_RestartConfirmationDialog> createState() =>
-      _RestartConfirmationDialogState();
+  State<_RestartHoverSheet> createState() => _RestartHoverSheetState();
 }
 
-class _RestartConfirmationDialogState
-    extends State<_RestartConfirmationDialog> {
+class _RestartHoverSheetState extends State<_RestartHoverSheet> {
   static const _holdDuration = Duration(seconds: 5);
   Timer? _holdTimer;
   DateTime? _holdStarted;
@@ -39,15 +40,20 @@ class _RestartConfirmationDialogState
 
   void _startHold(PointerDownEvent event) {
     if (_ready || _holdTimer != null) return;
+    HapticFeedback.lightImpact();
     _holdStarted = DateTime.now();
-    _holdTimer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
+    _holdTimer = Timer.periodic(const Duration(milliseconds: 33), (timer) {
       final elapsed = DateTime.now().difference(_holdStarted!);
       final progress = (elapsed.inMilliseconds / _holdDuration.inMilliseconds)
           .clamp(0.0, 1.0);
       if (!mounted) return;
       setState(() {
         _progress = progress;
-        if (progress >= 1) _ready = true;
+        if (progress >= 1) {
+          _ready = true;
+          HapticFeedback.heavyImpact();
+          SoundService().playSpecialClick();
+        }
       });
       if (_ready) timer.cancel();
     });
@@ -69,94 +75,321 @@ class _RestartConfirmationDialogState
   @override
   Widget build(BuildContext context) {
     final theme = widget.theme;
-    return AlertDialog(
-      backgroundColor: theme.cardBg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: theme.border),
+    const danger = Color(0xFFDC2626);
+    final remainingSec =
+        ((1.0 - _progress) * _holdDuration.inSeconds).ceil().clamp(0, 5);
+
+    return ListView(
+      physics: const BouncingScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        12,
+        20,
+        MediaQuery.paddingOf(context).bottom + 24,
       ),
-      title: Text(
-        'Restart to Welcome?',
-        style: GoogleFonts.plusJakartaSans(
-          fontSize: 18,
-          fontWeight: FontWeight.w800,
-          color: theme.text,
-        ),
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Tooler will return to its welcome and setup screens. Your saved tools, notes and settings will remain.',
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 14,
-              height: 1.45,
-              color: theme.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Listener(
-            behavior: HitTestBehavior.opaque,
-            onPointerDown: _startHold,
-            onPointerUp: _endHold,
-            onPointerCancel: _endHold,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: theme.lavenderCard,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: theme.border),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    _ready
-                        ? 'Restart is ready'
-                        : 'Press and hold here for 5 seconds',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: theme.text,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: _progress,
-                      minHeight: 6,
-                      backgroundColor: theme.border,
-                      color: theme.primary,
-                    ),
-                  ),
-                ],
+      children: [
+        Center(
+          child: Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: danger.withValues(alpha: theme.isDark ? 0.18 : 0.11),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: danger.withValues(alpha: 0.40),
+                width: 1.5,
               ),
             ),
+            child: const Icon(
+              Icons.warning_amber_rounded,
+              size: 34,
+              color: danger,
+            ),
           ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text('Cancel', style: TextStyle(color: theme.textSecondary)),
         ),
-        FilledButton(
-          onPressed: _ready ? () => Navigator.of(context).pop(true) : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: theme.primary,
-            foregroundColor: ToolerTokens.onColor(theme.primary),
-            disabledBackgroundColor: theme.border,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: danger.withValues(alpha: theme.isDark ? 0.12 : 0.06),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: danger.withValues(alpha: 0.28)),
           ),
-          child: const Text('Restart'),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.info_outline_rounded, size: 18, color: danger),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Setup will restart from the Welcome screen.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: danger,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Press and hold the gauge below for 5 seconds to unlock Restart. Your saved tools, notes, and data stay safe.',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: theme.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Listener(
+          key: const ValueKey('restart_hold_target'),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: _startHold,
+          onPointerUp: _endHold,
+          onPointerCancel: _endHold,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+            decoration: BoxDecoration(
+              color: _ready
+                  ? const Color(0xFF10B981)
+                      .withValues(alpha: theme.isDark ? 0.14 : 0.08)
+                  : theme.lavenderCard,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: _ready
+                    ? const Color(0xFF10B981).withValues(alpha: 0.45)
+                    : (_progress > 0
+                        ? danger.withValues(alpha: 0.45)
+                        : theme.border),
+                width: 1.3,
+              ),
+            ),
+            child: Column(
+              children: [
+                SizedBox(
+                  key: const ValueKey('restart_half_circle_gauge'),
+                  width: 210,
+                  height: 118,
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      CustomPaint(
+                        size: const Size(210, 118),
+                        painter: _HalfCircleHoldGaugePainter(
+                          progress: _progress,
+                          activeColor:
+                              _ready ? const Color(0xFF10B981) : danger,
+                          innerColor: _ready
+                              ? const Color(0xFF10B981).withValues(alpha: 0.7)
+                              : theme.primary,
+                          trackColor: theme.border,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_ready)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 30,
+                                color: Color(0xFF10B981),
+                              )
+                            else
+                              Text(
+                                '${remainingSec}s',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.0,
+                                  color: _progress > 0 ? danger : theme.text,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _ready ? 'Ready' : 'Hold 5 sec',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _ready
+                                    ? const Color(0xFF10B981)
+                                    : theme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: theme.textSecondary,
+                  side: BorderSide(color: theme.border, width: 1.2),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(
+                  'Cancel',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                key: const ValueKey('restart_confirm_btn'),
+                onPressed:
+                    _ready ? () => Navigator.of(context).pop(true) : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: danger,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: theme.border,
+                  disabledForegroundColor: theme.textSecondary,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(
+                  'Restart',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
+}
+
+/// Dual-arc concentric half-circle gauge matching Tooler's signature Power meter.
+class _HalfCircleHoldGaugePainter extends CustomPainter {
+  final double progress;
+  final Color activeColor;
+  final Color innerColor;
+  final Color trackColor;
+
+  const _HalfCircleHoldGaugePainter({
+    required this.progress,
+    required this.activeColor,
+    required this.innerColor,
+    required this.trackColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height - 10);
+    final outerRadius = math.min(size.width / 2 - 14, size.height - 20);
+    final innerRadius = outerRadius - 17;
+    const startAngle = math.pi;
+    const fullHalfSweep = math.pi;
+
+    final outerTrack = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 11
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: outerRadius),
+      startAngle,
+      fullHalfSweep,
+      false,
+      outerTrack,
+    );
+
+    final clamped = progress.clamp(0.0, 1.0);
+    if (clamped > 0) {
+      final sweep = fullHalfSweep * clamped;
+      final outerActive = Paint()
+        ..color = activeColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 11
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: outerRadius),
+        startAngle,
+        sweep,
+        false,
+        outerActive,
+      );
+
+      final tipAngle = startAngle + sweep;
+      final tip = Offset(
+        center.dx + outerRadius * math.cos(tipAngle),
+        center.dy + outerRadius * math.sin(tipAngle),
+      );
+      canvas.drawCircle(
+          tip, 6.5, Paint()..color = activeColor.withValues(alpha: 0.30));
+      canvas.drawCircle(tip, 3.8, Paint()..color = Colors.white);
+    }
+
+    final innerTrack = Paint()
+      ..color = trackColor.withValues(alpha: 0.6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: innerRadius),
+      startAngle,
+      fullHalfSweep,
+      false,
+      innerTrack,
+    );
+
+    if (clamped > 0) {
+      final innerActive = Paint()
+        ..color = innerColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6.5
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: innerRadius),
+        startAngle,
+        fullHalfSweep * clamped,
+        false,
+        innerActive,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HalfCircleHoldGaugePainter old) =>
+      old.progress != progress ||
+      old.activeColor != activeColor ||
+      old.innerColor != innerColor ||
+      old.trackColor != trackColor;
 }
 
 /// ---------------------------------------------------------------------------
@@ -175,6 +408,8 @@ class SettingsScreen extends StatefulWidget {
   final Function(StationeryThemeMode mode) onThemeChanged;
   final Future<void> Function()? onRestartToWelcome;
   final VoidCallback? onOpenCustomizeHome;
+  final void Function(BuildContext context, StationeryTheme theme)?
+      onOpenHomeLayout;
 
   const SettingsScreen({
     super.key,
@@ -182,6 +417,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onThemeChanged,
     this.onRestartToWelcome,
     this.onOpenCustomizeHome,
+    this.onOpenHomeLayout,
   });
 
   @override
@@ -605,79 +841,87 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _showAboutDialog() {
     SoundService().playSpecialClick();
-    showDialog(
+    final theme = _currentTheme;
+    ToolerHoverSheet.show<void>(
       context: context,
-      builder: (context) {
-        final theme = _currentTheme;
-        return AlertDialog(
-          backgroundColor: theme.cardBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: BorderSide(color: theme.border, width: 1.2),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
+      title: 'About Developer',
+      subtitle: '',
+      tag: 'Info',
+      theme: theme,
+      child: Builder(
+        builder: (sheetCtx) {
+          return ListView(
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              22,
+              14,
+              22,
+              MediaQuery.paddingOf(sheetCtx).bottom + 28,
+            ),
             children: [
-              const SizedBox(height: 10),
-              ToolerCharacter.designing(
-                theme: theme,
-                width: 140,
-                height: 105,
-                animate: true,
+              Center(
+                child: ToolerCharacter.designing(
+                  theme: theme,
+                  width: 148,
+                  height: 112,
+                  animate: true,
+                ),
               ),
               const SizedBox(height: 12),
-              ToolerLogo(
-                height: 40,
-                color: theme.text,
-                accentColor: theme.primary,
+              Center(
+                child: ToolerLogo(
+                  height: 42,
+                  color: theme.text,
+                  accentColor: theme.primary,
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Text(
                 'A clean, aesthetic, minimal multi-utility application offering precision calculators, unit converters, geometric sizers, live compass sensors, and productivity tools with zero clutter.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13,
-                  height: 1.45,
+                  fontSize: 13.5,
+                  height: 1.5,
                   color: theme.textSecondary,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               Container(
                 width: double.infinity,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
                   color: theme.lavenderCard,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: theme.border, width: 1),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: theme.border, width: 1.1),
                 ),
                 child: Column(
                   children: [
                     Text(
                       'Created by',
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
                         color: theme.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       'Ayush Harinkhede',
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 15,
+                        fontSize: 17,
                         fontWeight: FontWeight.w800,
                         color: theme.text,
-                        letterSpacing: -0.2,
+                        letterSpacing: -0.25,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     Text(
                       _updateService.currentVersionName.isEmpty
                           ? 'Tooler Master Edition'
                           : 'v${_updateService.currentVersionName} • Tooler Master Edition',
                       style: GoogleFonts.robotoMono(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: theme.primary,
                       ),
@@ -685,7 +929,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 18),
               Row(
                 key: const ValueKey('about_dev_social_row'),
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -703,7 +947,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       'email client',
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   _buildDevSocialButton(
                     key: const ValueKey('about_dev_github_btn'),
                     iconKind: ToolerSvgKind.brandGithub,
@@ -714,7 +958,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       'GitHub',
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   _buildDevSocialButton(
                     key: const ValueKey('about_dev_linkedin_btn'),
                     iconKind: ToolerSvgKind.brandLinkedin,
@@ -727,7 +971,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       'LinkedIn',
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   _buildDevSocialButton(
                     key: const ValueKey('about_dev_instagram_btn'),
                     iconKind: ToolerSvgKind.brandInstagram,
@@ -742,26 +986,51 @@ class _SettingsScreenState extends State<SettingsScreen>
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                SoundService().playClick();
-                Navigator.pop(context);
-              },
-              child: Text(
-                'Close',
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w700,
-                  color: theme.textSecondary,
+              const SizedBox(height: 18),
+              BouncyTap(
+                key: const ValueKey('about_dev_donate_btn'),
+                onTap: () => DonateSupportSheet.show(sheetCtx, theme: theme),
+                scaleFraction: 0.97,
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+                  decoration: BoxDecoration(
+                    color: theme.primary,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: [
+                      BoxShadow(
+                        color: theme.primary.withValues(alpha: 0.28),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.favorite_rounded,
+                        size: 20,
+                        color: ToolerTokens.onColor(theme.primary),
+                      ),
+                      const SizedBox(width: 9),
+                      Text(
+                        'Donate',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: ToolerTokens.onColor(theme.primary),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -906,9 +1175,14 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _confirmRestartToWelcome() async {
     SoundService().playClick();
-    final confirmed = await showDialog<bool>(
+    final theme = _currentTheme;
+    final confirmed = await ToolerHoverSheet.show<bool>(
       context: context,
-      builder: (_) => _RestartConfirmationDialog(theme: _currentTheme),
+      title: 'Restart',
+      subtitle: '',
+      tag: 'Setup',
+      theme: theme,
+      child: _RestartHoverSheet(theme: theme),
     );
     if (confirmed != true || !mounted) return;
     Navigator.of(context).pop();
@@ -1191,7 +1465,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       const SizedBox(height: 12),
 
                       // Smooth Gliding Animated Color Dots Carousel
-                      _AnimatedColorPaletteSlider(
+                      AnimatedColorPaletteSlider(
                         accents: ToolerAccent.values,
                         selectedAccent: _accent,
                         isMaterialYouActive: _useMaterialYou,
@@ -1265,7 +1539,8 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ),
 
-            if (widget.onOpenCustomizeHome != null) ...[
+            if (widget.onOpenHomeLayout != null ||
+                widget.onOpenCustomizeHome != null) ...[
               const SizedBox(height: 18),
               _buildSectionCard(
                 title: 'Home Layout',
@@ -1273,8 +1548,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                   key: const ValueKey('settings_customize_home_btn'),
                   onTap: () {
                     SoundService().playClick();
-                    Navigator.of(context).pop();
-                    widget.onOpenCustomizeHome?.call();
+                    if (widget.onOpenHomeLayout != null) {
+                      widget.onOpenHomeLayout!(context, _currentTheme);
+                    } else {
+                      Navigator.of(context).pop();
+                      widget.onOpenCustomizeHome?.call();
+                    }
                   },
                   scaleFraction: 0.97,
                   child: Row(
@@ -1327,7 +1606,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
             // 3. Audio, Haptics & Notifications
             _buildSectionCard(
-              title: 'Feedback & Notifications',
+              title: 'Sounds & Alerts',
               child: Column(
                 children: [
                   Row(
@@ -1758,26 +2037,26 @@ class _SettingsScreenState extends State<SettingsScreen>
                           Expanded(
                             child: Row(
                               children: [
-                                Icon(Icons.restart_alt_rounded,
-                                    size: 20, color: theme.primary),
+                                const Icon(Icons.restart_alt_rounded,
+                                    size: 20, color: Colors.red),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    'Restart to Welcome',
+                                    'Restart',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
-                                      color: theme.text,
+                                      color: Colors.red,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          Icon(Icons.chevron_right_rounded,
-                              size: 20, color: theme.textSecondary),
+                          const Icon(Icons.chevron_right_rounded,
+                              size: 20, color: Colors.red),
                         ],
                       ),
                     ),
@@ -1832,281 +2111,3 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 }
 
-/// ---------------------------------------------------------------------------
-/// ANIMATED GLIDING COLOR PALETTE CAROUSEL
-/// - Scroll-driven curved scale, floating arc lift, and horizontal convergence
-/// - Supports smooth touch/mouse slide-to-select & tap-to-glide centering
-/// ---------------------------------------------------------------------------
-class _AnimatedColorPaletteSlider extends StatefulWidget {
-  final List<ToolerAccent> accents;
-  final ToolerAccent selectedAccent;
-  final bool isMaterialYouActive;
-  final StationeryTheme theme;
-  final ValueChanged<ToolerAccent> onAccentSelected;
-
-  const _AnimatedColorPaletteSlider({
-    required this.accents,
-    required this.selectedAccent,
-    required this.isMaterialYouActive,
-    required this.theme,
-    required this.onAccentSelected,
-  });
-
-  @override
-  State<_AnimatedColorPaletteSlider> createState() =>
-      _AnimatedColorPaletteSliderState();
-}
-
-class _AnimatedColorPaletteSliderState
-    extends State<_AnimatedColorPaletteSlider> {
-  late PageController _pageController;
-  int? _programmaticTargetPage;
-
-  @override
-  void initState() {
-    super.initState();
-    final initialIdx = widget.accents
-        .indexOf(widget.selectedAccent)
-        .clamp(0, widget.accents.length - 1);
-    _pageController = PageController(
-      initialPage: initialIdx,
-      viewportFraction: 0.20,
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _AnimatedColorPaletteSlider oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedAccent != widget.selectedAccent &&
-        _programmaticTargetPage == null &&
-        _pageController.hasClients) {
-      final target = widget.accents.indexOf(widget.selectedAccent);
-      final current = _pageController.page?.round();
-      if (target != -1 && current != target) {
-        _animateToIndex(target);
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _animateToIndex(int index) async {
-    _programmaticTargetPage = index;
-    try {
-      await _pageController.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
-      );
-    } finally {
-      if (mounted && _programmaticTargetPage == index) {
-        _programmaticTargetPage = null;
-      }
-    }
-  }
-
-  void _handleDotTap(int index) {
-    final accent = widget.accents[index];
-    if (SoundService().hapticsEnabled) HapticFeedback.selectionClick();
-    widget.onAccentSelected(accent);
-    _animateToIndex(index);
-  }
-
-  void _handlePageChanged(int index) {
-    if (_programmaticTargetPage != null) {
-      if (index == _programmaticTargetPage) {
-        _programmaticTargetPage = null;
-      }
-      return;
-    }
-    final accent = widget.accents[index];
-    if (accent != widget.selectedAccent || widget.isMaterialYouActive) {
-      if (SoundService().hapticsEnabled) HapticFeedback.selectionClick();
-      widget.onAccentSelected(accent);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 76,
-          child: ShaderMask(
-            shaderCallback: (Rect bounds) {
-              return const LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Colors.transparent,
-                  Colors.black,
-                  Colors.black,
-                  Colors.transparent,
-                ],
-                stops: [0.0, 0.08, 0.92, 1.0],
-              ).createShader(bounds);
-            },
-            blendMode: BlendMode.dstIn,
-            child: ScrollConfiguration(
-              behavior: const MaterialScrollBehavior().copyWith(
-                dragDevices: {
-                  PointerDeviceKind.touch,
-                  PointerDeviceKind.mouse,
-                  PointerDeviceKind.trackpad,
-                },
-              ),
-              child: PageView.builder(
-                key: const ValueKey('color_palette_slider'),
-                controller: _pageController,
-                physics: const BouncingScrollPhysics(),
-                onPageChanged: _handlePageChanged,
-                itemCount: widget.accents.length,
-                itemBuilder: (context, index) {
-                  final accent = widget.accents[index];
-                  return AnimatedBuilder(
-                    animation: _pageController,
-                    builder: (context, _) {
-                      double currentPage = widget.accents
-                          .indexOf(widget.selectedAccent)
-                          .clamp(0, widget.accents.length - 1)
-                          .toDouble();
-                      if (_pageController.hasClients &&
-                          _pageController.position.haveDimensions) {
-                        currentPage = _pageController.page ??
-                            _pageController.initialPage.toDouble();
-                      }
-
-                      final double delta = index - currentPage;
-                      final double absDelta = delta.abs();
-                      final double focus =
-                          (1.0 - (absDelta / 2.3)).clamp(0.0, 1.0);
-                      final double smoothFocus =
-                          Curves.easeOutCubic.transform(focus);
-
-                      // Smooth scroll-driven scale, floating arc lift & glide drift
-                      final double scale = 0.80 + (0.34 * smoothFocus);
-                      final double arcOffsetY = -5.5 * smoothFocus;
-                      final double glideOffsetX =
-                          -delta * (1.0 - smoothFocus) * 3.0;
-                      final double opacity = widget.isMaterialYouActive
-                          ? (0.45 + 0.27 * smoothFocus)
-                          : (0.60 + 0.40 * smoothFocus);
-
-                      final bool isSelected = !widget.isMaterialYouActive &&
-                          widget.selectedAccent == accent;
-                      final Color dotColor = accent.swatchColor;
-                      final Color checkColor = ToolerTokens.onColor(dotColor);
-                      final bool isBrightSwatch =
-                          dotColor.computeLuminance() > 0.62;
-
-                      return Transform.translate(
-                        offset: Offset(glideOffsetX, arcOffsetY),
-                        child: Transform.scale(
-                          scale: scale,
-                          child: Opacity(
-                            opacity: opacity.clamp(0.0, 1.0),
-                            child: Center(
-                              child: BouncyTap(
-                                onTap: () => _handleDotTap(index),
-                                scaleFraction: 0.86,
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOutCubic,
-                                  padding:
-                                      EdgeInsets.all(isSelected ? 3.5 : 2.5),
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? widget.theme.primary
-                                          : Colors.transparent,
-                                      width: 2.2,
-                                    ),
-                                  ),
-                                  child: Container(
-                                    width: 34,
-                                    height: 34,
-                                    decoration: BoxDecoration(
-                                      color: dotColor,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: isBrightSwatch
-                                            ? widget.theme.text
-                                                .withValues(alpha: 0.28)
-                                            : (isSelected
-                                                ? (widget.theme.isDark
-                                                    ? Colors.white
-                                                    : widget.theme.cardBg)
-                                                : Colors.white
-                                                    .withValues(alpha: 0.50)),
-                                        width: isSelected ? 1.8 : 1.1,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: dotColor.withValues(
-                                            alpha: isSelected
-                                                ? 0.45
-                                                : (0.16 + 0.16 * smoothFocus),
-                                          ),
-                                          blurRadius: isSelected
-                                              ? 10
-                                              : (3 + 5 * smoothFocus),
-                                          offset:
-                                              Offset(0, 2 + 1.5 * smoothFocus),
-                                        ),
-                                      ],
-                                    ),
-                                    child: AnimatedOpacity(
-                                      opacity: isSelected ? 1.0 : 0.0,
-                                      duration:
-                                          const Duration(milliseconds: 160),
-                                      child: AnimatedScale(
-                                        scale: isSelected ? 1.0 : 0.4,
-                                        duration:
-                                            const Duration(milliseconds: 200),
-                                        curve: Curves.easeOutBack,
-                                        child: Icon(
-                                          Icons.check_rounded,
-                                          size: 16,
-                                          color: checkColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Center(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            width: widget.isMaterialYouActive ? 14 : 26,
-            height: 3.5,
-            decoration: BoxDecoration(
-              color: widget.theme.primary.withValues(
-                alpha: widget.isMaterialYouActive ? 0.22 : 0.65,
-              ),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}

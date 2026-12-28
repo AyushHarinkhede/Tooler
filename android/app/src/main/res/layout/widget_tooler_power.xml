@@ -64,6 +64,7 @@
                 android:textStyle="bold" />
 
             <FrameLayout
+                android:id="@+id/widget_power_status_container"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content">
 
@@ -92,12 +93,14 @@
             </FrameLayout>
         </LinearLayout>
 
-        <!-- Center: Crisp circular ring gauge bitmap + bold percentage -->
+        <!-- Center: High-res concentric half-circle gauge bitmap + percentage nested inside arch -->
         <FrameLayout
-            android:layout_width="76dp"
+            android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:paddingTop="4dp"
+            android:paddingStart="2dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="2dp"
             android:paddingBottom="4dp">
 
             <ImageView
@@ -105,25 +108,27 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_gravity="center"
-                android:contentDescription="Battery Percentage Ring"
+                android:contentDescription="Battery Percentage Gauge"
                 android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/widget_power_percent"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
+                android:layout_gravity="bottom|center_horizontal"
                 android:fontFamily="monospace"
                 android:includeFontPadding="false"
+                android:paddingBottom="6dp"
                 android:singleLine="true"
                 android:text="84%"
                 android:textColor="@color/widget_ink"
-                android:textSize="18sp"
+                android:textSize="20sp"
                 android:textStyle="bold" />
         </FrameLayout>
 
         <!-- Bottom: Temp | Voltage compact pill -->
         <FrameLayout
+            android:id="@+id/widget_power_metrics_container"
             android:layout_width="match_parent"
             android:layout_height="26dp">
 

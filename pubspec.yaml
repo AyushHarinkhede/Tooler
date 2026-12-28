@@ -1,8 +1,10 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.75+43014
+version: 1.0.76+43015
 # Use single plain-text lines keyed by build number for the in-app updater.
+tooler_published_43015: 28 Dec 2026, 03:50 PM IST
+tooler_release_notes_43015: Fixed Android overlay permission flow (limiting Restricted Settings prompt to Android 15+); refined Home pull-to-refresh to a clean icon-and-tick badge; fixed Weather sun SVG clipping; upgraded OCR Scanner with per-word chips, entity detection, and Formatted/Words/Edit tabs; upgraded Color Picker with live Camera2 color sampling; sharpened all 8 Android home screen widgets with high-resolution lossless PNG rendering; refined Clock widget Day/Date aperture windows, sky phases, and counterweight tail cap; reordered Widget Studio with Edit above ratios, independent per-widget App/Device theme toggles, Battery dual-arc half-circle gauge, shortened Add button, and removed placement banner; upgraded Settings Home Layout with drag-and-drop tools, zero row captions, Digital/Analog Home Clock options, and Weather/Steps/Currency toggles; unified Welcome onboarding with single top progress bar, animated palette slider, Sounds & Alerts toggles, and scroll progress ring; converted Restart (red label, dual-arc half-circle 5s hold gauge) and About Developer into popup hover pages; and added a location-synced Donate support page with GitHub Sponsor, Coming soon on Play Store card, rounded-dot QR popup, and installed payment app sync.
 tooler_published_43014: 28 Dec 2026, 06:05 AM IST
 tooler_release_notes_43014: Relative update publish timestamps (just now, min/hour/day/week/month/year ago); Home clock bar remembers your last Currency Converter pair; Weather pill opens in hover sheet with cleaner floating pull-to-refresh pill; 3-step Android 13+ Restricted Settings unlock guide for Floating Calculator overlay; clean 2x4 Widget Studio (pure names with fixed ratios or Free Size, locked fixed ratios on home screen); edge-to-edge resizable Circular Clock with Edit Dial options (Ticks, Dots, 123, Roman I-XII, Day/Date windows at 3 o'clock or 12 & 6, Day/Night Sun/Moon phase); Tally Counter icon cleanup without 2x2 badge; and new live 2x2 Battery widget.
 tooler_published_43013: 27 Dec 2026, 02:18 PM IST

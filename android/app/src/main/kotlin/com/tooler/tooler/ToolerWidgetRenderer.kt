@@ -51,7 +51,56 @@ object ToolerWidgetRenderer {
     const val KEY_CLOCK_WINDOW_POSITION = "clock_window_position"
     const val KEY_CLOCK_SHOW_DAY_NIGHT_PHASE = "clock_show_day_night_phase"
 
+    const val KEY_POWER_SHOW_TEMP = "power_show_temp"
+    const val KEY_POWER_SHOW_VOLTAGE = "power_show_voltage"
+    const val KEY_POWER_SHOW_STATUS = "power_show_status"
+
     const val EXTRA_WIDGET_TOOL_ID = "widget_tool_id"
+
+    fun colorModeKeyFor(widgetRatio: String): String =
+        if (widgetRatio.isBlank()) KEY_COLOR_MODE else "${KEY_COLOR_MODE}_$widgetRatio"
+
+    fun getColorMode(context: Context, widgetRatio: String = ""): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (widgetRatio.isNotBlank()) {
+            val perWidget = prefs.getString(colorModeKeyFor(widgetRatio), null)
+            if (perWidget == "app" || perWidget == "system") return perWidget
+        }
+        val legacy = prefs.getString(KEY_COLOR_MODE, "app") ?: "app"
+        return if (legacy == "system") "system" else "app"
+    }
+
+    fun getPowerShowTemp(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_POWER_SHOW_TEMP, true)
+
+    fun getPowerShowVoltage(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_POWER_SHOW_VOLTAGE, true)
+
+    fun getPowerShowStatus(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_POWER_SHOW_STATUS, true)
+
+    fun toCrispPngIcon(bitmap: Bitmap): android.graphics.drawable.Icon {
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        val bytes = out.toByteArray()
+        return android.graphics.drawable.Icon.createWithData(bytes, 0, bytes.size)
+    }
+
+    fun setCrispImageViewBitmap(
+        views: android.widget.RemoteViews,
+        viewId: Int,
+        bitmap: Bitmap
+    ) {
+        try {
+            views.setImageViewIcon(viewId, toCrispPngIcon(bitmap))
+            bitmap.recycle()
+        } catch (_: Throwable) {
+            views.setImageViewBitmap(viewId, bitmap)
+        }
+    }
 
     fun getClockStyle(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -280,9 +329,9 @@ object ToolerWidgetRenderer {
         }
     }
 
-    fun resolvePalette(context: Context): WidgetPalette {
+    fun resolvePalette(context: Context, widgetRatio: String = ""): WidgetPalette {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val colorMode = prefs.getString(KEY_COLOR_MODE, "app") ?: "app"
+        val colorMode = getColorMode(context, widgetRatio)
         if (colorMode == "system") {
             return getSystemPalette(context)
         }
@@ -1496,30 +1545,95 @@ object ToolerWidgetRenderer {
         rightText: String?
     ) {
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = r * 0.105f
+            textSize = r * 0.112f
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.04f
             color = palette.ink
         }
         val leftW = textPaint.measureText(leftText)
         val rightW = if (rightText != null) textPaint.measureText(rightText) else 0f
-        val padH = r * 0.055f
-        val gap = if (rightText != null) r * 0.075f else 0f
+        val padH = r * 0.062f
+        val gap = if (rightText != null) r * 0.092f else 0f
         val width = leftW + rightW + gap + padH * 2f
-        val height = r * 0.155f
+        val height = r * 0.175f
         val rect = RectF(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f)
-        val corner = r * 0.04f
+        val corner = r * 0.048f
 
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (palette.isDark) Color.parseColor("#1F222C") else palette.cardBg
-            style = Paint.Style.FILL
+        // Outer beveled recessed housing
+        val outerBevel = RectF(rect.left - r * 0.012f, rect.top - r * 0.012f, rect.right + r * 0.012f, rect.bottom + r * 0.012f)
+        canvas.drawRoundRect(
+            outerBevel,
+            corner + r * 0.01f,
+            corner + r * 0.01f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (palette.isDark) Color.argb(120, 255, 255, 255) else Color.argb(75, 0, 0, 0)
+                style = Paint.Style.STROKE
+                strokeWidth = (r * 0.010f).coerceAtLeast(1.2f)
+            }
+        )
+
+        val topFill = if (palette.isDark) Color.parseColor("#181B24") else Color.parseColor("#F5F6FA")
+        val botFill = if (palette.isDark) Color.parseColor("#252936") else palette.cardBg
+        canvas.drawRoundRect(
+            rect,
+            corner,
+            corner,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, rect.top, 0f, rect.bottom, topFill, botFill, Shader.TileMode.CLAMP)
+                style = Paint.Style.FILL
+            }
+        )
+
+        // Subtle tinted panel behind the date number when both Day & Date are shown
+        if (rightText != null) {
+            val divX = rect.left + padH + leftW + gap / 2f
+            val dateBgRect = RectF(divX, rect.top, rect.right, rect.bottom)
+            canvas.save()
+            val clip = Path().apply { addRoundRect(rect, corner, corner, Path.Direction.CW) }
+            canvas.clipPath(clip)
+            canvas.drawRect(
+                dateBgRect,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(palette.primary, if (palette.isDark) 52 else 28)
+                    style = Paint.Style.FILL
+                }
+            )
+            canvas.restore()
+
+            canvas.drawLine(
+                divX,
+                rect.top + height * 0.16f,
+                divX,
+                rect.bottom - height * 0.16f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(palette.border, 220)
+                    strokeWidth = (r * 0.011f).coerceAtLeast(1.1f)
+                }
+            )
         }
-        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.border
-            style = Paint.Style.STROKE
-            strokeWidth = r * 0.012f
-        }
-        canvas.drawRoundRect(rect, corner, corner, fillPaint)
-        canvas.drawRoundRect(rect, corner, corner, strokePaint)
+
+        // Top inner aperture shadow for real watch-window depth
+        canvas.drawLine(
+            rect.left + corner * 0.6f,
+            rect.top + r * 0.008f,
+            rect.right - corner * 0.6f,
+            rect.top + r * 0.008f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (palette.isDark) Color.argb(110, 0, 0, 0) else Color.argb(38, 0, 0, 0)
+                strokeWidth = (r * 0.012f).coerceAtLeast(1.4f)
+            }
+        )
+
+        canvas.drawRoundRect(
+            rect,
+            corner,
+            corner,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = palette.border
+                style = Paint.Style.STROKE
+                strokeWidth = (r * 0.012f).coerceAtLeast(1.3f)
+            }
+        )
 
         val fm = textPaint.fontMetrics
         val baselineY = cy - (fm.ascent + fm.descent) / 2f
@@ -1527,8 +1641,6 @@ object ToolerWidgetRenderer {
         canvas.drawText(leftText, startX, baselineY, textPaint)
 
         if (rightText != null) {
-            val divX = startX + leftW + gap / 2f
-            canvas.drawLine(divX, cy - height * 0.30f, divX, cy + height * 0.30f, strokePaint)
             textPaint.color = palette.primary
             canvas.drawText(rightText, startX + leftW + gap, baselineY, textPaint)
         }
@@ -1542,67 +1654,305 @@ object ToolerWidgetRenderer {
         hourOfDay: Int,
         isDark: Boolean
     ) {
-        val isDaytime = hourOfDay in 6..17
-        val bgColor = when {
-            isDaytime && isDark -> Color.parseColor("#2B2418")
-            isDaytime -> Color.parseColor("#FFF4DB")
-            isDark -> Color.parseColor("#161E34")
-            else -> Color.parseColor("#1E293B")
+        val isDawn = hourOfDay in 5..6
+        val isDusk = hourOfDay in 17..18
+        val isDaytime = hourOfDay in 7..16
+
+        val skyTop: Int
+        val skyBot: Int
+        val rimColor: Int
+        when {
+            isDawn -> {
+                skyTop = Color.parseColor("#3B82F6")
+                skyBot = Color.parseColor("#FDBA74")
+                rimColor = Color.parseColor("#FB923C")
+            }
+            isDaytime -> {
+                skyTop = Color.parseColor("#0284C7")
+                skyBot = Color.parseColor("#BAE6FD")
+                rimColor = Color.parseColor("#38BDF8")
+            }
+            isDusk -> {
+                skyTop = Color.parseColor("#312E81")
+                skyBot = Color.parseColor("#FB7185")
+                rimColor = Color.parseColor("#F472B6")
+            }
+            else -> {
+                skyTop = Color.parseColor("#0B1120")
+                skyBot = Color.parseColor("#1E293B")
+                rimColor = Color.parseColor("#93C5FD")
+            }
         }
-        val rimColor = if (isDaytime) Color.parseColor("#F59E0B") else Color.parseColor("#93C5FD")
 
-        canvas.drawCircle(cx, cy, phaseR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = bgColor
-            style = Paint.Style.FILL
-        })
-        canvas.drawCircle(cx, cy, phaseR, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(165, Color.red(rimColor), Color.green(rimColor), Color.blue(rimColor))
-            style = Paint.Style.STROKE
-            strokeWidth = (phaseR * 0.11f).coerceAtLeast(1.2f)
-        })
-
-        if (isDaytime) {
-            val sunCol = Color.parseColor("#F59E0B")
-            canvas.drawCircle(cx, cy, phaseR * 0.36f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = sunCol
-                style = Paint.Style.FILL
-            })
-            val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = sunCol
+        // Outer metallic bezel highlight
+        canvas.drawCircle(
+            cx,
+            cy,
+            phaseR * 1.09f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (isDark) Color.argb(65, 255, 255, 255) else Color.argb(50, 0, 0, 0)
                 style = Paint.Style.STROKE
-                strokeWidth = (phaseR * 0.14f).coerceAtLeast(1.2f)
+                strokeWidth = (phaseR * 0.08f).coerceAtLeast(1.2f)
+            }
+        )
+
+        val save = canvas.save()
+        val clipPath = Path().apply { addCircle(cx, cy, phaseR, Path.Direction.CW) }
+        canvas.clipPath(clipPath)
+
+        // Smooth sky gradient
+        canvas.drawRect(
+            cx - phaseR,
+            cy - phaseR,
+            cx + phaseR,
+            cy + phaseR,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(cx, cy - phaseR, cx, cy + phaseR, skyTop, skyBot, Shader.TileMode.CLAMP)
+                style = Paint.Style.FILL
+            }
+        )
+
+        if (isDaytime || isDawn || isDusk) {
+            val sunY = if (isDaytime) cy - phaseR * 0.14f else cy + phaseR * 0.18f
+            val sunCol = if (isDaytime) Color.parseColor("#FDE047") else Color.parseColor("#FEF08A")
+            val haloCol = if (isDaytime) Color.parseColor("#F59E0B") else Color.parseColor("#FB923C")
+            // Soft solar halo
+            canvas.drawCircle(
+                cx,
+                sunY,
+                phaseR * 0.62f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.RadialGradient(
+                        cx, sunY, phaseR * 0.62f,
+                        intArrayOf(withAlpha(sunCol, 150), withAlpha(haloCol, 40), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+            val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = withAlpha(sunCol, 225)
+                style = Paint.Style.STROKE
+                strokeWidth = (phaseR * 0.095f).coerceAtLeast(1.1f)
                 strokeCap = Paint.Cap.ROUND
             }
             for (i in 0 until 8) {
                 val a = Math.toRadians((i * 45).toDouble())
                 canvas.drawLine(
-                    cx + (phaseR * 0.50f * cos(a)).toFloat(),
-                    cy + (phaseR * 0.50f * sin(a)).toFloat(),
-                    cx + (phaseR * 0.72f * cos(a)).toFloat(),
-                    cy + (phaseR * 0.72f * sin(a)).toFloat(),
+                    cx + (phaseR * 0.34f * cos(a)).toFloat(),
+                    sunY + (phaseR * 0.34f * sin(a)).toFloat(),
+                    cx + (phaseR * 0.52f * cos(a)).toFloat(),
+                    sunY + (phaseR * 0.52f * sin(a)).toFloat(),
                     rayPaint
                 )
             }
+            canvas.drawCircle(
+                cx,
+                sunY,
+                phaseR * 0.25f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = sunCol
+                    style = Paint.Style.FILL
+                }
+            )
         } else {
-            val save = canvas.save()
-            val clipPath = Path().apply { addCircle(cx, cy, (phaseR - 1f).coerceAtLeast(1f), Path.Direction.CW) }
-            canvas.clipPath(clipPath)
-            canvas.drawCircle(cx - phaseR * 0.08f, cy + phaseR * 0.02f, phaseR * 0.44f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#FDE68A")
-                style = Paint.Style.FILL
-            })
-            canvas.drawCircle(cx + phaseR * 0.14f, cy - phaseR * 0.12f, phaseR * 0.38f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = bgColor
-                style = Paint.Style.FILL
-            })
+            // Soft lunar glow + crescent moon + crisp sparkle stars
+            val moonX = cx - phaseR * 0.08f
+            val moonY = cy - phaseR * 0.06f
+            canvas.drawCircle(
+                moonX,
+                moonY,
+                phaseR * 0.65f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.RadialGradient(
+                        moonX, moonY, phaseR * 0.65f,
+                        intArrayOf(Color.argb(95, 253, 230, 138), Color.TRANSPARENT),
+                        floatArrayOf(0f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+            val moonLayer = canvas.saveLayer(cx - phaseR, cy - phaseR, cx + phaseR, cy + phaseR, null)
+            canvas.drawCircle(
+                moonX,
+                moonY,
+                phaseR * 0.38f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#FEF3C7")
+                    style = Paint.Style.FILL
+                }
+            )
+            canvas.drawCircle(
+                moonX + phaseR * 0.20f,
+                moonY - phaseR * 0.14f,
+                phaseR * 0.32f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+                    style = Paint.Style.FILL
+                }
+            )
+            canvas.restoreToCount(moonLayer)
+
             val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.parseColor("#E0F2FE")
                 style = Paint.Style.FILL
             }
-            canvas.drawCircle(cx + phaseR * 0.38f, cy - phaseR * 0.30f, phaseR * 0.08f, starPaint)
-            canvas.drawCircle(cx + phaseR * 0.48f, cy + phaseR * 0.14f, phaseR * 0.06f, starPaint)
-            canvas.restoreToCount(save)
+            canvas.drawCircle(cx + phaseR * 0.36f, cy - phaseR * 0.36f, phaseR * 0.075f, starPaint)
+            canvas.drawCircle(cx + phaseR * 0.50f, cy - phaseR * 0.04f, phaseR * 0.055f, starPaint)
+            canvas.drawCircle(cx - phaseR * 0.48f, cy - phaseR * 0.34f, phaseR * 0.05f, starPaint)
         }
+
+        // Subtle curved horizon silhouette at bottom of aperture
+        canvas.drawCircle(
+            cx,
+            cy + phaseR * 1.48f,
+            phaseR * 1.04f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = when {
+                    isDaytime -> Color.argb(120, 14, 116, 144)
+                    isDawn || isDusk -> Color.argb(150, 30, 27, 75)
+                    else -> Color.argb(180, 15, 23, 42)
+                }
+                style = Paint.Style.FILL
+            }
+        )
+
+        canvas.restoreToCount(save)
+
+        // Crisp aperture rim
+        canvas.drawCircle(
+            cx,
+            cy,
+            phaseR,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = withAlpha(rimColor, 195)
+                style = Paint.Style.STROKE
+                strokeWidth = (phaseR * 0.095f).coerceAtLeast(1.4f)
+            }
+        )
+    }
+
+    /**
+     * Concentric dual-arc 180-degree semi-circle battery gauge matching Tooler's Power screen:
+     * - Outer bold arc: live battery percentage with glowing tip dot
+     * - Inner thin arc: thermal headroom indicator (cooler = fuller green/teal, warmer = amber/red)
+     */
+    fun renderBatteryHalfArcBitmap(
+        widthPx: Int,
+        heightPx: Int,
+        percent: Int,
+        isCharging: Boolean,
+        tempC: Double,
+        palette: WidgetPalette
+    ): Bitmap {
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val outerStroke = widthPx * 0.072f
+        val innerStroke = widthPx * 0.042f
+        val cx = widthPx / 2f
+        val cy = heightPx - outerStroke * 0.95f
+        val outerR = kotlin.math.min(widthPx / 2f - outerStroke * 0.95f, cy - outerStroke * 0.85f)
+        val innerR = outerR - outerStroke * 1.48f
+
+        val clamped = percent.coerceIn(0, 100)
+        val outerColor = when {
+            isCharging -> Color.parseColor("#10B981")
+            clamped <= 20 -> Color.parseColor("#EF4444")
+            clamped <= 35 -> Color.parseColor("#F59E0B")
+            else -> palette.primary
+        }
+
+        val thermalFrac = if (tempC > 0) {
+            ((50.0 - tempC) / 30.0).coerceIn(0.15, 1.0).toFloat()
+        } else 0.72f
+        val innerColor = when {
+            tempC >= 42.0 -> Color.parseColor("#EF4444")
+            tempC >= 37.0 -> Color.parseColor("#F59E0B")
+            else -> Color.parseColor("#14B8A6")
+        }
+
+        val outerRect = RectF(cx - outerR, cy - outerR, cx + outerR, cy + outerR)
+        val innerRect = RectF(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
+
+        // Outer track
+        canvas.drawArc(
+            outerRect,
+            180f,
+            180f,
+            false,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = palette.bubbleBg
+                style = Paint.Style.STROKE
+                strokeWidth = outerStroke
+                strokeCap = Paint.Cap.ROUND
+            }
+        )
+
+        // Outer active progress arc + glowing tip dot
+        if (clamped > 0) {
+            val sweepDeg = (clamped / 100f) * 180f
+            canvas.drawArc(
+                outerRect,
+                180f,
+                sweepDeg,
+                false,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = outerColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = outerStroke
+                    strokeCap = Paint.Cap.ROUND
+                }
+            )
+            val tipRad = Math.toRadians((180f + sweepDeg).toDouble())
+            val tipX = cx + (outerR * cos(tipRad)).toFloat()
+            val tipY = cy + (outerR * sin(tipRad)).toFloat()
+            canvas.drawCircle(
+                tipX,
+                tipY,
+                outerStroke * 0.68f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(outerColor, 82)
+                    style = Paint.Style.FILL
+                }
+            )
+            canvas.drawCircle(
+                tipX,
+                tipY,
+                outerStroke * 0.36f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    style = Paint.Style.FILL
+                }
+            )
+        }
+
+        // Inner concentric thermal/health track & arc
+        canvas.drawArc(
+            innerRect,
+            180f,
+            180f,
+            false,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = withAlpha(palette.bubbleBg, 155)
+                style = Paint.Style.STROKE
+                strokeWidth = innerStroke
+                strokeCap = Paint.Cap.ROUND
+            }
+        )
+        canvas.drawArc(
+            innerRect,
+            180f,
+            180f * thermalFrac,
+            false,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = innerColor
+                style = Paint.Style.STROKE
+                strokeWidth = innerStroke
+                strokeCap = Paint.Cap.ROUND
+            }
+        )
+
+        return bmp
     }
 
     fun renderBatteryRingBitmap(
@@ -1610,38 +1960,7 @@ object ToolerWidgetRenderer {
         percent: Int,
         isCharging: Boolean,
         palette: WidgetPalette
-    ): Bitmap {
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val stroke = sizePx * 0.11f
-        val rect = RectF(stroke, stroke, sizePx - stroke, sizePx - stroke)
-        val clamped = percent.coerceIn(0, 100)
-        val ringColor = when {
-            isCharging -> Color.parseColor("#10B981")
-            clamped <= 20 -> Color.parseColor("#EF4444")
-            clamped <= 35 -> Color.parseColor("#F59E0B")
-            else -> palette.primary
-        }
-
-        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = palette.bubbleBg
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-        }
-        canvas.drawArc(rect, 0f, 360f, false, trackPaint)
-
-        val sweep = (clamped / 100f) * 360f
-        if (sweep > 0f) {
-            val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ringColor
-                style = Paint.Style.STROKE
-                strokeWidth = stroke
-                strokeCap = Paint.Cap.ROUND
-            }
-            canvas.drawArc(rect, -90f, sweep, false, activePaint)
-        }
-        return bmp
-    }
+    ): Bitmap = renderBatteryHalfArcBitmap(sizePx, (sizePx * 0.62f).toInt().coerceAtLeast(1), percent, isCharging, 31.0, palette)
 
     fun renderClockHandBitmap(
         sizePx: Int,
@@ -1670,10 +1989,17 @@ object ToolerWidgetRenderer {
         val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.primary
             style = Paint.Style.STROKE
-            strokeWidth = sizePx * 0.015f
+            strokeWidth = sizePx * 0.013f
             strokeCap = Paint.Cap.ROUND
         }
-        canvas.drawLine(c, c + sizePx * 0.11f, c, c - sizePx * 0.38f, secPaint)
+        canvas.drawLine(c, c + sizePx * 0.12f, c, c - sizePx * 0.41f, secPaint)
+
+        // Subtle counterweight tail cap
+        val tailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = palette.primary
+            style = Paint.Style.FILL
+        }
+        canvas.drawCircle(c, c + sizePx * 0.095f, sizePx * 0.018f, tailPaint)
 
         val outerCap = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = palette.primary

@@ -22,16 +22,30 @@ class PickedMediaResult {
   });
 }
 
+class OcrTextBlock {
+  final String text;
+  final List<String> lines;
+  final List<String> words;
+
+  const OcrTextBlock({
+    required this.text,
+    this.lines = const [],
+    this.words = const [],
+  });
+}
+
 class OcrResult {
   final bool ok;
   final String text;
   final int blockCount;
+  final List<OcrTextBlock> blocks;
   final String? error;
 
   const OcrResult({
     required this.ok,
     this.text = '',
     this.blockCount = 0,
+    this.blocks = const [],
     this.error,
   });
 }
@@ -202,10 +216,31 @@ class MediaToolsService {
         'bytes': imageBytes,
       });
       if (raw is Map) {
+        final rawBlocks = (raw['blocks'] as List?) ?? const [];
+        final parsedBlocks = <OcrTextBlock>[];
+        for (final entry in rawBlocks) {
+          if (entry is Map) {
+            final blockText = entry['text']?.toString() ?? '';
+            final lines = ((entry['lines'] as List?) ?? const [])
+                .map((e) => e.toString())
+                .where((s) => s.trim().isNotEmpty)
+                .toList();
+            final words = ((entry['words'] as List?) ?? const [])
+                .map((e) => e.toString())
+                .where((s) => s.trim().isNotEmpty)
+                .toList();
+            if (blockText.trim().isNotEmpty) {
+              parsedBlocks.add(
+                OcrTextBlock(text: blockText, lines: lines, words: words),
+              );
+            }
+          }
+        }
         return OcrResult(
           ok: raw['ok'] == true,
           text: raw['text']?.toString() ?? '',
-          blockCount: (raw['blockCount'] as num?)?.toInt() ?? 0,
+          blockCount: (raw['blockCount'] as num?)?.toInt() ?? parsedBlocks.length,
+          blocks: parsedBlocks,
           error: raw['error']?.toString(),
         );
       }

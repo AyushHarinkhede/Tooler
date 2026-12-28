@@ -83,7 +83,7 @@ void main() {
     expect(find.byKey(const ValueKey<String>('clock_toggle_steps')), findsNothing);
 
     final mainScrollable = find.byType(Scrollable).first;
-    final ctaFinder = find.text('Add Clock Widget to Home Screen');
+    final ctaFinder = find.text('Add');
     await tester.scrollUntilVisible(
       ctaFinder,
       250,
@@ -306,15 +306,21 @@ void main() {
     // Position picker hidden until Day or Date window is enabled
     expect(find.byKey(const ValueKey<String>('clock_pos_3oclock_btn')), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey<String>('clock_marker_roman_btn')));
+    final romanBtn = find.byKey(const ValueKey<String>('clock_marker_roman_btn'));
+    await tester.ensureVisible(romanBtn);
+    await tester.tap(romanBtn);
     await tester.pump(const Duration(milliseconds: 100));
     expect(WidgetService().clockDialMarkers, 'roman');
 
-    await tester.tap(find.byKey(const ValueKey<String>('clock_marker_numbers_btn')));
+    final numBtn = find.byKey(const ValueKey<String>('clock_marker_numbers_btn'));
+    await tester.ensureVisible(numBtn);
+    await tester.tap(numBtn);
     await tester.pump(const Duration(milliseconds: 100));
     expect(WidgetService().clockDialMarkers, 'numbers');
 
-    await tester.tap(find.byKey(const ValueKey<String>('clock_marker_dots_btn')));
+    final dotsBtn = find.byKey(const ValueKey<String>('clock_marker_dots_btn'));
+    await tester.ensureVisible(dotsBtn);
+    await tester.tap(dotsBtn);
     await tester.pump(const Duration(milliseconds: 100));
     expect(WidgetService().clockDialMarkers, 'dots');
 
@@ -384,5 +390,23 @@ void main() {
     expect(WidgetService().clockShowDateWindow, isTrue);
     expect(WidgetService().clockWindowPosition, '12_6');
     expect(WidgetService().clockShowDayNightPhase, isTrue);
+
+    await WidgetService().saveConfig(
+      theme: theme,
+      selectedRatio: 'clock',
+      colorMode: 'system',
+      colorModeRatio: 'clock',
+      powerShowTemp: false,
+      powerShowVoltage: true,
+      powerShowStatus: false,
+    );
+    WidgetService().resetForTest();
+    await WidgetService().loadPrefs();
+    expect(WidgetService().colorModeFor('clock'), 'system');
+    expect(WidgetService().colorModeFor('steps'), 'app');
+    expect(WidgetService().colorModeFor('power'), 'app');
+    expect(WidgetService().powerShowTemp, isFalse);
+    expect(WidgetService().powerShowVoltage, isTrue);
+    expect(WidgetService().powerShowStatus, isFalse);
   });
 }

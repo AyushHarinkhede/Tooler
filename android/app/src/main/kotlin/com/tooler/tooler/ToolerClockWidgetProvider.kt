@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -99,7 +98,7 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
         ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_clock)
-                val palette = ToolerWidgetRenderer.resolvePalette(context)
+                val palette = ToolerWidgetRenderer.resolvePalette(context, "clock")
                 val clockStyle = ToolerWidgetRenderer.getClockStyle(context)
                 val clockLaunchPi = ToolerWidgetRenderer.buildLaunchPendingIntent(context, "alarm", 610)
 
@@ -122,18 +121,13 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                             .takeIf { it > 0 } ?: 160
                         val hDp = (if (isLandscape) minH.takeIf { it > 0 } ?: maxH else maxH.takeIf { it > 0 } ?: minH)
                             .takeIf { it > 0 } ?: 160
-                        val targetDp = (kotlin.math.min(wDp, hDp) - 2).coerceAtLeast(80).toFloat()
+                        val targetDp = (kotlin.math.min(wDp, hDp) - 2).coerceAtLeast(96).toFloat()
+                        val displayDensity = context.resources.displayMetrics.density.coerceAtLeast(1f)
+                        val renderPx = (targetDp * displayDensity).roundToInt().coerceIn(640, 1024)
 
-                        // Keep total RemoteViews bitmap parcel well under Android's 1MB Binder limit
-                        val dialSize = 256
-                        val handSize = 144
-                        val dialDensity = ((dialSize / targetDp) * android.util.DisplayMetrics.DENSITY_DEFAULT)
-                            .roundToInt().coerceAtLeast(1)
-                        val handDensity = ((handSize / targetDp) * android.util.DisplayMetrics.DENSITY_DEFAULT)
-                            .roundToInt().coerceAtLeast(1)
-
+                        // Compress crisp high-res vectors to lossless PNG so Binder parcel stays well under 1MB
                         val dialBmp = ToolerWidgetRenderer.renderClockDialBitmap(
-                            sizePx = dialSize,
+                            sizePx = renderPx,
                             palette = palette,
                             dialMarkers = ToolerWidgetRenderer.getClockDialMarkers(context),
                             showDayWindow = ToolerWidgetRenderer.getClockShowDayWindow(context),
@@ -141,21 +135,25 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                             windowPosition = ToolerWidgetRenderer.getClockWindowPosition(context),
                             showDayNightPhase = ToolerWidgetRenderer.getClockShowDayNightPhase(context),
                             calendar = java.util.Calendar.getInstance()
-                        ).apply { density = dialDensity }
+                        )
                         val hourBmp = ToolerWidgetRenderer.renderClockHandBitmap(
-                            handSize, 0.036f, 0.24f, palette.ink
-                        ).apply { density = handDensity }
+                            renderPx, 0.036f, 0.24f, palette.ink
+                        )
                         val minBmp = ToolerWidgetRenderer.renderClockHandBitmap(
-                            handSize, 0.024f, 0.34f, palette.ink
-                        ).apply { density = handDensity }
+                            renderPx, 0.024f, 0.34f, palette.ink
+                        )
                         val secBmp = ToolerWidgetRenderer.renderClockSecondHandBitmap(
-                            handSize, palette
-                        ).apply { density = handDensity }
+                            renderPx, palette
+                        )
 
-                        views.setIcon(R.id.widget_clock_analog_light, "setDial", Icon.createWithBitmap(dialBmp))
-                        views.setIcon(R.id.widget_clock_analog_light, "setHourHand", Icon.createWithBitmap(hourBmp))
-                        views.setIcon(R.id.widget_clock_analog_light, "setMinuteHand", Icon.createWithBitmap(minBmp))
-                        views.setIcon(R.id.widget_clock_analog_light, "setSecondHand", Icon.createWithBitmap(secBmp))
+                        views.setIcon(R.id.widget_clock_analog_light, "setDial", ToolerWidgetRenderer.toCrispPngIcon(dialBmp))
+                        views.setIcon(R.id.widget_clock_analog_light, "setHourHand", ToolerWidgetRenderer.toCrispPngIcon(hourBmp))
+                        views.setIcon(R.id.widget_clock_analog_light, "setMinuteHand", ToolerWidgetRenderer.toCrispPngIcon(minBmp))
+                        views.setIcon(R.id.widget_clock_analog_light, "setSecondHand", ToolerWidgetRenderer.toCrispPngIcon(secBmp))
+                        dialBmp.recycle()
+                        hourBmp.recycle()
+                        minBmp.recycle()
+                        secBmp.recycle()
                     } else {
                         views.setViewVisibility(
                             R.id.widget_clock_analog_light,
@@ -249,9 +247,10 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                         fillColor = pillFill,
                         borderColor = palette.border
                     )
-                    views.setImageViewBitmap(
+                    ToolerWidgetRenderer.setCrispImageViewBitmap(
+                        views,
                         R.id.widget_clock_weather_icon,
-                        ToolerWidgetRenderer.renderWeatherStatusIconBitmap(36, isDay, palette.primary)
+                        ToolerWidgetRenderer.renderWeatherStatusIconBitmap(128, isDay, palette.primary)
                     )
                     views.setTextViewText(R.id.widget_clock_weather_temp, "$tempRound°C")
                     views.setTextColor(R.id.widget_clock_weather_temp, palette.ink)
@@ -296,9 +295,10 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                         fillColor = pillFill,
                         borderColor = palette.border
                     )
-                    views.setImageViewBitmap(
+                    ToolerWidgetRenderer.setCrispImageViewBitmap(
+                        views,
                         R.id.widget_clock_steps_walk_icon,
-                        ToolerWidgetRenderer.renderWalkPillIconBitmap(30)
+                        ToolerWidgetRenderer.renderWalkPillIconBitmap(128)
                     )
                     views.setTextViewText(
                         R.id.widget_clock_steps_count,
@@ -307,9 +307,10 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                     views.setTextColor(R.id.widget_clock_steps_count, palette.ink)
                     views.setTextColor(R.id.widget_clock_steps_dot1, secondaryInk)
 
-                    views.setImageViewBitmap(
+                    ToolerWidgetRenderer.setCrispImageViewBitmap(
+                        views,
                         R.id.widget_clock_steps_dist_icon,
-                        ToolerWidgetRenderer.renderDistancePillIconBitmap(28)
+                        ToolerWidgetRenderer.renderDistancePillIconBitmap(128)
                     )
                     views.setTextViewText(
                         R.id.widget_clock_steps_dist,
@@ -318,9 +319,10 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                     views.setTextColor(R.id.widget_clock_steps_dist, palette.ink)
                     views.setTextColor(R.id.widget_clock_steps_dot2, secondaryInk)
 
-                    views.setImageViewBitmap(
+                    ToolerWidgetRenderer.setCrispImageViewBitmap(
+                        views,
                         R.id.widget_clock_steps_cal_icon,
-                        ToolerWidgetRenderer.renderFlameMetricIconBitmap(28, palette)
+                        ToolerWidgetRenderer.renderFlameMetricIconBitmap(128, palette)
                     )
                     views.setTextViewText(R.id.widget_clock_steps_cal, "$calories kcal")
                     views.setTextColor(R.id.widget_clock_steps_cal, Color.parseColor("#F97316"))

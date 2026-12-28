@@ -47,17 +47,17 @@ class ToolerFavWidgetProvider : AppWidgetProvider() {
         ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_1x1)
-                val palette = ToolerWidgetRenderer.resolvePalette(context)
+                val palette = ToolerWidgetRenderer.resolvePalette(context, "1x1")
                 val favToolId = ToolerWidgetRenderer.getFavoriteToolId(context)
 
-                // Crisp 192x192 Icon-Only 1x1 Squircle (~147 KB, well below Binder 1MB ceiling)
+                // Crisp 480x480 lossless PNG 1x1 Squircle (tiny Binder payload, razor-sharp edges)
                 val iconBmp = ToolerWidgetRenderer.renderToolButtonBitmap(
                     toolId = favToolId,
-                    sizePx = 192,
+                    sizePx = 480,
                     palette = palette,
                     isStandalone1x1 = true
                 )
-                views.setImageViewBitmap(R.id.widget_1x1_icon, iconBmp)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_1x1_icon, iconBmp)
 
                 // Direct Home Screen Floating Hover Overlay Launch
                 views.setOnClickPendingIntent(

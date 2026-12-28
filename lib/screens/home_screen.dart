@@ -20,6 +20,7 @@ import '../utils/calculator_math.dart';
 import '../utils/unit_search_converter.dart';
 import '../widgets_3d/app_update_hover_sheet.dart';
 import '../widgets_3d/customize_home_sheet.dart';
+import '../widgets_3d/tooler_clock_widget_preview.dart';
 import '../widgets_3d/whats_new_sheet.dart';
 import '../widgets_3d/tooler_logo.dart';
 import '../widgets_3d/tooler_svg_icons.dart';
@@ -185,6 +186,7 @@ class _HomeScreenState extends State<HomeScreen>
   Set<String> _hiddenToolIds = <String>{};
   List<String> _pinnedToolIds = <String>[];
   List<String> _recentToolIds = <String>[];
+  HomeClockConfig _homeClockConfig = const HomeClockConfig();
   String? _draggingToolId;
   bool _enableGridSlideAnim = false;
 
@@ -382,6 +384,7 @@ class _HomeScreenState extends State<HomeScreen>
     final hidden = await storage.loadHiddenToolIds();
     final pinned = await storage.loadPinnedToolIds();
     final recent = await storage.loadRecentToolIds();
+    final clockMap = await storage.loadHomeClockConfigMap();
     if (!mounted) return;
     final validIds = _tools.map((t) => t['id'] as String).toSet();
     setState(() {
@@ -391,6 +394,7 @@ class _HomeScreenState extends State<HomeScreen>
       _hiddenToolIds = hidden.where(validIds.contains).toSet();
       _pinnedToolIds = pinned.where(validIds.contains).toList();
       _recentToolIds = recent.where(validIds.contains).toList();
+      _homeClockConfig = HomeClockConfig.fromMap(clockMap);
     });
   }
 
@@ -403,7 +407,7 @@ class _HomeScreenState extends State<HomeScreen>
     unawaited(StorageService().saveRecentToolIds(next));
   }
 
-  void _openCustomizeHomeSheet() {
+  void _openCustomizeHomeSheet({BuildContext? hostContext, StationeryTheme? hostTheme}) {
     SoundService().playClick();
     final entries = _tools
         .map(
@@ -416,8 +420,8 @@ class _HomeScreenState extends State<HomeScreen>
         )
         .toList();
     CustomizeHomeSheet.show(
-      context: context,
-      theme: widget.theme,
+      context: hostContext ?? context,
+      theme: hostTheme ?? widget.theme,
       tools: entries,
       defaultOrder: _defaultToolOrder,
       initialConfig: HomeLayoutConfig(
@@ -425,6 +429,7 @@ class _HomeScreenState extends State<HomeScreen>
         hiddenIds: _hiddenToolIds.toList(),
         pinnedIds: _pinnedToolIds,
         recentIds: _recentToolIds,
+        clockConfig: _homeClockConfig,
       ),
       onChanged: (config) {
         if (!mounted) return;
@@ -433,6 +438,7 @@ class _HomeScreenState extends State<HomeScreen>
           _hiddenToolIds = config.hiddenIds.toSet();
           _pinnedToolIds = config.pinnedIds;
           _recentToolIds = config.recentIds;
+          _homeClockConfig = config.clockConfig;
         });
       },
     );
@@ -649,7 +655,7 @@ class _HomeScreenState extends State<HomeScreen>
         phase: _HomePullRefreshPhase.done,
       );
       _pullRefreshHideTimer?.cancel();
-      _pullRefreshHideTimer = Timer(const Duration(milliseconds: 520), () {
+      _pullRefreshHideTimer = Timer(const Duration(milliseconds: 700), () {
         if (!mounted) return;
         if (_pullRefreshNotifier.value.phase == _HomePullRefreshPhase.done) {
           _pullRefreshNotifier.value = const _HomePullRefreshState();
@@ -3251,6 +3257,10 @@ class _HomeScreenState extends State<HomeScreen>
           onThemeChanged: widget.onThemeChanged,
           onRestartToWelcome: widget.onRestartToWelcome,
           onOpenCustomizeHome: _openCustomizeHomeSheet,
+          onOpenHomeLayout: (hostCtx, hostTheme) => _openCustomizeHomeSheet(
+            hostContext: hostCtx,
+            hostTheme: hostTheme,
+          ),
         ),
       ),
     ).then((_) {
@@ -3259,6 +3269,7 @@ class _HomeScreenState extends State<HomeScreen>
         _syncHomeBackgroundActivity();
         _handleAppUpdateChanged();
         unawaited(_refreshOnlineStatus());
+        unawaited(_loadToolOrder());
         _searchFocusNode.unfocus();
         FocusScope.of(context).unfocus();
       }
@@ -3566,129 +3577,195 @@ class _HomeScreenState extends State<HomeScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1 & 2. Isolated Live Real-Time Clock & Date (zero whole-screen 1Hz rebuilds)
-                    RepaintBoundary(
-                      child: ValueListenableBuilder<DateTime>(
-                        valueListenable: _clockNotifier,
-                        builder: (context, now, _) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      DateFormat('hh:mm').format(now),
-                                      style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 27,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: -1.0,
-                                        color: theme.text,
+                    // 1 & 2. Isolated Live Real-Time Clock & Date (Digital or Analog per Home Layout)
+                    if (_homeClockConfig.style == 'analog') ...[
+                      Row(
+                        children: [
+                          ToolerClockWidgetPreview(
+                            key: const ValueKey<String>('home_analog_clock_dial'),
+                            clockStyle: 'circular',
+                            showDate: false,
+                            showWeather: false,
+                            showSteps: false,
+                            dialMarkers: _homeClockConfig.dialMarkers,
+                            showDayWindow: _homeClockConfig.showDayWindow,
+                            showDateWindow: _homeClockConfig.showDateWindow,
+                            windowPosition: _homeClockConfig.windowPosition,
+                            showDayNightPhase:
+                                _homeClockConfig.showDayNightPhase,
+                            cardBg: theme.cardBg,
+                            bubbleBg: theme.lavenderBubble,
+                            primary: theme.primary,
+                            ink: theme.text,
+                            border: theme.border,
+                            isDark: isDark,
+                            dialSize: 108,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: RepaintBoundary(
+                              child: ValueListenableBuilder<DateTime>(
+                                valueListenable: _clockNotifier,
+                                builder: (context, now, _) {
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        DateFormat('EEEE').format(now),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: theme.text,
+                                        ),
                                       ),
-                                    ),
-                                    Padding(
-                                      padding:
-                                          const EdgeInsets.only(bottom: 2.5),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          AnimatedOpacity(
-                                            duration: const Duration(
-                                                milliseconds: 250),
-                                            opacity:
-                                                now.second % 2 == 0 ? 1.0 : 0.4,
-                                            child: Text(
-                                              ':',
-                                              style: GoogleFonts.jetBrainsMono(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w800,
-                                                color: theme.primary,
-                                              ),
-                                            ),
-                                          ),
-                                          ClipRect(
-                                            child: AnimatedSwitcher(
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        DateFormat('dd MMM yyyy').format(now),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: theme.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else
+                      RepaintBoundary(
+                        child: ValueListenableBuilder<DateTime>(
+                          valueListenable: _clockNotifier,
+                          builder: (context, now, _) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        DateFormat('hh:mm').format(now),
+                                        style: GoogleFonts.jetBrainsMono(
+                                          fontSize: 27,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: -1.0,
+                                          color: theme.text,
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 2.5),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            AnimatedOpacity(
                                               duration: const Duration(
-                                                  milliseconds: 320),
-                                              transitionBuilder:
-                                                  (child, animation) {
-                                                return SlideTransition(
-                                                  position: Tween<Offset>(
-                                                    begin: const Offset(
-                                                        0.0, -0.45),
-                                                    end: Offset.zero,
-                                                  ).animate(CurvedAnimation(
-                                                    parent: animation,
-                                                    curve: Curves.easeOutBack,
-                                                  )),
-                                                  child: FadeTransition(
-                                                    opacity: animation,
-                                                    child: child,
-                                                  ),
-                                                );
-                                              },
+                                                  milliseconds: 250),
+                                              opacity: now.second % 2 == 0
+                                                  ? 1.0
+                                                  : 0.4,
                                               child: Text(
-                                                DateFormat('ss').format(now),
-                                                key: ValueKey<int>(now.second),
-                                                style:
-                                                    GoogleFonts.jetBrainsMono(
-                                                  fontSize: 15.5,
+                                                ':',
+                                                style: GoogleFonts.jetBrainsMono(
+                                                  fontSize: 16,
                                                   fontWeight: FontWeight.w800,
                                                   color: theme.primary,
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Padding(
-                                      padding:
-                                          const EdgeInsets.only(bottom: 4.5),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 5, vertical: 1.5),
-                                        decoration: BoxDecoration(
-                                          color: theme.primary
-                                              .withValues(alpha: 0.12),
-                                          borderRadius:
-                                              BorderRadius.circular(5),
+                                            ClipRect(
+                                              child: AnimatedSwitcher(
+                                                duration: const Duration(
+                                                    milliseconds: 320),
+                                                transitionBuilder:
+                                                    (child, animation) {
+                                                  return SlideTransition(
+                                                    position: Tween<Offset>(
+                                                      begin: const Offset(
+                                                          0.0, -0.45),
+                                                      end: Offset.zero,
+                                                    ).animate(CurvedAnimation(
+                                                      parent: animation,
+                                                      curve: Curves.easeOutBack,
+                                                    )),
+                                                    child: FadeTransition(
+                                                      opacity: animation,
+                                                      child: child,
+                                                    ),
+                                                  );
+                                                },
+                                                child: Text(
+                                                  DateFormat('ss').format(now),
+                                                  key: ValueKey<int>(now.second),
+                                                  style:
+                                                      GoogleFonts.jetBrainsMono(
+                                                    fontSize: 15.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: theme.primary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        child: Text(
-                                          DateFormat('a').format(now),
-                                          style: GoogleFonts.jetBrainsMono(
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                            color: theme.primary,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 4.5),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 5, vertical: 1.5),
+                                          decoration: BoxDecoration(
+                                            color: theme.primary
+                                                .withValues(alpha: 0.12),
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                          ),
+                                          child: Text(
+                                            DateFormat('a').format(now),
+                                            style: GoogleFonts.jetBrainsMono(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: theme.primary,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 3),
+                                const SizedBox(height: 3),
 
-                              // 2. Date, Day & Year
-                              Text(
-                                DateFormat('EEEE • dd MMMM yyyy').format(now),
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.2,
-                                  color: theme.textSecondary,
+                                // 2. Date, Day & Year
+                                Text(
+                                  DateFormat('EEEE • dd MMMM yyyy').format(now),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.2,
+                                    color: theme.textSecondary,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          );
-                        },
+                              ],
+                            );
+                          },
+                        ),
                       ),
-                    ),
+                    if (_homeClockConfig.showWeather) ...[
                     const SizedBox(height: 7),
 
                     // 3. Live Weather, Location & AQI Pill Row
@@ -3797,6 +3874,8 @@ class _HomeScreenState extends State<HomeScreen>
                         );
                       },
                     ),
+                    ],
+                    if (_homeClockConfig.showSteps) ...[
                     const SizedBox(height: 5),
 
                     // 4. Isolated Live Steps, Distance & Calories Pill Row (Synced with Real Pedometer Sensor)
@@ -3808,6 +3887,7 @@ class _HomeScreenState extends State<HomeScreen>
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: BouncyTap(
+                              key: const ValueKey<String>('home_steps_pill'),
                               onTap: () {
                                 SoundService().playTap();
                                 final stepTool = _tools.firstWhere(
@@ -3910,6 +3990,8 @@ class _HomeScreenState extends State<HomeScreen>
                         },
                       ),
                     ),
+                    ],
+                    if (_homeClockConfig.showCurrency) ...[
                     const SizedBox(height: 5),
 
                     // 5. Live Currency Value Pill Row (Synced with last Currency Converter pair & pull-to-refresh)
@@ -3989,6 +4071,7 @@ class _HomeScreenState extends State<HomeScreen>
                         );
                       },
                     ),
+                    ],
                   ],
                 ),
               ),
@@ -4762,9 +4845,9 @@ class _HomePullRefreshState {
   });
 }
 
-/// Sleek top floating pill indicator for HomeScreen pull-to-refresh.
-/// Shows progressive radial pull arc -> Release haptic state -> spinning
-/// dual-arc refresh state -> emerald Updated check, keeping clock pills clean.
+/// Sleek circular floating pull-to-refresh indicator for HomeScreen.
+/// Text-free: progressive radial pull arc -> glowing armed ring -> smooth
+/// rotating dual-arc loader -> spring-animated emerald checkmark tick.
 class _HomePullRefreshPill extends StatefulWidget {
   final _HomePullRefreshState state;
   final StationeryTheme theme;
@@ -4787,7 +4870,7 @@ class _HomePullRefreshPillState extends State<_HomePullRefreshPill>
     super.initState();
     _spinController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 880),
+      duration: const Duration(milliseconds: 820),
     );
     _syncSpinner();
   }
@@ -4830,44 +4913,43 @@ class _HomePullRefreshPillState extends State<_HomePullRefreshPill>
 
     const Color successColor = Color(0xFF10B981);
     final Color accentColor = isDone ? successColor : theme.primary;
+    final Color bgColor = isDone
+        ? (isDark ? const Color(0xFF0E2A22) : const Color(0xFFECFDF5))
+        : theme.cardBg.withValues(alpha: isDark ? 0.97 : 0.99);
     final Color borderColor = (isDone || isArmed || isRefreshing)
-        ? accentColor.withValues(alpha: isDark ? 0.58 : 0.48)
-        : theme.border.withValues(alpha: isDark ? 0.85 : 0.90);
+        ? accentColor.withValues(alpha: isDark ? 0.72 : 0.62)
+        : theme.border.withValues(alpha: isDark ? 0.88 : 0.92);
 
     final double visibilityOpacity = !visible
         ? 0.0
         : (phase == _HomePullRefreshPhase.pulling
-            ? (0.25 + 0.75 * state.progress).clamp(0.0, 1.0)
+            ? (0.28 + 0.72 * state.progress).clamp(0.0, 1.0)
             : 1.0);
     final double scale = !visible
-        ? 0.76
-        : (phase == _HomePullRefreshPhase.pulling
-            ? (0.86 + 0.14 * state.progress)
-            : 1.0);
+        ? 0.68
+        : (isArmed
+            ? 1.08
+            : (isDone
+                ? 1.06
+                : (phase == _HomePullRefreshPhase.pulling
+                    ? (0.82 + 0.18 * state.progress)
+                    : 1.0)));
     final double translateY = !visible
-        ? -14.0
+        ? -18.0
         : (phase == _HomePullRefreshPhase.pulling
-            ? (-10.0 * (1.0 - state.progress))
+            ? (-12.0 * (1.0 - state.progress))
             : 0.0);
-
-    final String label = switch (phase) {
-      _HomePullRefreshPhase.idle => '',
-      _HomePullRefreshPhase.pulling => 'Pull to refresh',
-      _HomePullRefreshPhase.armed => 'Release to refresh',
-      _HomePullRefreshPhase.refreshing => 'Refreshing...',
-      _HomePullRefreshPhase.done => 'Updated',
-    };
 
     return AnimatedSlide(
       duration: phase == _HomePullRefreshPhase.pulling
           ? Duration.zero
-          : const Duration(milliseconds: 220),
+          : const Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
-      offset: Offset(0, translateY / 34.0),
+      offset: Offset(0, translateY / 42.0),
       child: AnimatedScale(
         duration: phase == _HomePullRefreshPhase.pulling
             ? Duration.zero
-            : const Duration(milliseconds: 220),
+            : const Duration(milliseconds: 240),
         curve: Curves.easeOutBack,
         scale: scale,
         child: AnimatedOpacity(
@@ -4875,110 +4957,96 @@ class _HomePullRefreshPillState extends State<_HomePullRefreshPill>
               ? Duration.zero
               : const Duration(milliseconds: 180),
           opacity: visibilityOpacity,
-          child: Container(
+          child: AnimatedContainer(
             key: const ValueKey<String>('home_refresh_pill'),
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            duration: const Duration(milliseconds: 220),
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
-              color: theme.cardBg.withValues(alpha: isDark ? 0.96 : 0.98),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: borderColor, width: 1.2),
+              color: bgColor,
+              shape: BoxShape.circle,
+              border: Border.all(color: borderColor, width: 1.4),
               boxShadow: [
                 BoxShadow(
                   color: (isDone || isArmed || isRefreshing)
-                      ? accentColor.withValues(alpha: isDark ? 0.24 : 0.16)
-                      : Colors.black.withValues(alpha: isDark ? 0.34 : 0.09),
-                  blurRadius: (isArmed || isRefreshing) ? 14 : 10,
-                  offset: const Offset(0, 4),
+                      ? accentColor.withValues(alpha: isDark ? 0.34 : 0.24)
+                      : Colors.black.withValues(alpha: isDark ? 0.38 : 0.11),
+                  blurRadius: (isDone || isArmed || isRefreshing) ? 16 : 12,
+                  spreadRadius: isDone ? 1.5 : 0.0,
+                  offset: const Offset(0, 5),
                 ),
               ],
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: RepaintBoundary(
-                    child: isRefreshing
-                        ? AnimatedBuilder(
-                            animation: _spinController,
-                            builder: (context, _) {
-                              return CustomPaint(
-                                painter: _PullRefreshRingPainter(
-                                  progress: 0.72,
-                                  rotation: _spinController.value * math.pi * 2.0,
-                                  color: accentColor,
-                                  trackColor:
-                                      theme.border.withValues(alpha: 0.45),
-                                  isSpinning: true,
-                                ),
-                              );
-                            },
-                          )
-                        : Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              CustomPaint(
-                                size: const Size(18, 18),
-                                painter: _PullRefreshRingPainter(
-                                  progress: isDone
-                                      ? 1.0
-                                      : state.progress.clamp(0.0, 1.0),
-                                  rotation: -math.pi / 2.0,
-                                  color: accentColor,
-                                  trackColor:
-                                      theme.border.withValues(alpha: 0.45),
-                                  isSpinning: false,
-                                ),
-                              ),
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 180),
-                                child: isDone
-                                    ? const Icon(
-                                        Icons.check_rounded,
-                                        key: ValueKey<String>('done_icon'),
-                                        size: 11.5,
-                                        color: successColor,
-                                      )
-                                    : Transform.rotate(
-                                        key: const ValueKey<String>('pull_icon'),
-                                        angle: isArmed
-                                            ? math.pi
-                                            : (state.progress * math.pi * 0.85),
-                                        child: Icon(
-                                          Icons.arrow_downward_rounded,
-                                          size: 10.5,
-                                          color: isArmed
-                                              ? accentColor
-                                              : theme.textSecondary,
-                                        ),
-                                      ),
-                              ),
-                            ],
+            alignment: Alignment.center,
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: RepaintBoundary(
+                child: isRefreshing
+                    ? AnimatedBuilder(
+                        animation: _spinController,
+                        builder: (context, _) {
+                          return CustomPaint(
+                            painter: _PullRefreshRingPainter(
+                              progress: 0.68,
+                              rotation: _spinController.value * math.pi * 2.0,
+                              color: accentColor,
+                              trackColor: theme.border.withValues(alpha: 0.42),
+                              isSpinning: true,
+                            ),
+                          );
+                        },
+                      )
+                    : Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CustomPaint(
+                            size: const Size(24, 24),
+                            painter: _PullRefreshRingPainter(
+                              progress: isDone
+                                  ? 1.0
+                                  : state.progress.clamp(0.0, 1.0),
+                              rotation: -math.pi / 2.0,
+                              color: accentColor,
+                              trackColor: isDone
+                                  ? successColor.withValues(alpha: 0.25)
+                                  : theme.border.withValues(alpha: 0.42),
+                              isSpinning: false,
+                            ),
                           ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
-                  child: Text(
-                    label,
-                    key: ValueKey<String>(label),
-                    maxLines: 1,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.1,
-                      color: isDone
-                          ? successColor
-                          : (isArmed || isRefreshing
-                              ? theme.text
-                              : theme.textSecondary),
-                    ),
-                  ),
-                ),
-              ],
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            transitionBuilder: (child, anim) => ScaleTransition(
+                              scale: CurvedAnimation(
+                                parent: anim,
+                                curve: Curves.easeOutBack,
+                              ),
+                              child: FadeTransition(opacity: anim, child: child),
+                            ),
+                            child: isDone
+                                ? const Icon(
+                                    Icons.check_rounded,
+                                    key: ValueKey<String>('done_icon'),
+                                    size: 16,
+                                    color: successColor,
+                                  )
+                                : Transform.rotate(
+                                    key: const ValueKey<String>('pull_icon'),
+                                    angle: isArmed
+                                        ? math.pi
+                                        : (state.progress * math.pi * 0.9),
+                                    child: Icon(
+                                      Icons.arrow_downward_rounded,
+                                      size: 13.5,
+                                      color: isArmed
+                                          ? accentColor
+                                          : theme.textSecondary,
+                                    ),
+                                  ),
+                          ),
+                        ],
+                      ),
+              ),
             ),
           ),
         ),
@@ -5005,8 +5073,8 @@ class _PullRefreshRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width / 2, size.height / 2);
-    final double radius = math.min(size.width, size.height) / 2 - 1.6;
-    const double strokeWidth = 2.2;
+    final double radius = math.min(size.width, size.height) / 2 - 1.8;
+    const double strokeWidth = 2.6;
 
     final trackPaint = Paint()
       ..color = trackColor
@@ -5017,7 +5085,7 @@ class _PullRefreshRingPainter extends CustomPainter {
     if (progress <= 0.01) return;
 
     final Rect rect = Rect.fromCircle(center: center, radius: radius);
-    final double sweep = (isSpinning ? 0.62 : progress.clamp(0.0, 1.0)) *
+    final double sweep = (isSpinning ? 0.68 : progress.clamp(0.0, 1.0)) *
         math.pi *
         2.0;
 
@@ -5032,7 +5100,7 @@ class _PullRefreshRingPainter extends CustomPainter {
         startAngle: 0.0,
         endAngle: math.pi * 2.0,
         colors: [
-          color.withValues(alpha: 0.15),
+          color.withValues(alpha: 0.12),
           color,
         ],
         transform: GradientRotation(rotation),

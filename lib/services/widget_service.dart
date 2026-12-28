@@ -75,7 +75,29 @@ class WidgetService {
   static const String _keyClockWindowPosition = 'tooler_widget_clock_window_position'; // '3oclock' or '12_6'
   static const String _keyClockShowDayNightPhase = 'tooler_widget_clock_show_day_night_phase';
 
+  static const List<String> allRatios = [
+    '4x1',
+    'tasks',
+    'steps',
+    '2x2',
+    'clock',
+    '1x1',
+    'weather',
+    'power',
+  ];
+
+  static String _colorModeKeyFor(String ratio) =>
+      'tooler_widget_color_mode_${ratio.trim().toLowerCase()}';
+
+  // Battery Home Screen Widget preferences
+  static const String _keyPowerShowTemp = 'tooler_widget_power_show_temp';
+  static const String _keyPowerShowVoltage = 'tooler_widget_power_show_voltage';
+  static const String _keyPowerShowStatus = 'tooler_widget_power_show_status';
+
   String _colorMode = 'app';
+  final Map<String, String> _colorModes = {
+    for (final r in allRatios) r: 'app',
+  };
   String _favToolId = 'calc';
   String _selectedRatio = '4x1';
   int? _counterId;
@@ -91,8 +113,14 @@ class WidgetService {
   bool _clockShowDateWindow = false;
   String _clockWindowPosition = '3oclock';
   bool _clockShowDayNightPhase = false;
+  bool _powerShowTemp = true;
+  bool _powerShowVoltage = true;
+  bool _powerShowStatus = true;
 
-  String get colorMode => _colorMode;
+  String colorModeFor(String ratio) =>
+      _colorModes[ratio.trim().toLowerCase()] ?? _colorMode;
+  Map<String, String> get colorModes => Map<String, String>.unmodifiable(_colorModes);
+  String get colorMode => colorModeFor(_selectedRatio);
   String get favToolId => _favToolId;
   String get selectedRatio => _selectedRatio;
   int? get counterId => _counterId;
@@ -108,6 +136,9 @@ class WidgetService {
   bool get clockShowDateWindow => _clockShowDateWindow;
   String get clockWindowPosition => _clockWindowPosition;
   bool get clockShowDayNightPhase => _clockShowDayNightPhase;
+  bool get powerShowTemp => _powerShowTemp;
+  bool get powerShowVoltage => _powerShowVoltage;
+  bool get powerShowStatus => _powerShowStatus;
 
   void Function(String toolId)? _onLaunchCallback;
 
@@ -149,7 +180,16 @@ class WidgetService {
   Future<void> loadPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      _colorMode = prefs.getString(_keyColorMode) ?? 'app';
+      final legacyMode = prefs.getString(_keyColorMode) ?? 'app';
+      _colorMode = (legacyMode == 'system') ? 'system' : 'app';
+      for (final ratio in allRatios) {
+        final raw = prefs.getString(_colorModeKeyFor(ratio));
+        if (raw == 'app' || raw == 'system') {
+          _colorModes[ratio] = raw ?? _colorMode;
+        } else {
+          _colorModes[ratio] = _colorMode;
+        }
+      }
       _favToolId = prefs.getString(_keyFavToolId) ?? 'calc';
       _selectedRatio = prefs.getString(_keySelectedRatio) ?? '4x1';
       _counterId = prefs.getInt(_keyCounterId);
@@ -170,12 +210,18 @@ class WidgetService {
       final winPos = prefs.getString(_keyClockWindowPosition) ?? '3oclock';
       _clockWindowPosition = (winPos == '12_6') ? '12_6' : '3oclock';
       _clockShowDayNightPhase = prefs.getBool(_keyClockShowDayNightPhase) ?? false;
+      _powerShowTemp = prefs.getBool(_keyPowerShowTemp) ?? true;
+      _powerShowVoltage = prefs.getBool(_keyPowerShowVoltage) ?? true;
+      _powerShowStatus = prefs.getBool(_keyPowerShowStatus) ?? true;
     } catch (_) {}
   }
 
   @visibleForTesting
   void resetForTest() {
     _colorMode = 'app';
+    for (final ratio in allRatios) {
+      _colorModes[ratio] = 'app';
+    }
     _favToolId = 'calc';
     _selectedRatio = '4x1';
     _counterId = null;
@@ -191,6 +237,9 @@ class WidgetService {
     _clockShowDateWindow = false;
     _clockWindowPosition = '3oclock';
     _clockShowDayNightPhase = false;
+    _powerShowTemp = true;
+    _powerShowVoltage = true;
+    _powerShowStatus = true;
   }
 
   Future<void> syncCounterToNative({
@@ -219,6 +268,8 @@ class WidgetService {
   Future<void> saveConfig({
     required StationeryTheme theme,
     String? colorMode,
+    String? colorModeRatio,
+    Map<String, String>? colorModes,
     String? favToolId,
     String? selectedRatio,
     String? clockStyle,
@@ -230,10 +281,25 @@ class WidgetService {
     bool? clockShowDateWindow,
     String? clockWindowPosition,
     bool? clockShowDayNightPhase,
+    bool? powerShowTemp,
+    bool? powerShowVoltage,
+    bool? powerShowStatus,
   }) async {
-    if (colorMode != null) _colorMode = colorMode;
-    if (favToolId != null) _favToolId = favToolId;
     if (selectedRatio != null) _selectedRatio = selectedRatio;
+    if (colorModes != null) {
+      colorModes.forEach((ratio, mode) {
+        if (mode == 'app' || mode == 'system') {
+          _colorModes[ratio.trim().toLowerCase()] = mode;
+        }
+      });
+    }
+    if (colorMode != null && (colorMode == 'app' || colorMode == 'system')) {
+      final target = (colorModeRatio ?? selectedRatio ?? _selectedRatio)
+          .trim()
+          .toLowerCase();
+      _colorModes[target] = colorMode;
+    }
+    if (favToolId != null) _favToolId = favToolId;
     if (clockStyle != null) {
       _clockStyle = (clockStyle == 'digital') ? 'digital' : 'circular';
     }
@@ -252,10 +318,19 @@ class WidgetService {
     if (clockShowDayNightPhase != null) {
       _clockShowDayNightPhase = clockShowDayNightPhase;
     }
+    if (powerShowTemp != null) _powerShowTemp = powerShowTemp;
+    if (powerShowVoltage != null) _powerShowVoltage = powerShowVoltage;
+    if (powerShowStatus != null) _powerShowStatus = powerShowStatus;
 
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_keyColorMode, _colorMode);
+      for (final ratio in allRatios) {
+        await prefs.setString(
+          _colorModeKeyFor(ratio),
+          _colorModes[ratio] ?? _colorMode,
+        );
+      }
       await prefs.setString(_keyFavToolId, _favToolId);
       await prefs.setString(_keySelectedRatio, _selectedRatio);
       await prefs.setString(_keyClockStyle, _clockStyle);
@@ -267,6 +342,9 @@ class WidgetService {
       await prefs.setBool(_keyClockShowDateWindow, _clockShowDateWindow);
       await prefs.setString(_keyClockWindowPosition, _clockWindowPosition);
       await prefs.setBool(_keyClockShowDayNightPhase, _clockShowDayNightPhase);
+      await prefs.setBool(_keyPowerShowTemp, _powerShowTemp);
+      await prefs.setBool(_keyPowerShowVoltage, _powerShowVoltage);
+      await prefs.setBool(_keyPowerShowStatus, _powerShowStatus);
     } catch (_) {}
 
     await syncToNative(theme);
@@ -276,7 +354,8 @@ class WidgetService {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('saveAndRefreshWidgets', {
-        'colorMode': _colorMode,
+        'colorMode': colorModeFor(_selectedRatio),
+        'widgetColorModes': _colorModes,
         'favToolId': _favToolId,
         'counterId': _counterId ?? 0,
         'counterName': _counterName,
@@ -291,6 +370,9 @@ class WidgetService {
         'clockShowDateWindow': _clockShowDateWindow,
         'clockWindowPosition': _clockWindowPosition,
         'clockShowDayNightPhase': _clockShowDayNightPhase,
+        'powerShowTemp': _powerShowTemp,
+        'powerShowVoltage': _powerShowVoltage,
+        'powerShowStatus': _powerShowStatus,
         'appCardBg': theme.cardBg.toARGB32(),
         'appBubble': theme.lavenderBubble.toARGB32(),
         'appPrimary': theme.primary.toARGB32(),

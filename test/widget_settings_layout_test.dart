@@ -58,7 +58,7 @@ void main() {
           final target = find.text(label);
           if (target.evaluate().isEmpty) {
             await tester.scrollUntilVisible(
-              target.last,
+              target,
               140,
               scrollable: mainScrollable,
             );
@@ -86,10 +86,48 @@ void main() {
           findsOneWidget,
         );
 
+        // Confirm Edit card appears ABOVE Widget Ratio & Type in the same frame
+        final editBatteryFinder = find.text('Edit Battery');
+        final ratioTitleFinder = find.text('Widget Ratio & Type');
+        await scrollToTop();
+        await tester.scrollUntilVisible(editBatteryFinder, 140, scrollable: mainScrollable);
+        await Scrollable.ensureVisible(tester.element(editBatteryFinder), alignment: 0.05);
+        await tester.pumpAndSettle();
+        if (ratioTitleFinder.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(ratioTitleFinder, 140, scrollable: mainScrollable);
+          await tester.pumpAndSettle();
+        }
+        expect(
+          tester.getTopLeft(editBatteryFinder).dy,
+          lessThan(tester.getTopLeft(ratioTitleFinder).dy),
+        );
+
+        // Toggle Battery visibility switches cleanly
+        for (final keyStr in const [
+          'power_toggle_status',
+          'power_toggle_temp',
+          'power_toggle_voltage',
+        ]) {
+          final sw = find.byKey(ValueKey<String>(keyStr));
+          await scrollToTop();
+          await tester.scrollUntilVisible(sw, 140, scrollable: mainScrollable);
+          await tester.tap(sw);
+          await tester.pump(const Duration(milliseconds: 120));
+        }
+        expect(WidgetService().powerShowStatus, isFalse);
+        expect(WidgetService().powerShowTemp, isFalse);
+        expect(WidgetService().powerShowVoltage, isFalse);
+
         // Verify pure ratio / Free Size subtitles and zero removed captions
+        await scrollToTop();
+        await tester.scrollUntilVisible(
+          ratioTitleFinder,
+          140,
+          scrollable: mainScrollable,
+        );
         final freeSizeFinder = find.text('Free Size');
         await tester.scrollUntilVisible(
-          freeSizeFinder.first,
+          find.text('Clock').last,
           140,
           scrollable: mainScrollable,
         );
@@ -107,9 +145,10 @@ void main() {
         expect(find.byIcon(Icons.exposure_plus_1_rounded), findsNothing);
         expect(find.text('2×2'), findsNWidgets(2)); // Only selector subtitles (Tally & Battery)
 
-        // Toggle Device System color mode while viewing Steps to verify contrast & layout
+        // Toggle Device Theme for Steps only and verify Clock stays on App Theme
         await tapTile('Steps');
-        final sysChoice = find.text('Device System');
+        final sysChoice = find.text('Device Theme');
+        await scrollToTop();
         await tester.scrollUntilVisible(
           sysChoice,
           140,
@@ -122,6 +161,8 @@ void main() {
         await tester.pump();
         await tester.tap(sysChoice);
         await tester.pump(const Duration(milliseconds: 200));
+        expect(WidgetService().colorModeFor('steps'), 'system');
+        expect(WidgetService().colorModeFor('clock'), 'app');
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());
