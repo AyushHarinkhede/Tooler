@@ -16,6 +16,8 @@ import 'package:tooler/services/storage_service.dart';
 import 'package:tooler/services/weather_telemetry_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
 import 'package:tooler/utils/calculator_math.dart';
+import 'package:tooler/widgets_3d/customize_home_sheet.dart';
+import 'package:tooler/widgets_3d/tooler_clock_widget_preview.dart';
 import 'package:tooler/widgets_3d/tooler_hover_sheet.dart';
 import 'package:tooler/widgets_3d/tooler_svg_icons.dart';
 
@@ -822,17 +824,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
 
-    // While armed at the top, pill shows Release to refresh
+    // While armed at the top, indicator is visible with zero text labels
     expect(find.byKey(const ValueKey<String>('home_refresh_pill')), findsOneWidget);
-    expect(find.text('Release to refresh'), findsOneWidget);
+    expect(find.text('Pull to refresh'), findsNothing);
+    expect(find.text('Release to refresh'), findsNothing);
 
     await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
 
-    // While actively fetching, top pill shows Refreshing... and clock pills have zero mini spinners
+    // While actively fetching, indicator spins cleanly with zero words and no pill spinners
     expect(CurrencyRateService().isFetching, isTrue);
-    expect(find.text('Refreshing...'), findsOneWidget);
+    expect(find.text('Refreshing...'), findsNothing);
+    expect(find.text('Updated'), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey<String>('home_weather_pill')),
@@ -849,13 +853,96 @@ void main() {
     );
 
     fetchCompleter.complete({'USD': 1.0, 'INR': 87.25});
-    for (int i = 0; i < 15 && find.text('Updated').evaluate().isEmpty; i++) {
+    for (int i = 0; i < 15 && find.byKey(const ValueKey<String>('done_icon')).evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 80));
     }
-    expect(find.text('Updated'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('done_icon')), findsOneWidget);
+    expect(find.text('Updated'), findsNothing);
     expect(find.text('\$1 = ₹87.25'), findsOneWidget);
 
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 850));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  testWidgets(
+      'Home Layout sheet supports drag handles, removes captions, switches Digital/Analog, and toggles HomeScreen hero pills',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await StorageService().saveHomeClockConfigMap({
+      'style': 'analog',
+      'showWeather': false,
+      'showSteps': true,
+      'showCurrency': false,
+      'dialMarkers': 'roman',
+      'showDayWindow': true,
+      'showDateWindow': true,
+      'windowPosition': '3oclock',
+      'showDayNightPhase': true,
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Weather and Currency pills hidden, Steps pill kept, Analog dial rendered
+    expect(find.byKey(const ValueKey<String>('home_weather_pill')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('home_currency_pill')), findsNothing);
+    expect(find.byKey(const ValueKey<String>('home_steps_pill')), findsOneWidget);
+    expect(find.byType(ToolerClockWidgetPreview), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CustomizeHomeSheet(
+            theme: darkTheme,
+            tools: const [
+              HomeToolEntry(
+                id: 'calc',
+                title: 'Calculator',
+                iconType: 'calc',
+                category: 'Calculate',
+              ),
+              HomeToolEntry(
+                id: 'notes',
+                title: 'Notes',
+                iconType: 'notes',
+                category: 'Organize',
+              ),
+            ],
+            initialConfig: const HomeLayoutConfig(
+              order: ['calc', 'notes'],
+              hiddenIds: [],
+              pinnedIds: [],
+              recentIds: [],
+              clockConfig: HomeClockConfig(style: 'analog'),
+            ),
+            defaultOrder: const ['calc', 'notes'],
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.byKey(const ValueKey('home_clock_analog_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home_clock_analog_panel')), findsOneWidget);
+    expect(find.byKey(const ValueKey('drag_handle_calc')), findsOneWidget);
+    expect(find.byKey(const ValueKey('drag_handle_notes')), findsOneWidget);
+    // Row category captions removed
+    expect(find.text('Calculate'), findsNothing);
+    expect(find.text('Organize'), findsNothing);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     PedometerSensorService().dispose();

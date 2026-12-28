@@ -61,7 +61,7 @@ class ToolerStepWidgetProvider : AppWidgetProvider() {
         ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_step)
-                val palette = ToolerWidgetRenderer.resolvePalette(context)
+                val palette = ToolerWidgetRenderer.resolvePalette(context, "steps")
 
                 // Step telemetry from live service or persisted storage (after rollover guard)
                 ToolerStepService.loadPersistedIntoMemory(context)
@@ -105,9 +105,9 @@ class ToolerStepWidgetProvider : AppWidgetProvider() {
                     palette = palette
                 )
 
-                // Step Shoe Icon in Header
-                val shoeBmp = ToolerWidgetRenderer.renderStepShoeIconBitmap(56, palette)
-                views.setImageViewBitmap(R.id.widget_step_icon, shoeBmp)
+                // Crisp Step Shoe Icon in Header
+                val shoeBmp = ToolerWidgetRenderer.renderStepShoeIconBitmap(160, palette)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_step_icon, shoeBmp)
 
                 // Header Texts, Pill Badge & Colors
                 views.setTextColor(R.id.widget_step_title, palette.ink)
@@ -138,22 +138,22 @@ class ToolerStepWidgetProvider : AppWidgetProvider() {
                 val secondaryInk = ToolerWidgetRenderer.withAlpha(palette.ink, 175)
 
                 // Metric 1: Distance
-                val distBmp = ToolerWidgetRenderer.renderDistanceMetricIconBitmap(44, palette)
-                views.setImageViewBitmap(R.id.widget_step_dist_icon, distBmp)
+                val distBmp = ToolerWidgetRenderer.renderDistanceMetricIconBitmap(128, palette)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_step_dist_icon, distBmp)
                 views.setTextViewText(R.id.widget_step_dist_val, String.format(Locale.US, "%.2f km", distKm))
                 views.setTextColor(R.id.widget_step_dist_val, palette.ink)
                 views.setTextColor(R.id.widget_step_dist_lbl, secondaryInk)
 
                 // Metric 2: Avg Speed
-                val speedBmp = ToolerWidgetRenderer.renderSpeedMetricIconBitmap(44, palette)
-                views.setImageViewBitmap(R.id.widget_step_speed_icon, speedBmp)
+                val speedBmp = ToolerWidgetRenderer.renderSpeedMetricIconBitmap(128, palette)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_step_speed_icon, speedBmp)
                 views.setTextViewText(R.id.widget_step_speed_val, String.format(Locale.US, "%.1f km/h", speedKmh))
                 views.setTextColor(R.id.widget_step_speed_val, palette.ink)
                 views.setTextColor(R.id.widget_step_speed_lbl, secondaryInk)
 
                 // Metric 3: Calories
-                val calBmp = ToolerWidgetRenderer.renderFlameMetricIconBitmap(44, palette)
-                views.setImageViewBitmap(R.id.widget_step_cal_icon, calBmp)
+                val calBmp = ToolerWidgetRenderer.renderFlameMetricIconBitmap(128, palette)
+                ToolerWidgetRenderer.setCrispImageViewBitmap(views, R.id.widget_step_cal_icon, calBmp)
                 views.setTextViewText(R.id.widget_step_cal_val, "$calories kcal")
                 views.setTextColor(R.id.widget_step_cal_val, palette.ink)
                 views.setTextColor(R.id.widget_step_cal_lbl, secondaryInk)

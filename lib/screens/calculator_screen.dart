@@ -1175,7 +1175,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
               border: Border.all(color: theme.border),
             ),
             child: Text(
-              'Android 13+ blocks "Display over other apps" on APK installs ("App was denied access"). No app can bypass this OS lock — unlock once below (after Step 1, tap Close if denied, then finish Steps 2 & 3):',
+              'On Android 15+ APK installs, if Display over other apps shows "App was denied access", unlock it once using these 3 quick steps (after Step 1, tap Close if denied, then finish Steps 2 & 3):',
               style: theme.fontDisplay(
                 fontSize: 11.8,
                 color: theme.text,

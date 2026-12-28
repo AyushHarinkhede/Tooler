@@ -48,7 +48,7 @@ class ToolerQuickBarWidgetProvider : AppWidgetProvider() {
         ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_4x1)
-                val palette = ToolerWidgetRenderer.resolvePalette(context)
+                val palette = ToolerWidgetRenderer.resolvePalette(context, "4x1")
 
                 // Vector-crisp rounded card fill & border (zero aspect-ratio distortion on resize)
                 ToolerWidgetRenderer.applyCardStyle(
@@ -58,21 +58,25 @@ class ToolerQuickBarWidgetProvider : AppWidgetProvider() {
                     palette = palette
                 )
 
-                // Crisp 108x108 icon tiles: Calculator, Calendar, Weather, All Tools
-                val iconSize = 108
-                views.setImageViewBitmap(
+                // Crisp 256x256 lossless PNG icon tiles: Calculator, Calendar, Weather, All Tools
+                val iconSize = 256
+                ToolerWidgetRenderer.setCrispImageViewBitmap(
+                    views,
                     R.id.widget_btn_calc,
                     ToolerWidgetRenderer.renderToolButtonBitmap("calc", iconSize, palette, false)
                 )
-                views.setImageViewBitmap(
+                ToolerWidgetRenderer.setCrispImageViewBitmap(
+                    views,
                     R.id.widget_btn_calendar,
                     ToolerWidgetRenderer.renderToolButtonBitmap("calendar", iconSize, palette, false)
                 )
-                views.setImageViewBitmap(
+                ToolerWidgetRenderer.setCrispImageViewBitmap(
+                    views,
                     R.id.widget_btn_weather,
                     ToolerWidgetRenderer.renderToolButtonBitmap("weather", iconSize, palette, false)
                 )
-                views.setImageViewBitmap(
+                ToolerWidgetRenderer.setCrispImageViewBitmap(
+                    views,
                     R.id.widget_btn_all,
                     ToolerWidgetRenderer.renderToolButtonBitmap("all", iconSize, palette, false)
                 )

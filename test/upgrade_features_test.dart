@@ -194,7 +194,7 @@ void main() {
   });
 
   group('UI upgrade flows', () {
-    testWidgets('WelcomeScreen shows Restarted banner, Review both gate, and sticky consent checkbox',
+    testWidgets('WelcomeScreen uses single top progress bar, removes clutter banners, adds Sounds & Alerts and scroll progress ring',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -210,33 +210,49 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byKey(const ValueKey('onboarding_restarted_banner')), findsOneWidget);
+      expect(find.byKey(const ValueKey('onboarding_top_progress')), findsOneWidget);
+      expect(find.byKey(const ValueKey('onboarding_restarted_banner')), findsNothing);
+      expect(find.textContaining('Setup restarted'), findsNothing);
 
+      // Step 2: Permissions (subtitle & NFC bottom caption removed)
       await tester.tap(find.text('Get Started'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Optional access for the tools that need it'), findsNothing);
+      expect(find.textContaining('NFC and infrared tools'), findsNothing);
+
+      // Step 3: Customize (animated palette slider & Sounds & Alerts card)
       await tester.tap(find.text('Skip for Now'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const ValueKey('color_palette_slider')), findsOneWidget);
+      expect(find.byKey(const ValueKey('welcome_sounds_alerts_card')), findsOneWidget);
+      expect(find.text('Sounds & Alerts'), findsOneWidget);
+      expect(find.byKey(const ValueKey('welcome_sound_switch')), findsOneWidget);
+      expect(find.byKey(const ValueKey('welcome_haptics_switch')), findsOneWidget);
+      expect(find.byKey(const ValueKey('welcome_notifications_switch')), findsOneWidget);
+
+      // Step 4: Privacy & Terms (pending bar/review-both removed; scroll progress ring present)
       await tester.tap(find.text('Continue'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
 
-      // Sticky bar visible with Pending chips
-      expect(find.byKey(const ValueKey('onboarding_sticky_consent_bar')), findsOneWidget);
-      expect(find.text('Privacy: Pending'), findsOneWidget);
-      expect(find.text('Terms: Pending'), findsOneWidget);
+      expect(find.byKey(const ValueKey('onboarding_restarted_banner')), findsNothing);
+      expect(find.text('Privacy: Pending'), findsNothing);
+      expect(find.text('Terms: Pending'), findsNothing);
+      expect(find.byKey(const ValueKey('onboarding_review_both_btn')), findsNothing);
+      expect(find.textContaining('Review both documents'), findsNothing);
+      expect(find.byKey(const ValueKey('onboarding_scroll_progress_ring')), findsOneWidget);
 
-      // Tapping Continue before review + check does not advance
+      // Tapping Continue before checking consent does not advance
       await tester.tap(find.byKey(const ValueKey('onboarding_accept_continue_btn')));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Privacy & Terms'), findsOneWidget);
 
-      // Review both marks both Reviewed ✓
-      await tester.tap(find.byKey(const ValueKey('onboarding_review_both_btn')));
+      // Tap scroll progress ring to jump to bottom
+      await tester.tap(find.byKey(const ValueKey('onboarding_scroll_progress_ring')));
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Privacy: Reviewed ✓'), findsOneWidget);
-      expect(find.text('Terms: Reviewed ✓'), findsOneWidget);
 
       // Unified consent row and checkbox box are >= 48dp and enable Accept & Continue
       final rowBox = tester.getSize(find.byKey(const ValueKey('onboarding_consent_row')));
@@ -284,7 +300,7 @@ void main() {
       WeatherTelemetryService().cancelSyncTimerForTest();
     });
 
-    testWidgets('WidgetSettingsScreen renders widget placement status banner', (tester) async {
+    testWidgets('WidgetSettingsScreen omits placement banner and shows short Add button', (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -296,8 +312,11 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.byKey(const ValueKey('widget_placement_status_banner')), findsOneWidget);
-      expect(find.textContaining('Not placed on Home Screen yet'), findsOneWidget);
+      expect(find.byKey(const ValueKey('widget_placement_status_banner')), findsNothing);
+      expect(find.textContaining('Not placed on Home Screen yet'), findsNothing);
+      expect(find.textContaining('Placed on Home Screen'), findsNothing);
+      expect(find.byKey(const ValueKey('widget_add_cta_btn')), findsOneWidget);
+      expect(find.text('Add'), findsOneWidget);
     });
   });
 }

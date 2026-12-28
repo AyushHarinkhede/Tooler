@@ -27,9 +27,13 @@ class WidgetSettingsScreen extends StatefulWidget {
   State<WidgetSettingsScreen> createState() => _WidgetSettingsScreenState();
 }
 
-class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
+class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
+    with WidgetsBindingObserver {
   String _selectedRatio = '4x1'; // '4x1', 'clock', 'tasks', 'steps', '2x2', 'weather', 'power', or '1x1'
-  String _colorMode = 'app';     // 'app' or 'system'
+  final Map<String, String> _colorModes = {
+    for (final r in WidgetService.allRatios) r: 'app',
+  };
+  final Map<String, String> _pinStateByRatio = {}; // 'added' | 'manual'
   String _favToolId = 'calc';
   String _clockStyle = 'circular'; // 'circular' or 'digital'
   bool _clockShowDate = true;
@@ -40,6 +44,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   bool _clockShowDateWindow = false;
   String _clockWindowPosition = '3oclock';
   bool _clockShowDayNightPhase = false;
+  bool _powerShowTemp = true;
+  bool _powerShowVoltage = true;
+  bool _powerShowStatus = true;
   WidgetSystemColors? _systemColors;
   WidgetPlacementStatus _placementStatus = const WidgetPlacementStatus();
   bool _isPinning = false;
@@ -105,7 +112,25 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadInitial();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      WidgetService().getPlacementStatus().then((placement) {
+        if (mounted) {
+          setState(() => _placementStatus = placement);
+        }
+      });
+    }
   }
 
   Future<void> _loadInitial() async {
@@ -134,7 +159,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     if (mounted) {
       setState(() {
         _selectedRatio = WidgetService().selectedRatio;
-        _colorMode = WidgetService().colorMode;
+        for (final r in WidgetService.allRatios) {
+          _colorModes[r] = WidgetService().colorModeFor(r);
+        }
         _favToolId = WidgetService().favToolId;
         _clockStyle = WidgetService().clockStyle;
         _clockShowDate = WidgetService().clockShowDate;
@@ -145,6 +172,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
         _clockShowDateWindow = WidgetService().clockShowDateWindow;
         _clockWindowPosition = WidgetService().clockWindowPosition;
         _clockShowDayNightPhase = WidgetService().clockShowDayNightPhase;
+        _powerShowTemp = WidgetService().powerShowTemp;
+        _powerShowVoltage = WidgetService().powerShowVoltage;
+        _powerShowStatus = WidgetService().powerShowStatus;
         _systemColors = sys;
         _placementStatus = placement;
         _userCounters = counters;
@@ -329,12 +359,16 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     bool? clockShowDateWindow,
     String? clockWindowPosition,
     bool? clockShowDayNightPhase,
+    bool? powerShowTemp,
+    bool? powerShowVoltage,
+    bool? powerShowStatus,
   }) async {
     SoundService().playClick();
     HapticFeedback.selectionClick();
+    final String targetRatio = ratio ?? _selectedRatio;
     setState(() {
       if (ratio != null) _selectedRatio = ratio;
-      if (colorMode != null) _colorMode = colorMode;
+      if (colorMode != null) _colorModes[targetRatio] = colorMode;
       if (favToolId != null) _favToolId = favToolId;
       if (clockStyle != null) _clockStyle = clockStyle;
       if (clockShowDate != null) _clockShowDate = clockShowDate;
@@ -347,11 +381,15 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       if (clockShowDayNightPhase != null) {
         _clockShowDayNightPhase = clockShowDayNightPhase;
       }
+      if (powerShowTemp != null) _powerShowTemp = powerShowTemp;
+      if (powerShowVoltage != null) _powerShowVoltage = powerShowVoltage;
+      if (powerShowStatus != null) _powerShowStatus = powerShowStatus;
     });
     await WidgetService().saveConfig(
       theme: widget.theme,
       selectedRatio: _selectedRatio,
-      colorMode: _colorMode,
+      colorMode: colorMode,
+      colorModeRatio: colorMode != null ? targetRatio : null,
       favToolId: _favToolId,
       clockStyle: _clockStyle,
       clockShowDate: _clockShowDate,
@@ -362,6 +400,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       clockShowDateWindow: _clockShowDateWindow,
       clockWindowPosition: _clockWindowPosition,
       clockShowDayNightPhase: _clockShowDayNightPhase,
+      powerShowTemp: _powerShowTemp,
+      powerShowVoltage: _powerShowVoltage,
+      powerShowStatus: _powerShowStatus,
     );
     final placement = await WidgetService().getPlacementStatus();
     if (mounted) {
@@ -372,10 +413,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   Future<void> _pinSelectedWidget() async {
     SoundService().playSpecialClick();
     HapticFeedback.mediumImpact();
+    final targetRatio = _selectedRatio;
     setState(() => _isPinning = true);
 
     final bool ok = await WidgetService().pinWidgetToHomeScreen(
-      _selectedRatio,
+      targetRatio,
       widget.theme,
     );
     final placement = await WidgetService().getPlacementStatus();
@@ -384,33 +426,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       setState(() {
         _isPinning = false;
         _placementStatus = placement;
+        _pinStateByRatio[targetRatio] = ok ? 'added' : 'manual';
       });
-      final pinMessage = switch (_selectedRatio) {
-        '4x1' => 'Tap "Add" to place Tooler Quick Bar on Home Screen!',
-        'clock' => 'Tap "Add" to place Tooler Clock Widget on Home Screen!',
-        'weather' => 'Tap "Add" to place Tooler Weather Widget on Home Screen!',
-        'tasks' => 'Tap "Add" to place Tasks & Notes Widget on Home Screen!',
-        'steps' => 'Tap "Add" to place Tooler Step Counter on Home Screen!',
-        '2x2' => 'Tap "Add" to place Tooler Tally Counter on Home Screen!',
-        'power' => 'Tap "Add" to place Tooler Battery Widget on Home Screen!',
-        _ => 'Tap "Add" to place your Shortcut Icon on Home Screen!',
-      };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
-                ? pinMessage
-                : 'Long-press your phone Home Screen → Widgets → Tooler to place it.',
-            style: GoogleFonts.plusJakartaSans(
-              color: ToolerTokens.onColor(widget.theme.primary),
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          backgroundColor: widget.theme.primary,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
     }
   }
 
@@ -418,8 +435,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   Widget build(BuildContext context) {
     final theme = widget.theme;
 
-    // Resolve live preview palette based on selected Color Mode ('app' vs 'system')
-    final bool useSystem = _colorMode == 'system' && _systemColors != null;
+    // Resolve live preview palette independently for the active widget
+    final String activeColorMode = _colorModes[_selectedRatio] ?? 'app';
+    final bool useSystem = activeColorMode == 'system' && _systemColors != null;
     final Color previewCardBg = useSystem ? _systemColors!.cardBg : theme.cardBg;
     final Color previewBubble = useSystem ? _systemColors!.bubbleBg : theme.lavenderBubble;
     final Color previewPrimary = useSystem ? _systemColors!.primary : theme.primary;
@@ -1188,7 +1206,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       'tasks' => 'Free-size list · Complete tasks & add new ones directly from Home Screen',
                       'steps' => 'Fixed 3×2 · Steps, Distance, Avg Speed & Calories with live telemetry',
                       '2x2' => 'Fixed 2×2 · Tap + / − directly from phone Home Screen',
-                      'power' => 'Fixed 2×2 · Live battery ring, charging status, temperature & voltage',
+                      'power' => 'Fixed 2×2 · Half-circle gauge, status, temperature & voltage',
                       _ => 'Fixed 1×1 shortcut · Opens ${selectedSection['title']} hover page',
                     },
                     textAlign: TextAlign.center,
@@ -1202,61 +1220,311 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
               ),
             ),
 
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
 
-            // 2. Ratio Selector (2x4 Symmetrical Grid: Pure Name + Ratio / Free Size)
+            // 2. Active Widget Edit Card (placed ABOVE Widget Ratio & Type)
+            _buildSectionCard(
+              title: switch (_selectedRatio) {
+                '4x1' => 'Edit Quick Bar',
+                'clock' => 'Edit Clock',
+                'weather' => 'Edit Weather',
+                'tasks' => 'Edit Tasks & Notes',
+                'steps' => 'Edit Steps',
+                '2x2' => 'Edit Tally Counter',
+                'power' => 'Edit Battery',
+                _ => 'Edit Shortcut Icon',
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildChoiceTile(
+                          label: 'App Theme',
+                          subtitle: 'Tooler colors',
+                          icon: Icons.palette_rounded,
+                          isSelected: activeColorMode == 'app',
+                          onTap: () => _updateConfig(colorMode: 'app'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _buildChoiceTile(
+                          label: 'Device Theme',
+                          subtitle: 'Phone palette',
+                          icon: Icons.phone_android_rounded,
+                          isSelected: activeColorMode == 'system',
+                          onTap: () => _updateConfig(colorMode: 'system'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_selectedRatio == 'clock') ...[
+                    const SizedBox(height: 14),
+                    ToolerClockWidgetControls(
+                      theme: theme,
+                      clockStyle: _clockStyle,
+                      showDate: _clockShowDate,
+                      showWeather: _clockShowWeather,
+                      showSteps: _clockShowSteps,
+                      dialMarkers: _clockDialMarkers,
+                      showDayWindow: _clockShowDayWindow,
+                      showDateWindow: _clockShowDateWindow,
+                      windowPosition: _clockWindowPosition,
+                      showDayNightPhase: _clockShowDayNightPhase,
+                      onStyleChanged: (v) => _updateConfig(clockStyle: v),
+                      onShowDateChanged: (v) => _updateConfig(clockShowDate: v),
+                      onShowWeatherChanged: (v) =>
+                          _updateConfig(clockShowWeather: v),
+                      onShowStepsChanged: (v) => _updateConfig(clockShowSteps: v),
+                      onDialMarkersChanged: (v) =>
+                          _updateConfig(clockDialMarkers: v),
+                      onShowDayWindowChanged: (v) =>
+                          _updateConfig(clockShowDayWindow: v),
+                      onShowDateWindowChanged: (v) =>
+                          _updateConfig(clockShowDateWindow: v),
+                      onWindowPositionChanged: (v) =>
+                          _updateConfig(clockWindowPosition: v),
+                      onShowDayNightPhaseChanged: (v) =>
+                          _updateConfig(clockShowDayNightPhase: v),
+                    ),
+                  ],
+                  if (_selectedRatio == 'power') ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: theme.bg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: theme.border, width: 1.1),
+                      ),
+                      child: Column(
+                        children: [
+                          _buildPowerToggleRow(
+                            key: const ValueKey<String>('power_toggle_status'),
+                            icon: Icons.bolt_rounded,
+                            iconColor: const Color(0xFF10B981),
+                            title: 'Status Badge',
+                            subtitle: 'Charging or battery health',
+                            value: _powerShowStatus,
+                            onChanged: (v) => _updateConfig(powerShowStatus: v),
+                          ),
+                          Divider(height: 1, color: theme.border.withValues(alpha: 0.7)),
+                          _buildPowerToggleRow(
+                            key: const ValueKey<String>('power_toggle_temp'),
+                            icon: Icons.thermostat_rounded,
+                            iconColor: const Color(0xFFF59E0B),
+                            title: 'Temperature',
+                            subtitle: 'Show live °C reading',
+                            value: _powerShowTemp,
+                            onChanged: (v) => _updateConfig(powerShowTemp: v),
+                          ),
+                          Divider(height: 1, color: theme.border.withValues(alpha: 0.7)),
+                          _buildPowerToggleRow(
+                            key: const ValueKey<String>('power_toggle_voltage'),
+                            icon: Icons.electrical_services_rounded,
+                            iconColor: theme.primary,
+                            title: 'Voltage',
+                            subtitle: 'Show live cell voltage',
+                            value: _powerShowVoltage,
+                            onChanged: (v) => _updateConfig(powerShowVoltage: v),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_selectedRatio == 'tasks') ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: theme.primary,
+                        side: BorderSide(color: theme.primary),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: _addNewTaskFromPreview,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add Task'),
+                    ),
+                  ],
+                  if (_selectedRatio == '2x2') ...[
+                    const SizedBox(height: 12),
+                    if (_userCounters.isNotEmpty) ...[
+                      Text(
+                        'Tap a counter to link it to your 2×2 widget:',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _userCounters.map((item) {
+                          final isSel = item.id == _counterId;
+                          return InkWell(
+                            onTap: () => _selectLinkedCounter(item),
+                            borderRadius: BorderRadius.circular(12),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: isSel ? theme.primary.withValues(alpha: 0.16) : theme.bg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSel ? theme.primary : theme.border,
+                                  width: isSel ? 1.8 : 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isSel ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                                    size: 16,
+                                    color: isSel ? theme.primary : theme.textSecondary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      item.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12.5,
+                                        fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
+                                        color: isSel ? theme.primary : theme.text,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: isSel ? theme.primary : theme.border,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      '${item.value}',
+                                      style: GoogleFonts.jetBrainsMono(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: isSel
+                                            ? ToolerTokens.onColor(theme.primary)
+                                            : theme.text,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 10),
+                    ] else ...[
+                      Text(
+                        'No counters created yet. Create one to link:',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          color: theme.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: theme.primary,
+                        side: BorderSide(color: theme.primary),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: _createQuickCounter,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Create New Counter'),
+                    ),
+                  ],
+                  if (_selectedRatio == '1x1') ...[
+                    const SizedBox(height: 14),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: _allSections.length,
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 0.78,
+                      ),
+                      itemBuilder: (context, index) {
+                        final sec = _allSections[index];
+                        final bool isSelected = sec['id'] == _favToolId;
+                        return InkWell(
+                          onTap: () => _updateConfig(favToolId: sec['id']),
+                          borderRadius: BorderRadius.circular(16),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? theme.primary.withValues(alpha: 0.14)
+                                  : theme.bg,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: isSelected ? theme.primary : theme.border,
+                                width: isSelected ? 1.8 : 1.1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Minimal2DIcon(
+                                      type: sec['iconType']!,
+                                      size: 36,
+                                      bubbleColor: isSelected
+                                          ? theme.primary.withValues(alpha: 0.2)
+                                          : theme.lavenderBubble,
+                                      accentColor: theme.primary,
+                                      isDark: theme.isDark,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  sec['title']!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 9.5,
+                                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                    color: isSelected ? theme.primary : theme.text,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // 3. Ratio Selector (2x4 Symmetrical Grid: Pure Name + Ratio / Free Size)
             _buildSectionCard(
               title: 'Widget Ratio & Type',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    key: const ValueKey('widget_placement_status_banner'),
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: theme.lavenderCard,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: theme.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _placementStatus.isPlaced(_selectedRatio)
-                              ? Icons.check_circle_rounded
-                              : Icons.info_outline_rounded,
-                          size: 15,
-                          color: _placementStatus.isPlaced(_selectedRatio)
-                              ? const Color(0xFF10B981)
-                              : theme.textSecondary,
-                        ),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: Text(
-                            _placementStatus.isPlaced(_selectedRatio)
-                                ? 'Placed on Home Screen (${_placementStatus.countFor(_selectedRatio)})'
-                                : 'Not placed on Home Screen yet',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: theme.text,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          _placementStatus.formattedLastSync,
-                          style: GoogleFonts.jetBrainsMono(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            color: theme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   Row(
                     children: [
                       Expanded(
@@ -1372,311 +1640,140 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
               ),
             ),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 20),
 
-            // 3. Color Style Selector (App Theme vs Device System)
-            _buildSectionCard(
-              title: 'Widget Color Theme',
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _buildChoiceTile(
-                      label: 'App Theme',
-                      subtitle: 'Tooler colors',
-                      icon: Icons.palette_rounded,
-                      isSelected: _colorMode == 'app',
-                      onTap: () => _updateConfig(colorMode: 'app'),
+            // 4. Short Primary CTA with Inline Added Status (no separate SnackBar)
+            Builder(
+              builder: (_) {
+                final String pinState = _pinStateByRatio[_selectedRatio] ?? '';
+                final bool isAdded =
+                    _placementStatus.isPlaced(_selectedRatio) || pinState == 'added';
+                final bool isManual = pinState == 'manual' && !isAdded;
+                final Color btnBg = isAdded
+                    ? const Color(0xFF10B981)
+                    : (isManual ? theme.cardBg : theme.primary);
+                final Color btnFg = isAdded
+                    ? Colors.white
+                    : (isManual
+                        ? theme.text
+                        : ToolerTokens.onColor(theme.primary));
+                final String btnLabel = isAdded
+                    ? 'Added'
+                    : (isManual ? 'Long-press Home' : 'Add');
+                final IconData btnIcon = isAdded
+                    ? Icons.check_circle_rounded
+                    : (isManual
+                        ? Icons.touch_app_rounded
+                        : Icons.add_to_home_screen_rounded);
+                return SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    key: const ValueKey<String>('widget_add_cta_btn'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: btnBg,
+                      foregroundColor: btnFg,
+                      side: isManual
+                          ? BorderSide(color: theme.border, width: 1.3)
+                          : null,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      elevation: isManual ? 0 : 2,
+                    ),
+                    onPressed: _isPinning ? null : _pinSelectedWidget,
+                    icon: _isPinning
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: btnFg,
+                            ),
+                          )
+                        : Icon(btnIcon, size: 20),
+                    label: Text(
+                      btnLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildChoiceTile(
-                      label: 'Device System',
-                      subtitle: 'Phone palette',
-                      icon: Icons.phone_android_rounded,
-                      isSelected: _colorMode == 'system',
-                      onTap: () => _updateConfig(colorMode: 'system'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // 4. Clock Widget Style & Dial Editor (for Clock Widget)
-            if (_selectedRatio == 'clock') ...[
-              const SizedBox(height: 14),
-              _buildSectionCard(
-                title: 'Edit Clock Widget',
-                child: ToolerClockWidgetControls(
-                  theme: theme,
-                  clockStyle: _clockStyle,
-                  showDate: _clockShowDate,
-                  showWeather: _clockShowWeather,
-                  showSteps: _clockShowSteps,
-                  dialMarkers: _clockDialMarkers,
-                  showDayWindow: _clockShowDayWindow,
-                  showDateWindow: _clockShowDateWindow,
-                  windowPosition: _clockWindowPosition,
-                  showDayNightPhase: _clockShowDayNightPhase,
-                  onStyleChanged: (v) => _updateConfig(clockStyle: v),
-                  onShowDateChanged: (v) => _updateConfig(clockShowDate: v),
-                  onShowWeatherChanged: (v) =>
-                      _updateConfig(clockShowWeather: v),
-                  onShowStepsChanged: (v) => _updateConfig(clockShowSteps: v),
-                  onDialMarkersChanged: (v) =>
-                      _updateConfig(clockDialMarkers: v),
-                  onShowDayWindowChanged: (v) =>
-                      _updateConfig(clockShowDayWindow: v),
-                  onShowDateWindowChanged: (v) =>
-                      _updateConfig(clockShowDateWindow: v),
-                  onWindowPositionChanged: (v) =>
-                      _updateConfig(clockWindowPosition: v),
-                  onShowDayNightPhaseChanged: (v) =>
-                      _updateConfig(clockShowDayNightPhase: v),
-                ),
-              ),
-            ],
-
-            // 4a. Linked Tally Counter Picker (for 2x2 Widget)
-            if (_selectedRatio == '2x2') ...[
-              const SizedBox(height: 14),
-              _buildSectionCard(
-                title: 'Linked Tally Counter',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_userCounters.isNotEmpty) ...[
-                      Text(
-                        'Tap a counter to link it to your 2×2 Home Screen Widget:',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          color: theme.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: _userCounters.map((item) {
-                          final isSel = item.id == _counterId;
-                          return InkWell(
-                            onTap: () => _selectLinkedCounter(item),
-                            borderRadius: BorderRadius.circular(12),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: isSel ? theme.primary.withValues(alpha: 0.16) : theme.bg,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isSel ? theme.primary : theme.border,
-                                  width: isSel ? 1.8 : 1.0,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    isSel ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                                    size: 16,
-                                    color: isSel ? theme.primary : theme.textSecondary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      item.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 12.5,
-                                        fontWeight: isSel ? FontWeight.w800 : FontWeight.w600,
-                                        color: isSel ? theme.primary : theme.text,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: isSel ? theme.primary : theme.border,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      '${item.value}',
-                                      style: GoogleFonts.jetBrainsMono(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        color: isSel
-                                            ? ToolerTokens.onColor(theme.primary)
-                                            : theme.text,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 10),
-                    ] else ...[
-                      Text(
-                        'No counters created yet. Create one below to link with your 2×2 widget:',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          color: theme.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: theme.primary,
-                        side: BorderSide(color: theme.primary),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      onPressed: _createQuickCounter,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Create New Counter'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-
-            // 4b. Favorite Tool Picker (for 1x1 Widget)
-            if (_selectedRatio == '1x1') ...[
-              const SizedBox(height: 14),
-              _buildSectionCard(
-                title: 'Select 1×1 Section Icon',
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _allSections.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 0.78,
-                  ),
-                  itemBuilder: (context, index) {
-                    final sec = _allSections[index];
-                    final bool isSelected = sec['id'] == _favToolId;
-                    return InkWell(
-                      onTap: () => _updateConfig(favToolId: sec['id']),
-                      borderRadius: BorderRadius.circular(16),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? theme.primary.withValues(alpha: 0.14)
-                              : theme.bg,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isSelected ? theme.primary : theme.border,
-                            width: isSelected ? 1.8 : 1.1,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Minimal2DIcon(
-                                  type: sec['iconType']!,
-                                  size: 36,
-                                  bubbleColor: isSelected
-                                      ? theme.primary.withValues(alpha: 0.2)
-                                      : theme.lavenderBubble,
-                                  accentColor: theme.primary,
-                                  isDark: theme.isDark,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              sec['title']!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 9.5,
-                                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                                color: isSelected ? theme.primary : theme.text,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 22),
-
-            // 5. Primary CTA: Add Widget Directly to Home Screen
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: theme.primary,
-                  foregroundColor: ToolerTokens.onColor(theme.primary),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  elevation: 3,
-                ),
-                onPressed: _isPinning ? null : _pinSelectedWidget,
-                icon: _isPinning
-                    ? SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: ToolerTokens.onColor(theme.primary),
-                        ),
-                      )
-                    : const Icon(Icons.add_to_home_screen_rounded, size: 22),
-                label: Text(
-                  switch (_selectedRatio) {
-                    '4x1' => 'Add Quick Bar to Home Screen',
-                    'clock' => 'Add Clock Widget to Home Screen',
-                    'weather' => 'Add Weather Widget to Home Screen',
-                    'tasks' => 'Add Tasks & Notes to Home Screen',
-                    'steps' => 'Add Step Counter to Home Screen',
-                    '2x2' => 'Add Tally Counter to Home Screen',
-                    'power' => 'Add Battery Widget to Home Screen',
-                    _ => 'Add Shortcut Icon to Home Screen',
-                  },
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-            Center(
-              child: Text(
-                'Already placed widgets update their color & icon automatically.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11.5,
-                  color: theme.textSecondary,
-                ),
-              ),
+                );
+              },
             ),
             const SizedBox(height: 24),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPowerToggleRow({
+    required Key key,
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final theme = widget.theme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 16, color: iconColor),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: theme.text,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    color: theme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch.adaptive(
+            key: key,
+            value: value,
+            activeTrackColor: theme.primary.withValues(alpha: 0.45),
+            activeThumbColor: theme.primary,
+            onChanged: (v) {
+              SoundService().playClick();
+              HapticFeedback.selectionClick();
+              onChanged(v);
+            },
+          ),
+        ],
       ),
     );
   }
@@ -1697,11 +1794,20 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
             : (_batteryPercent <= 35
                 ? const Color(0xFFF59E0B)
                 : previewPrimary));
+    final thermalColor = _batteryTempC >= 42.0
+        ? const Color(0xFFEF4444)
+        : (_batteryTempC >= 37.0
+            ? const Color(0xFFF59E0B)
+            : const Color(0xFF14B8A6));
+    final thermalFraction = _batteryTempC > 0
+        ? ((50.0 - _batteryTempC) / 30.0).clamp(0.15, 1.0)
+        : 0.72;
     final badgeText = _batteryIsCharging ? 'Charging' : _batteryHealth;
+    final bool showMetrics = _powerShowTemp || _powerShowVoltage;
 
     return Container(
       key: const ValueKey<String>('battery_widget_preview_card'),
-      width: 176,
+      width: 186,
       constraints: const BoxConstraints(minHeight: 176),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1743,93 +1849,112 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
-                decoration: BoxDecoration(
-                  color: ringColor.withValues(alpha: previewIsDark ? 0.22 : 0.14),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  badgeText,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w800,
-                    color: ringColor,
+              if (_powerShowStatus)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
+                  decoration: BoxDecoration(
+                    color:
+                        ringColor.withValues(alpha: previewIsDark ? 0.22 : 0.14),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      color: ringColor,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 10),
           SizedBox(
-            width: 82,
-            height: 82,
-            child: CustomPaint(
-              painter: _BatteryRingPainter(
-                percent: _batteryPercent,
-                trackColor: previewBubble,
-                activeColor: ringColor,
-              ),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '$_batteryPercent%',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                      color: previewInk,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            decoration: BoxDecoration(
-              color: previewBubble,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: previewBorder),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            width: 152,
+            height: 88,
+            child: Stack(
+              alignment: Alignment.bottomCenter,
               children: [
-                Flexible(
-                  child: Text(
-                    '${_batteryTempC.toStringAsFixed(1)}°C',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      color: previewInk,
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _HalfCircleBatteryWidgetPainter(
+                      chargeFraction: (_batteryPercent / 100.0).clamp(0.0, 1.0),
+                      thermalFraction: thermalFraction,
+                      chargeColor: ringColor,
+                      thermalColor: thermalColor,
+                      trackColor: previewBubble,
                     ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '•',
-                    style: TextStyle(fontSize: 9.5, color: secondary),
-                  ),
-                ),
-                Flexible(
-                  child: Text(
-                    '${_batteryVoltageV.toStringAsFixed(2)}V',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      color: previewInk,
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '$_batteryPercent%',
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: previewInk,
+                        height: 1.0,
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
           ),
+          if (showMetrics) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: previewBubble,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: previewBorder),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (_powerShowTemp)
+                    Flexible(
+                      child: Text(
+                        '${_batteryTempC.toStringAsFixed(1)}°C',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: previewInk,
+                        ),
+                      ),
+                    ),
+                  if (_powerShowTemp && _powerShowVoltage)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        '•',
+                        style: TextStyle(fontSize: 9.5, color: secondary),
+                      ),
+                    ),
+                  if (_powerShowVoltage)
+                    Flexible(
+                      child: Text(
+                        '${_batteryVoltageV.toStringAsFixed(2)}V',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: previewInk,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -2278,54 +2403,109 @@ class _TallyCounterIconPainter extends CustomPainter {
   }
 }
 
-class _BatteryRingPainter extends CustomPainter {
-  final int percent;
+class _HalfCircleBatteryWidgetPainter extends CustomPainter {
+  final double chargeFraction;
+  final double thermalFraction;
+  final Color chargeColor;
+  final Color thermalColor;
   final Color trackColor;
-  final Color activeColor;
 
-  const _BatteryRingPainter({
-    required this.percent,
+  const _HalfCircleBatteryWidgetPainter({
+    required this.chargeFraction,
+    required this.thermalFraction,
+    required this.chargeColor,
+    required this.thermalColor,
     required this.trackColor,
-    required this.activeColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final stroke = size.width * 0.11;
-    final rect = Offset(stroke, stroke) &
-        Size(size.width - stroke * 2, size.height - stroke * 2);
+    final center = Offset(size.width / 2, size.height - 10);
+    final outerRadius = math.min(size.width / 2 - 10, size.height - 18);
+    final innerRadius = outerRadius - 13.5;
 
+    const startAngle = math.pi;
+    const fullHalfSweep = math.pi;
+    final outerRect = Rect.fromCircle(center: center, radius: outerRadius);
+    final innerRect = Rect.fromCircle(center: center, radius: innerRadius);
+
+    // 1. Outer charge track & active arc
     canvas.drawArc(
-      rect,
-      0,
-      math.pi * 2,
+      outerRect,
+      startAngle,
+      fullHalfSweep,
       false,
       Paint()
         ..color = trackColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke,
+        ..strokeWidth = 9.5
+        ..strokeCap = StrokeCap.round,
     );
 
-    final clamped = percent.clamp(0, 100);
-    if (clamped > 0) {
+    if (chargeFraction > 0) {
+      final sweep = fullHalfSweep * chargeFraction.clamp(0.0, 1.0);
       canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        (clamped / 100.0) * math.pi * 2,
+        outerRect,
+        startAngle,
+        sweep,
         false,
         Paint()
-          ..color = activeColor
+          ..color = chargeColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke
+          ..strokeWidth = 9.5
+          ..strokeCap = StrokeCap.round,
+      );
+
+      final tipAngle = startAngle + sweep;
+      final tip = Offset(
+        center.dx + outerRadius * math.cos(tipAngle),
+        center.dy + outerRadius * math.sin(tipAngle),
+      );
+      canvas.drawCircle(
+        tip,
+        6.0,
+        Paint()..color = chargeColor.withValues(alpha: 0.30),
+      );
+      canvas.drawCircle(
+        tip,
+        3.4,
+        Paint()..color = Colors.white,
+      );
+    }
+
+    // 2. Inner concentric thermal headroom track & active arc
+    canvas.drawArc(
+      innerRect,
+      startAngle,
+      fullHalfSweep,
+      false,
+      Paint()
+        ..color = trackColor.withValues(alpha: 0.6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    if (thermalFraction > 0) {
+      canvas.drawArc(
+        innerRect,
+        startAngle,
+        fullHalfSweep * thermalFraction.clamp(0.0, 1.0),
+        false,
+        Paint()
+          ..color = thermalColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5.5
           ..strokeCap = StrokeCap.round,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _BatteryRingPainter oldDelegate) {
-    return oldDelegate.percent != percent ||
-        oldDelegate.trackColor != trackColor ||
-        oldDelegate.activeColor != activeColor;
-  }
+  bool shouldRepaint(covariant _HalfCircleBatteryWidgetPainter old) =>
+      old.chargeFraction != chargeFraction ||
+      old.thermalFraction != thermalFraction ||
+      old.chargeColor != chargeColor ||
+      old.thermalColor != thermalColor ||
+      old.trackColor != trackColor;
 }

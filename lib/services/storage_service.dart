@@ -559,6 +559,29 @@ class StorageService {
     await prefs.setStringList(keyRecentToolIds, unique);
   }
 
+  static const String keyHomeClockConfig = 'tooler_home_clock_config_v1';
+
+  Future<Map<String, dynamic>> loadHomeClockConfigMap() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(keyHomeClockConfig);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          return Map<String, dynamic>.from(decoded);
+        }
+      }
+    } catch (_) {}
+    return const {};
+  }
+
+  Future<void> saveHomeClockConfigMap(Map<String, dynamic> config) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(keyHomeClockConfig, jsonEncode(config));
+    } catch (_) {}
+  }
+
   Future<bool> loadNotificationsEnabled() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(keyNotificationsEnabled) ?? true;

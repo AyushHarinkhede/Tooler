@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -52,6 +54,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.concurrent.thread
@@ -87,7 +91,10 @@ open class MainActivity : FlutterActivity() {
     private val SECURE_VAULT_CHANNEL = "com.tooler.tooler/secure_vault"
     private val SECURE_VAULT_EVENTS_CHANNEL = "com.tooler.tooler/secure_vault_events"
     private val MEDIA_TOOLS_CHANNEL = "com.tooler.tooler/media_tools"
+    private val COLOR_CAMERA_CHANNEL = "com.tooler.tooler/color_camera"
+    private val COLOR_CAMERA_EVENTS_CHANNEL = "com.tooler.tooler/color_camera_stream"
     private val FLOATING_CALC_CHANNEL = "com.tooler.tooler/floating_calc"
+    private val PAYMENTS_CHANNEL = "com.tooler.tooler/payments"
 
     companion object {
         @Volatile
@@ -109,6 +116,7 @@ open class MainActivity : FlutterActivity() {
     private var wirelessRemoteEngine: ToolerWirelessRemoteEngine? = null
     private var secureVaultEngine: ToolerSecureVaultEngine? = null
     private var mediaToolsEngine: ToolerMediaToolsEngine? = null
+    private var colorCameraEngine: ToolerLiveColorCameraEngine? = null
     private var mousePointerManager: ToolerMousePointerManager? = null
     private var pendingCellPermResult: MethodChannel.Result? = null
     private var pendingBtPermResult: MethodChannel.Result? = null
@@ -298,6 +306,9 @@ open class MainActivity : FlutterActivity() {
             val granted = wirelessRemoteEngine?.hasBtConnectPermission() == true ||
                 grantResults.any { it == PackageManager.PERMISSION_GRANTED }
             cb?.success(granted)
+        } else if (requestCode == ToolerLiveColorCameraEngine.REQ_CAMERA_PERM) {
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            colorCameraEngine?.handlePermissionResult(requestCode, granted)
         } else {
             val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
             qrEngine?.handlePermissionResult(requestCode, granted)
@@ -1680,6 +1691,22 @@ open class MainActivity : FlutterActivity() {
                         call.argument<Boolean>("clockShowDayNightPhase")?.let {
                             editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_DAY_NIGHT_PHASE, it)
                         }
+                        call.argument<Boolean>("powerShowTemp")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_POWER_SHOW_TEMP, it)
+                        }
+                        call.argument<Boolean>("powerShowVoltage")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_POWER_SHOW_VOLTAGE, it)
+                        }
+                        call.argument<Boolean>("powerShowStatus")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_POWER_SHOW_STATUS, it)
+                        }
+                        call.argument<Map<*, *>>("widgetColorModes")?.forEach { (k, v) ->
+                            val ratioKey = k?.toString()?.trim().orEmpty()
+                            val modeVal = v?.toString()?.trim().orEmpty()
+                            if (ratioKey.isNotEmpty() && (modeVal == "app" || modeVal == "system")) {
+                                editor.putString(ToolerWidgetRenderer.colorModeKeyFor(ratioKey), modeVal)
+                            }
+                        }
                         call.argument<Number>("appCardBg")?.let {
                             editor.putInt(ToolerWidgetRenderer.KEY_APP_CARD_BG, it.toInt())
                         }
@@ -2994,17 +3021,63 @@ open class MainActivity : FlutterActivity() {
             }
         }
 
+        // Live Camera2 Color Picker Channel (SurfaceProducer + YUV 5x5 sampler)
+        val colorCam = ToolerLiveColorCameraEngine(this, flutterEngine.renderer)
+        colorCameraEngine = colorCam
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, COLOR_CAMERA_EVENTS_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    colorCam.eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    colorCam.eventSink = null
+                }
+            }
+        )
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, COLOR_CAMERA_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startCamera" -> {
+                    val facing = call.argument<String>("facing") ?: "back"
+                    val enableTorch = call.argument<Boolean>("enableTorch") == true
+                    colorCam.start(facing, enableTorch) { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "flipCamera" -> {
+                    colorCam.flip { res ->
+                        runOnUiThread { result.success(res) }
+                    }
+                }
+                "setSamplePoint" -> {
+                    val nx = call.argument<Number>("x")?.toDouble() ?: 0.5
+                    val ny = call.argument<Number>("y")?.toDouble() ?: 0.5
+                    colorCam.setSamplePoint(nx, ny)
+                    result.success(true)
+                }
+                "setFrozen" -> {
+                    colorCam.setFrozen(call.argument<Boolean>("frozen") == true)
+                    result.success(true)
+                }
+                "setTorch" -> {
+                    result.success(colorCam.setTorch(call.argument<Boolean>("enabled") == true))
+                }
+                "stopCamera" -> {
+                    colorCam.stop()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         // Interactive Floating PiP Basic Calculator Overlay Channel
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FLOATING_CALC_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "canDrawOverlays" -> {
-                    result.success(Settings.canDrawOverlays(this))
+                    result.success(ToolerAlertEngine.canDrawOverlaysCompat(this))
                 }
                 "isRestrictedOverlayLikely" -> {
-                    result.success(
-                        ToolerAlertEngine.isRestrictedSideloadLikely(this) &&
-                            !Settings.canDrawOverlays(this)
-                    )
+                    result.success(ToolerAlertEngine.isRestrictedOverlayLikely(this))
                 }
                 "openOverlayPermissionSettings" -> {
                     result.success(ToolerAlertEngine.openOverlayPermissionSettings(this))
@@ -3013,7 +3086,7 @@ open class MainActivity : FlutterActivity() {
                     result.success(ToolerAlertEngine.openAppInfoSettings(this))
                 }
                 "startFloatingCalculator" -> {
-                    if (!Settings.canDrawOverlays(this)) {
+                    if (!ToolerAlertEngine.canDrawOverlaysCompat(this)) {
                         result.success(false)
                     } else {
                         try {
@@ -3069,6 +3142,82 @@ open class MainActivity : FlutterActivity() {
                 }
                 "consumePendingState" -> {
                     result.success(ToolerFloatingCalcService.consumePendingState(this))
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // Location-synced Donate QR & Installed Banking/UPI App Discovery Channel
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PAYMENTS_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInstalledUpiApps" -> {
+                    thread {
+                        val apps = mutableListOf<Map<String, String>>()
+                        try {
+                            val pm = packageManager
+                            val probe = Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay?pa=tooler@upi&pn=Tooler"))
+                            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                pm.queryIntentActivities(probe, PackageManager.ResolveInfoFlags.of(0))
+                            } else {
+                                @Suppress("DEPRECATION")
+                                pm.queryIntentActivities(probe, 0)
+                            }
+                            val seen = HashSet<String>()
+                            for (info in resolved) {
+                                val pkg = info.activityInfo?.packageName ?: continue
+                                if (pkg == packageName || !seen.add(pkg)) continue
+                                val label = try {
+                                    info.loadLabel(pm)?.toString()?.trim().orEmpty()
+                                } catch (_: Exception) {
+                                    pkg
+                                }
+                                if (label.isEmpty()) continue
+                                val iconBase64 = try {
+                                    val drawable = info.activityInfo.loadIcon(pm)
+                                    val size = 96
+                                    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                                    val canvas = Canvas(bmp)
+                                    drawable.setBounds(0, 0, size, size)
+                                    drawable.draw(canvas)
+                                    val out = ByteArrayOutputStream()
+                                    bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
+                                    bmp.recycle()
+                                    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                                } catch (_: Exception) {
+                                    ""
+                                }
+                                apps.add(
+                                    mapOf(
+                                        "name" to label,
+                                        "packageName" to pkg,
+                                        "iconBase64" to iconBase64
+                                    )
+                                )
+                            }
+                            apps.sortBy { it["name"]?.lowercase() ?: "" }
+                        } catch (_: Exception) {}
+                        runOnUiThread { result.success(apps) }
+                    }
+                }
+                "launchUpiIntent" -> {
+                    val uriStr = call.argument<String>("uri")
+                    val pkg = call.argument<String>("packageName")
+                    if (uriStr.isNullOrBlank()) {
+                        result.success(false)
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriStr)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                if (!pkg.isNullOrBlank()) {
+                                    `package` = pkg
+                                }
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -3658,6 +3807,10 @@ open class MainActivity : FlutterActivity() {
         } catch (_: Exception) {}
         try {
             qrEngine?.stopScanner()
+        } catch (_: Exception) {}
+        try {
+            colorCameraEngine?.stop()
+            colorCameraEngine = null
         } catch (_: Exception) {}
         try {
             irEngine?.shutdown()

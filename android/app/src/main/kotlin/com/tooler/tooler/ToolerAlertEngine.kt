@@ -650,7 +650,7 @@ object ToolerAlertEngine {
             nm.canUseFullScreenIntent()
         } else true
 
-        val canOverlay = Settings.canDrawOverlays(appCtx)
+        val canOverlay = canDrawOverlaysCompat(appCtx)
 
         val notifEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             nm.areNotificationsEnabled()
@@ -660,7 +660,7 @@ object ToolerAlertEngine {
             pm.isIgnoringBatteryOptimizations(appCtx.packageName)
         } else true
 
-        val isRestrictedOverlayLikely = isRestrictedSideloadLikely(appCtx) && !canOverlay
+        val isRestrictedOverlayLikely = isRestrictedOverlayLikely(appCtx)
 
         return mapOf(
             "canScheduleExactAlarms" to canExact,
@@ -674,9 +674,43 @@ object ToolerAlertEngine {
     }
 
     /**
-     * Android 13+/15 Enhanced Confirmation Mode places restricted settings
-     * (including Display over other apps on API 35) behind App Info -> Allow restricted settings
-     * when installed directly via APK rather than a recognized app store.
+     * Checks Display over other apps permission reliably across API levels,
+     * including an AppOps fallback on Android 8-10 where Settings.canDrawOverlays
+     * can briefly return a stale false right after returning from Settings.
+     */
+    fun canDrawOverlaysCompat(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        if (Settings.canDrawOverlays(appCtx)) return true
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+            return try {
+                val appOps = appCtx.getSystemService(Context.APP_OPS_SERVICE) as? android.app.AppOpsManager
+                    ?: return false
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    appOps.unsafeCheckOpNoThrow(
+                        android.app.AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,
+                        android.os.Process.myUid(),
+                        appCtx.packageName
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    appOps.checkOpNoThrow(
+                        android.app.AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,
+                        android.os.Process.myUid(),
+                        appCtx.packageName
+                    )
+                }
+                mode == android.app.AppOpsManager.MODE_ALLOWED
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return false
+    }
+
+    /**
+     * Android 13+ Enhanced Confirmation Mode restricts Accessibility & Notification Listener
+     * on non-store APK installs; Android 15 (API 35+) extended this to SYSTEM_ALERT_WINDOW.
      */
     fun isRestrictedSideloadLikely(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
@@ -692,6 +726,17 @@ object ToolerAlertEngine {
         } catch (_: Exception) {
             true
         }
+    }
+
+    /**
+     * Only Android 15+ (API 35+) places Display over other apps behind
+     * App Info -> Allow restricted settings for sideloaded APKs.
+     * On Android 13-14, the standard overlay permission screen works directly.
+     */
+    fun isRestrictedOverlayLikely(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 35) return false
+        val appCtx = context.applicationContext
+        return isRestrictedSideloadLikely(appCtx) && !canDrawOverlaysCompat(appCtx)
     }
 
     internal fun launchFirstResolvableSettings(context: Context, intents: List<Intent>): Boolean {

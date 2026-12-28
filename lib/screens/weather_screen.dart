@@ -759,9 +759,9 @@ class _WeatherScreenState extends State<WeatherScreen>
         crossAxisAlignment: CrossAxisAlignment.center,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 1. Top Weather Visual — pushed up directly beneath the hover title to fill top gap
+          // 1. Top Weather Visual — extra headroom so sun/moon rays never clip at top
           SizedBox(
-            height: 106,
+            height: 124,
             width: double.infinity,
             child: AnimatedBuilder(
               animation: Listenable.merge([
@@ -786,9 +786,9 @@ class _WeatherScreenState extends State<WeatherScreen>
             ),
           ),
 
-          // 2. Character Mascot (Tucked snugly under the sky canvas with trimmed SVG padding)
+          // 2. Character Mascot (cleanly separated below sky elements)
           Transform.translate(
-            offset: const Offset(0, -10),
+            offset: const Offset(0, -2),
             child: _AqiToolerCharacter(
               mood: mood,
               theme: theme,
@@ -3105,7 +3105,9 @@ class _CelestialSkySvgPainter extends CustomPainter {
     }
 
     // 6. Isolated Layer for Bold Sun or Moon + Foreground Cutout (only in dense cloud modes)
-    final celestialCenter = Offset(cx + 26, 33.5);
+    // Placed slightly down and to the right so top rays never clip and stay clear of the character.
+    final celestialX = (cx + math.min(82.0, w * 0.22)).clamp(48.0, w - 46.0);
+    final celestialCenter = Offset(celestialX, 56.0);
     canvas.saveLayer(Offset.zero & size, Paint());
     if (weather.isDay) {
       _paintSvgSun(canvas, celestialCenter);
@@ -3211,22 +3213,22 @@ class _CelestialSkySvgPainter extends CustomPainter {
   }
 
   void _paintSvgSun(Canvas canvas, Offset center) {
-    const r = 25.5;
+    const r = 21.0;
     final sunCol = isDark ? const Color(0xFFFACC15) : accentColor;
     final sunHighlight = isDark ? const Color(0xFFFEF08A) : accentColor;
-    final pulse = 1.0 + (math.sin(animProgress * math.pi * 12) * 0.07);
+    final pulse = 1.0 + (math.sin(animProgress * math.pi * 12) * 0.055);
 
     // Rich bold outer solar corona
     final auraPaint = Paint()
       ..shader = RadialGradient(
         colors: [
-          sunHighlight.withValues(alpha: isDark ? 0.52 : 0.36),
-          sunCol.withValues(alpha: isDark ? 0.16 : 0.10),
+          sunHighlight.withValues(alpha: isDark ? 0.50 : 0.34),
+          sunCol.withValues(alpha: isDark ? 0.14 : 0.09),
           Colors.transparent,
         ],
         stops: const [0.0, 0.52, 1.0],
-      ).createShader(Rect.fromCircle(center: center, radius: r * 2.35 * pulse));
-    canvas.drawCircle(center, r * 2.35 * pulse, auraPaint);
+      ).createShader(Rect.fromCircle(center: center, radius: r * 2.25 * pulse));
+    canvas.drawCircle(center, r * 2.25 * pulse, auraPaint);
 
     // Bold rotating primary & secondary solar rays
     final rayPaint = Paint()
@@ -3238,12 +3240,12 @@ class _CelestialSkySvgPainter extends CustomPainter {
       final angle = rot + (i * (math.pi / 6));
       final isMajor = i.isEven;
       const inner = r * 1.18;
-      final outer = r * (isMajor ? 1.56 * pulse : 1.38);
+      final outer = r * (isMajor ? 1.50 * pulse : 1.35);
       final p1 = Offset(center.dx + math.cos(angle) * inner, center.dy + math.sin(angle) * inner);
       final p2 = Offset(center.dx + math.cos(angle) * outer, center.dy + math.sin(angle) * outer);
       rayPaint
         ..color = (isMajor ? sunHighlight : sunCol).withValues(alpha: isMajor ? 0.98 : 0.80)
-        ..strokeWidth = isMajor ? 3.2 : 2.2;
+        ..strokeWidth = isMajor ? 2.9 : 2.0;
       canvas.drawLine(p1, p2, rayPaint);
     }
 
@@ -3263,12 +3265,12 @@ class _CelestialSkySvgPainter extends CustomPainter {
     final sunStroke = Paint()
       ..color = isDark ? const Color(0xFFFEF08A) : accentColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.9;
+      ..strokeWidth = 2.6;
 
     final innerRim = Paint()
       ..color = Colors.white.withValues(alpha: isDark ? 0.42 : 0.32)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.25;
+      ..strokeWidth = 1.2;
 
     canvas.drawCircle(center, r, sunFill);
     canvas.drawCircle(center, r, sunStroke);
@@ -3276,7 +3278,7 @@ class _CelestialSkySvgPainter extends CustomPainter {
   }
 
   void _paintSvgMoon(Canvas canvas, Offset center) {
-    const r = 24.5;
+    const r = 21.0;
     final pulse = 1.0 + (math.sin(animProgress * math.pi * 12) * 0.08);
 
     // Pulsing Moon Glow

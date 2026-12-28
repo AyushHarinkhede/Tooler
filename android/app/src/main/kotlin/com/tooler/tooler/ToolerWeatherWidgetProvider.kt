@@ -50,7 +50,7 @@ class ToolerWeatherWidgetProvider : AppWidgetProvider() {
         ) {
             try {
                 val views = RemoteViews(context.packageName, R.layout.widget_tooler_weather)
-                val palette = ToolerWidgetRenderer.resolvePalette(context)
+                val palette = ToolerWidgetRenderer.resolvePalette(context, "weather")
 
                 val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
                 val raw = prefs.getString(WEATHER_CACHE_KEY, null)

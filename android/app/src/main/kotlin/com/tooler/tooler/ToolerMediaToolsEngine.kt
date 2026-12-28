@@ -295,9 +295,13 @@ class ToolerMediaToolsEngine(private val activity: Activity) {
                 recognizer.process(image)
                     .addOnSuccessListener { visionText ->
                         val blocks = visionText.textBlocks.map { block ->
+                            val words = block.lines.flatMap { line ->
+                                line.elements.map { it.text }
+                            }
                             mapOf(
                                 "text" to block.text,
-                                "lines" to block.lines.map { it.text }
+                                "lines" to block.lines.map { it.text },
+                                "words" to words
                             )
                         }
                         bitmap.recycle()

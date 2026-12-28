@@ -193,7 +193,7 @@ class ToolerFloatingCalcService : Service() {
             }
         }
 
-        if (!Settings.canDrawOverlays(this)) {
+        if (!ToolerAlertEngine.canDrawOverlaysCompat(this)) {
             stopSelf()
             return START_NOT_STICKY
         }

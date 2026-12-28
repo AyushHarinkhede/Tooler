@@ -205,13 +205,82 @@ void main() {
       'https://www.instagram.com/ayush.harinkhede_?gwpx=ZWUxNXM0MGd3ZmNu',
     ]);
 
-    // Close dialog and verify Data Protection & Backup sheet opens cleanly
-    await tester.tap(find.text('Close'));
+    // Open Donate hover page from About Developer popup and verify privacy
+    final donateBtn = find.byKey(const ValueKey('about_dev_donate_btn'));
+    await tester.ensureVisible(donateBtn);
+    await tester.tap(donateBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(
+      find.text('Thank you for using Tooler', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.textContaining('aayushharinkhede@sbi'), findsNothing);
+    expect(find.textContaining('@sbi'), findsNothing);
+    expect(find.textContaining('SBI'), findsNothing);
+
+    // Rate 5 stars card shows Coming soon on Play Store
+    final rateCard = find.byKey(const ValueKey('donate_rate_playstore_btn'));
+    await tester.ensureVisible(rateCard);
+    await tester.tap(rateCard);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Coming soon on Play Store'), findsOneWidget);
+    await tester.tap(find.text('OK'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
+    // Tapping coffee tier opens styled QR popup with PAY button and no raw payee handle
+    final coffeeTier = find.byKey(const ValueKey('donate_tier_coffee'));
+    await tester.ensureVisible(coffeeTier);
+    await tester.tap(coffeeTier);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('donate_qr_card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('donate_qr_pay_btn')), findsOneWidget);
+    expect(find.textContaining('aayushharinkhede@sbi'), findsNothing);
+    expect(find.textContaining('SBI'), findsNothing);
+
+    // Pop QR -> Donate -> About Developer back to Settings
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    nav.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    nav.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    nav.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Verify renamed Sounds & Alerts section & red Restart hover sheet with half-circle gauge
+    final soundsTitle = find.text('Sounds & Alerts');
+    await tester.scrollUntilVisible(soundsTitle, -260, scrollable: scrollable);
+    expect(soundsTitle, findsOneWidget);
+    expect(find.text('Feedback & Notifications'), findsNothing);
+
+    final restartTile = find.text('Restart');
+    await tester.scrollUntilVisible(restartTile, 260, scrollable: scrollable);
+    await tester.ensureVisible(restartTile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Restart to Welcome'), findsNothing);
+    await tester.tap(restartTile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('restart_half_circle_gauge')), findsOneWidget);
+    expect(find.byKey(const ValueKey('restart_hold_target')), findsOneWidget);
+    nav.pop(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Scroll back to Data Protection & Backup and verify sheet opens cleanly
     final backupBtn = find.byKey(const ValueKey('settings_backup_restore_btn'));
+    await tester.scrollUntilVisible(backupBtn, -220, scrollable: scrollable);
     await tester.ensureVisible(backupBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(backupBtn);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
