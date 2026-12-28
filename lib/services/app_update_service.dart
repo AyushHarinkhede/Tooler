@@ -22,6 +22,7 @@ class AppWhatsNewInfo {
   final int versionCode;
   final List<String> highlights;
   final String publishedAt;
+  final int publishedEpochMs;
 
   const AppWhatsNewInfo({
     required this.previousVersionName,
@@ -30,7 +31,13 @@ class AppWhatsNewInfo {
     required this.versionCode,
     required this.highlights,
     this.publishedAt = '',
+    this.publishedEpochMs = -1,
   });
+
+  String get publishedRelativeLabel => AppUpdateService.formatPublishedRelative(
+        publishedAt,
+        epochMs: publishedEpochMs,
+      );
 }
 
 class AppUpdateService extends ChangeNotifier {
@@ -58,6 +65,8 @@ class AppUpdateService extends ChangeNotifier {
       'tooler_pending_published_code_v1';
   static const String _prefPendingPublishedTextKey =
       'tooler_pending_published_text_v1';
+  static const String _prefPendingPublishedEpochKey =
+      'tooler_pending_published_epoch_v1';
   static const String _prefAutoDownloadWifiOnlyKey =
       'tooler_auto_download_wifi_only_v1';
 
@@ -107,6 +116,7 @@ class AppUpdateService extends ChangeNotifier {
   String _releaseNotes = '';
   int _notesVersionCode = 0;
   String _publishedAt = '';
+  int _publishedEpochMs = -1;
   int _publishedVersionCode = 0;
   bool _autoDownloadWifiOnly = true;
   bool _wifiPrefLoaded = false;
@@ -151,6 +161,15 @@ class AppUpdateService extends ChangeNotifier {
               _remoteVersionCode >= _currentVersionCode
           ? _publishedAt
           : '';
+  int get publishedEpochMs =>
+      _publishedVersionCode == _remoteVersionCode &&
+              _remoteVersionCode >= _currentVersionCode
+          ? _publishedEpochMs
+          : -1;
+  String get publishedRelativeLabel => formatPublishedRelative(
+        publishedAt,
+        epochMs: publishedEpochMs,
+      );
   bool get autoDownloadWifiOnly => _autoDownloadWifiOnly;
   String get commitSha => _commitSha;
   String get sourceLabel => _sourceLabel;
@@ -245,8 +264,13 @@ class AppUpdateService extends ChangeNotifier {
       _remoteVersionCode = remCode;
     }
     final pubAt = event['publishedAt'] as String?;
+    final pubEpoch = (event['publishedEpochMs'] as num?)?.toInt() ?? -1;
     if (pubAt != null && pubAt.trim().isNotEmpty) {
       _publishedAt = pubAt.trim();
+      _publishedEpochMs = pubEpoch > 0 ? pubEpoch : -1;
+      if (_remoteVersionCode > 0) _publishedVersionCode = _remoteVersionCode;
+    } else if (pubEpoch > 0) {
+      _publishedEpochMs = pubEpoch;
       if (_remoteVersionCode > 0) _publishedVersionCode = _remoteVersionCode;
     }
     final sha = event['commitSha'] as String?;
@@ -326,8 +350,13 @@ class AppUpdateService extends ChangeNotifier {
           _remoteVersionCode = cachedRemoteCode;
         }
         final cachedPublished = (info['publishedAt'] as String?)?.trim() ?? '';
-        if (cachedPublished.isNotEmpty && cachedRemoteCode > 0) {
-          _publishedAt = cachedPublished;
+        final cachedPublishedEpoch =
+            (info['publishedEpochMs'] as num?)?.toInt() ?? -1;
+        if ((cachedPublished.isNotEmpty || cachedPublishedEpoch > 0) &&
+            cachedRemoteCode > 0) {
+          if (cachedPublished.isNotEmpty) _publishedAt = cachedPublished;
+          _publishedEpochMs =
+              cachedPublishedEpoch > 0 ? cachedPublishedEpoch : -1;
           _publishedVersionCode = cachedRemoteCode;
         }
         final cachedSha = info['commitSha'] as String? ?? '';
@@ -356,6 +385,8 @@ class AppUpdateService extends ChangeNotifier {
         _releaseNotes = (meta['releaseNotes'] as String?)?.trim() ?? '';
         _publishedVersionCode = _remoteVersionCode;
         _publishedAt = (meta['publishedAt'] as String?)?.trim() ?? '';
+        final metaEpoch = (meta['publishedEpochMs'] as num?)?.toInt() ?? -1;
+        _publishedEpochMs = metaEpoch > 0 ? metaEpoch : -1;
         _hasCheckedRemote =
             _remoteVersionCode > 0 || _remoteVersionName.isNotEmpty;
         final bytes = (meta['totalBytes'] as num?)?.toInt() ?? -1;
@@ -378,8 +409,13 @@ class AppUpdateService extends ChangeNotifier {
         if (_remoteVersionCode > 0 && _releaseNotes.isNotEmpty) {
           await _persistPendingReleaseNotes(_remoteVersionCode, _releaseNotes);
         }
-        if (_remoteVersionCode > 0 && _publishedAt.isNotEmpty) {
-          await _persistPendingPublishedAt(_remoteVersionCode, _publishedAt);
+        if (_remoteVersionCode > 0 &&
+            (_publishedAt.isNotEmpty || _publishedEpochMs > 0)) {
+          await _persistPendingPublishedAt(
+            _remoteVersionCode,
+            _publishedAt,
+            epochMs: _publishedEpochMs,
+          );
         }
         if (_hasCheckedRemote) {
           await _persistSyncDay(_activeSyncDate ?? DateTime.now());
@@ -423,11 +459,19 @@ class AppUpdateService extends ChangeNotifier {
   }
 
   Future<void> _persistPendingPublishedAt(
-      int versionCode, String publishedAt) async {
+    int versionCode,
+    String publishedAt, {
+    int epochMs = -1,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_prefPendingPublishedCodeKey, versionCode);
       await prefs.setString(_prefPendingPublishedTextKey, publishedAt.trim());
+      if (epochMs > 0) {
+        await prefs.setInt(_prefPendingPublishedEpochKey, epochMs);
+      } else {
+        await prefs.remove(_prefPendingPublishedEpochKey);
+      }
     } catch (_) {}
   }
 
@@ -513,16 +557,21 @@ class AppUpdateService extends ChangeNotifier {
       }
 
       String resolvedPublished = '';
+      int resolvedPublishedEpochMs = -1;
       final int? savedPubCode = prefs.getInt(_prefPendingPublishedCodeKey);
       final String savedPubText =
           prefs.getString(_prefPendingPublishedTextKey)?.trim() ?? '';
+      final int savedPubEpoch = prefs.getInt(_prefPendingPublishedEpochKey) ?? -1;
       if (savedPubCode != null &&
           savedPubCode == _currentVersionCode &&
-          savedPubText.isNotEmpty) {
+          (savedPubText.isNotEmpty || savedPubEpoch > 0)) {
         resolvedPublished = savedPubText;
+        resolvedPublishedEpochMs = savedPubEpoch > 0 ? savedPubEpoch : -1;
       } else if (_publishedVersionCode == _currentVersionCode &&
-          _publishedAt.isNotEmpty) {
+          (_publishedAt.isNotEmpty || _publishedEpochMs > 0)) {
         resolvedPublished = _publishedAt;
+        resolvedPublishedEpochMs =
+            _publishedEpochMs > 0 ? _publishedEpochMs : -1;
       } else {
         resolvedPublished = _bundledPublishedAt[_currentVersionCode] ?? '';
       }
@@ -537,6 +586,7 @@ class AppUpdateService extends ChangeNotifier {
             ? highlights
             : parseReleaseHighlights(_defaultUpgradeHighlights),
         publishedAt: resolvedPublished,
+        publishedEpochMs: resolvedPublishedEpochMs,
       );
     } catch (_) {
       return null;
@@ -557,8 +607,158 @@ class AppUpdateService extends ChangeNotifier {
       if (prefs.getInt(_prefPendingPublishedCodeKey) == info.versionCode) {
         await prefs.remove(_prefPendingPublishedCodeKey);
         await prefs.remove(_prefPendingPublishedTextKey);
+        await prefs.remove(_prefPendingPublishedEpochKey);
       }
     } catch (_) {}
+  }
+
+  static const Map<String, int> _monthMap = {
+    'jan': 1,
+    'feb': 2,
+    'mar': 3,
+    'apr': 4,
+    'may': 5,
+    'jun': 6,
+    'jul': 7,
+    'aug': 8,
+    'sep': 9,
+    'oct': 10,
+    'nov': 11,
+    'dec': 12,
+  };
+
+  static const Map<String, int> _tzOffsetMinutes = {
+    'UTC': 0,
+    'GMT': 0,
+    'WET': 0,
+    'WEST': 60,
+    'BST': 60,
+    'CET': 60,
+    'CEST': 120,
+    'EET': 120,
+    'EEST': 180,
+    'MSK': 180,
+    'GST': 240,
+    'PKT': 300,
+    'IST': 330,
+    'NPT': 345,
+    'BDT': 360,
+    'ICT': 420,
+    'SGT': 480,
+    'HKT': 480,
+    'CST': -360,
+    'CDT': -300,
+    'JST': 540,
+    'KST': 540,
+    'AWST': 480,
+    'ACST': 570,
+    'AEST': 600,
+    'AEDT': 660,
+    'NZST': 720,
+    'NZDT': 780,
+    'BRT': -180,
+    'EST': -300,
+    'EDT': -240,
+    'MST': -420,
+    'MDT': -360,
+    'PST': -480,
+    'PDT': -420,
+  };
+
+  /// Parses ISO-8601 timestamps or formatted release timestamps like
+  /// `"27 Dec 2026, 02:18 PM IST"` into a UTC [DateTime].
+  static DateTime? parsePublishedDate(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+
+    final iso = DateTime.tryParse(trimmed);
+    if (iso != null) return iso.toUtc();
+
+    final match = RegExp(
+      r'^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})(?:,\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?(?:\s+([A-Za-z0-9:+\-]+))?)?$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (match == null) return null;
+
+    final int? day = int.tryParse(match.group(1) ?? '');
+    final String monthKey = (match.group(2) ?? '').toLowerCase();
+    final int? month = _monthMap[monthKey.length >= 3 ? monthKey.substring(0, 3) : monthKey];
+    final int? year = int.tryParse(match.group(3) ?? '');
+    if (day == null || month == null || year == null || day < 1 || day > 31) {
+      return null;
+    }
+
+    int hour = int.tryParse(match.group(4) ?? '0') ?? 0;
+    final int minute = int.tryParse(match.group(5) ?? '0') ?? 0;
+    final int second = int.tryParse(match.group(6) ?? '0') ?? 0;
+    final String amPm = (match.group(7) ?? '').toUpperCase();
+    if (amPm == 'PM' && hour < 12) hour += 12;
+    if (amPm == 'AM' && hour == 12) hour = 0;
+
+    final String tzRaw = (match.group(8) ?? '').trim().toUpperCase();
+    final int? offsetMinutes = _resolveTzOffsetMinutes(tzRaw);
+    if (offsetMinutes != null) {
+      return DateTime.utc(year, month, day, hour, minute, second)
+          .subtract(Duration(minutes: offsetMinutes));
+    }
+    return DateTime(year, month, day, hour, minute, second).toUtc();
+  }
+
+  static int? _resolveTzOffsetMinutes(String tzRaw) {
+    if (tzRaw.isEmpty) return null;
+    final known = _tzOffsetMinutes[tzRaw];
+    if (known != null) return known;
+    final offsetMatch = RegExp(
+      r'^(?:GMT|UTC)?([+-])(\d{1,2})(?::?(\d{2}))?$',
+    ).firstMatch(tzRaw);
+    if (offsetMatch != null) {
+      final int sign = offsetMatch.group(1) == '-' ? -1 : 1;
+      final int h = int.tryParse(offsetMatch.group(2) ?? '0') ?? 0;
+      final int m = int.tryParse(offsetMatch.group(3) ?? '0') ?? 0;
+      return sign * (h * 60 + m);
+    }
+    return null;
+  }
+
+  /// Formats a release publish timestamp as concise relative age
+  /// (`just now`, `1 min ago`, `2 hours ago`, `1 day ago`, `2 weeks ago`,
+  /// `1 month ago`, `1 year ago`) with zero date, clock time, or GMT suffix.
+  static String formatPublishedRelative(
+    String raw, {
+    int epochMs = -1,
+    DateTime? now,
+  }) {
+    final DateTime? target = epochMs > 0
+        ? DateTime.fromMillisecondsSinceEpoch(epochMs, isUtc: true)
+        : parsePublishedDate(raw);
+    if (target == null) return '';
+
+    final DateTime reference = (now ?? DateTime.now()).toUtc();
+    final Duration diff = reference.difference(target.toUtc());
+    if (diff.isNegative || diff.inSeconds < 60) {
+      return 'just now';
+    }
+    if (diff.inMinutes < 60) {
+      return '${diff.inMinutes} min ago';
+    }
+    if (diff.inHours < 24) {
+      final int h = diff.inHours;
+      return '$h ${h == 1 ? 'hour' : 'hours'} ago';
+    }
+    if (diff.inDays < 7) {
+      final int d = diff.inDays;
+      return '$d ${d == 1 ? 'day' : 'days'} ago';
+    }
+    if (diff.inDays < 30) {
+      final int w = diff.inDays ~/ 7;
+      return '$w ${w == 1 ? 'week' : 'weeks'} ago';
+    }
+    if (diff.inDays < 365) {
+      final int mo = diff.inDays ~/ 30;
+      return '$mo ${mo == 1 ? 'month' : 'months'} ago';
+    }
+    final int y = diff.inDays ~/ 365;
+    return '$y ${y == 1 ? 'year' : 'years'} ago';
   }
 
   /// Syncs GitHub update state at most ONCE per calendar day on app open.
@@ -813,6 +1013,7 @@ class AppUpdateService extends ChangeNotifier {
     _releaseNotes = '';
     _notesVersionCode = 0;
     _publishedAt = '';
+    _publishedEpochMs = -1;
     _publishedVersionCode = 0;
     _autoDownloadWifiOnly = true;
     _wifiPrefLoaded = false;

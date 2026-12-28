@@ -100,16 +100,21 @@ class _HomeScreenState extends State<HomeScreen>
   static const double _topSettleSnapThreshold = 56.0;
   static const double _hideScrollThreshold = 58.0;
   static const double _showScrollThreshold = 8.0;
+  static const double _pullRefreshTriggerDistance = 68.0;
 
   late final AnimationController _headerAnimController;
   late final Animation<Offset> _headerSlideAnim;
   late final Animation<double> _headerFadeAnim;
   bool _isHeaderVisible = true;
   bool _sawTopOverscroll = false;
+  bool _isPullDragActive = false;
   int _topSettleGen = 0;
   double _upwardSwipeAccum = 0.0;
   double _downwardSwipeAccum = 0.0;
   Future<void>? _homeRefreshFuture;
+  Timer? _pullRefreshHideTimer;
+  final ValueNotifier<_HomePullRefreshState> _pullRefreshNotifier =
+      ValueNotifier<_HomePullRefreshState>(const _HomePullRefreshState());
 
   static const List<String> _defaultToolOrder = [
     'calc',
@@ -522,7 +527,8 @@ class _HomeScreenState extends State<HomeScreen>
       AppUpdateService()
           .checkForUpdate(fetchRemote: false)
           .timeout(const Duration(seconds: 3), onTimeout: () {}),
-      _refreshOnlineStatus(),
+      _refreshOnlineStatus()
+          .timeout(const Duration(seconds: 3), onTimeout: () {}),
     ]);
 
     if (mounted && widget.theme.useMaterialYou) {
@@ -593,10 +599,70 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  void _updatePullExtent(double pullPixels) {
+    final current = _pullRefreshNotifier.value;
+    if (current.phase == _HomePullRefreshPhase.refreshing ||
+        current.phase == _HomePullRefreshPhase.done) {
+      return;
+    }
+    if (pullPixels <= 1.0) {
+      if (current.phase != _HomePullRefreshPhase.idle || current.progress != 0.0) {
+        _pullRefreshNotifier.value = const _HomePullRefreshState();
+      }
+      return;
+    }
+    final double progress =
+        (pullPixels / _pullRefreshTriggerDistance).clamp(0.0, 1.0);
+    final _HomePullRefreshPhase nextPhase = progress >= 1.0
+        ? _HomePullRefreshPhase.armed
+        : _HomePullRefreshPhase.pulling;
+    if (current.phase != _HomePullRefreshPhase.armed &&
+        nextPhase == _HomePullRefreshPhase.armed &&
+        SoundService().hapticsEnabled) {
+      HapticFeedback.selectionClick();
+    }
+    _pullRefreshNotifier.value = _HomePullRefreshState(
+      progress: progress,
+      phase: nextPhase,
+    );
+  }
+
+  void _handlePullRelease() {
+    final current = _pullRefreshNotifier.value;
+    if (current.phase == _HomePullRefreshPhase.armed) {
+      _triggerPullRefresh();
+    } else if (current.phase == _HomePullRefreshPhase.pulling) {
+      _pullRefreshNotifier.value = const _HomePullRefreshState();
+    }
+  }
+
+  void _triggerPullRefresh() {
+    _pullRefreshHideTimer?.cancel();
+    _pullRefreshNotifier.value = const _HomePullRefreshState(
+      progress: 1.0,
+      phase: _HomePullRefreshPhase.refreshing,
+    );
+    _refreshHomeData().whenComplete(() {
+      if (!mounted) return;
+      _pullRefreshNotifier.value = const _HomePullRefreshState(
+        progress: 1.0,
+        phase: _HomePullRefreshPhase.done,
+      );
+      _pullRefreshHideTimer?.cancel();
+      _pullRefreshHideTimer = Timer(const Duration(milliseconds: 520), () {
+        if (!mounted) return;
+        if (_pullRefreshNotifier.value.phase == _HomePullRefreshPhase.done) {
+          _pullRefreshNotifier.value = const _HomePullRefreshState();
+        }
+      });
+    });
+  }
+
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification) {
       _topSettleGen++;
+      _isPullDragActive = notification.dragDetails != null;
       _scrollIdleResumeTimer?.cancel();
       if (!_isScrollingActive) {
         _isScrollingActive = true;
@@ -616,6 +682,8 @@ class _HomeScreenState extends State<HomeScreen>
         _setHeaderVisible(true);
       }
     } else if (notification is ScrollEndNotification) {
+      _isPullDragActive = false;
+      _handlePullRelease();
       _scrollIdleResumeTimer?.cancel();
       _scrollIdleResumeTimer = Timer(const Duration(milliseconds: 140), () {
         if (!mounted) return;
@@ -635,6 +703,14 @@ class _HomeScreenState extends State<HomeScreen>
       final metrics = notification.metrics;
       final double pixels = metrics.pixels;
       final double delta = notification.scrollDelta ?? 0.0;
+
+      if (notification.dragDetails != null) {
+        _isPullDragActive = true;
+        _updatePullExtent(-pixels);
+      } else if (_isPullDragActive) {
+        _isPullDragActive = false;
+        _handlePullRelease();
+      }
 
       if (pixels < -1.0) {
         _sawTopOverscroll = true;
@@ -716,12 +792,14 @@ class _HomeScreenState extends State<HomeScreen>
     _clockTimer?.cancel();
     _autoScrollTimer?.cancel();
     _scrollIdleResumeTimer?.cancel();
+    _pullRefreshHideTimer?.cancel();
     _stepSub?.cancel();
     _onlineStatusSub?.cancel();
     AppUpdateService().removeListener(_handleAppUpdateChanged);
     _clockNotifier.dispose();
     _stepTickNotifier.dispose();
     _heroAnimateNotifier.dispose();
+    _pullRefreshNotifier.dispose();
     _headerAnimController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
@@ -3211,55 +3289,47 @@ class _HomeScreenState extends State<HomeScreen>
             // Edge-to-edge scrollable content passing cleanly behind status bar & blurred Tooler header
             Positioned.fill(
               child: NotificationListener<ScrollNotification>(
+                key: const ValueKey<String>('home_pull_to_refresh'),
                 onNotification: _handleScrollNotification,
-                child: RefreshIndicator(
-                  key: const ValueKey<String>('home_pull_to_refresh'),
-                  onRefresh: _refreshHomeData,
-                  color: theme.primary,
-                  backgroundColor: theme.cardBg,
-                  strokeWidth: 2.5,
-                  edgeOffset: topInset + 58.0,
-                  displacement: 28.0,
-                  child: CustomScrollView(
-                    controller: _scrollController,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(
-                        decelerationRate: ScrollDecelerationRate.normal,
+                child: CustomScrollView(
+                  controller: _scrollController,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(
+                      decelerationRate: ScrollDecelerationRate.normal,
+                    ),
+                  ),
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        topInset + 92.0,
+                        20,
+                        bottomInset + 40.0,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
+                            RepaintBoundary(
+                              child: _buildHeroBanner(isDark),
+                            ),
+
+                            const SizedBox(height: 14),
+
+                            // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
+                            RepaintBoundary(
+                              child: _buildToolsGrid(isDark),
+                            ),
+
+                            const SizedBox(height: 12),
+                          ],
+                        ),
                       ),
                     ),
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          20,
-                          topInset + 92.0,
-                          20,
-                          bottomInset + 40.0,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // A. Hero Banner Card with 2D Artwork (Lamp & Desk) & Search Bar
-                              RepaintBoundary(
-                                child: _buildHeroBanner(isDark),
-                              ),
-
-                              const SizedBox(height: 14),
-
-                              // B. Unified 2-Column Side-by-Side Reorderable Grid of ALL Sections
-                              RepaintBoundary(
-                                child: _buildToolsGrid(isDark),
-                              ),
-
-                              const SizedBox(height: 12),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -3282,6 +3352,26 @@ class _HomeScreenState extends State<HomeScreen>
                   child: FadeTransition(
                     opacity: _headerFadeAnim,
                     child: _buildTopBar(isDark, topInset: topInset),
+                  ),
+                ),
+              ),
+            ),
+
+            // 2. Upgraded Top Pull-to-Refresh Floating Pill (centered below header)
+            Positioned(
+              top: topInset + 54.0,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: ValueListenableBuilder<_HomePullRefreshState>(
+                    valueListenable: _pullRefreshNotifier,
+                    builder: (context, refreshState, _) {
+                      return _HomePullRefreshPill(
+                        state: refreshState,
+                        theme: theme,
+                      );
+                    },
                   ),
                 ),
               ),
@@ -3606,31 +3696,22 @@ class _HomeScreenState extends State<HomeScreen>
                       animation: WeatherTelemetryService(),
                       builder: (context, _) {
                         final weather = WeatherTelemetryService().data;
-                        final isRefreshing =
-                            WeatherTelemetryService().isFetching;
 
                         return FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: BouncyTap(
+                            key: const ValueKey<String>('home_weather_pill'),
                             onTap: () {
                               SoundService().playTap();
                               WeatherTelemetryService().fetchTelemetry();
-                              _isRouteVisible = false;
-                              _syncHomeBackgroundActivity();
-                              Navigator.of(context)
-                                  .push(
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      WeatherScreen(theme: widget.theme),
-                                ),
-                              )
-                                  .then((_) {
-                                if (mounted) {
-                                  _isRouteVisible = true;
-                                  _syncHomeBackgroundActivity();
-                                }
-                              });
+                              final weatherTool = _tools.firstWhere(
+                                (t) => t['id'] == 'weather',
+                                orElse: () => {},
+                              );
+                              if (weatherTool.isNotEmpty) {
+                                _openTool(weatherTool);
+                              }
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -3709,17 +3790,6 @@ class _HomeScreenState extends State<HomeScreen>
                                       color: weather.aqiColor,
                                     ),
                                   ),
-                                  if (isRefreshing) ...[
-                                    const SizedBox(width: 4),
-                                    SizedBox(
-                                      width: 8,
-                                      height: 8,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 1.2,
-                                        color: theme.primary,
-                                      ),
-                                    ),
-                                  ],
                                 ],
                               ),
                             ),
@@ -3842,12 +3912,27 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     const SizedBox(height: 5),
 
-                    // 5. Live Currency Value Pill Row (Synced with CurrencyRateService & pull-to-refresh)
+                    // 5. Live Currency Value Pill Row (Synced with last Currency Converter pair & pull-to-refresh)
                     AnimatedBuilder(
                       animation: CurrencyRateService(),
                       builder: (context, _) {
                         final fx = CurrencyRateService();
-                        final double usdToInr = fx.rateFor('USD', 'INR');
+                        final String fromCode = fx.fromCurrency;
+                        final String toCode = fx.toCurrency;
+                        final fromInfo = kCurrencies[fromCode];
+                        final toInfo = kCurrencies[toCode];
+                        final double pairRate = fx.rateFor(fromCode, toCode);
+                        final String rateText =
+                            (pairRate > 0 && pairRate < 0.1)
+                                ? pairRate.toStringAsFixed(4)
+                                : pairRate.toStringAsFixed(2);
+                        final bool symbolsDistinct = fromInfo != null &&
+                            toInfo != null &&
+                            (fromInfo.symbol != toInfo.symbol ||
+                                fromCode == toCode);
+                        final String pairLabel = symbolsDistinct
+                            ? '${fromInfo.symbol}1 = ${toInfo.symbol}$rateText'
+                            : '1 $fromCode = $rateText $toCode';
                         return FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
@@ -3890,24 +3975,13 @@ class _HomeScreenState extends State<HomeScreen>
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    '\$1 = ₹${usdToInr.toStringAsFixed(2)}',
+                                    pairLabel,
                                     style: GoogleFonts.jetBrainsMono(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
                                       color: theme.text,
                                     ),
                                   ),
-                                  if (fx.isFetching) ...[
-                                    const SizedBox(width: 5),
-                                    SizedBox(
-                                      width: 8,
-                                      height: 8,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 1.2,
-                                        color: theme.primary,
-                                      ),
-                                    ),
-                                  ],
                                 ],
                               ),
                             ),
@@ -4667,5 +4741,313 @@ class _HomeScreenState extends State<HomeScreen>
               child: rowContent,
             ),
     );
+  }
+}
+
+enum _HomePullRefreshPhase {
+  idle,
+  pulling,
+  armed,
+  refreshing,
+  done,
+}
+
+class _HomePullRefreshState {
+  final double progress;
+  final _HomePullRefreshPhase phase;
+
+  const _HomePullRefreshState({
+    this.progress = 0.0,
+    this.phase = _HomePullRefreshPhase.idle,
+  });
+}
+
+/// Sleek top floating pill indicator for HomeScreen pull-to-refresh.
+/// Shows progressive radial pull arc -> Release haptic state -> spinning
+/// dual-arc refresh state -> emerald Updated check, keeping clock pills clean.
+class _HomePullRefreshPill extends StatefulWidget {
+  final _HomePullRefreshState state;
+  final StationeryTheme theme;
+
+  const _HomePullRefreshPill({
+    required this.state,
+    required this.theme,
+  });
+
+  @override
+  State<_HomePullRefreshPill> createState() => _HomePullRefreshPillState();
+}
+
+class _HomePullRefreshPillState extends State<_HomePullRefreshPill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spinController;
+
+  @override
+  void initState() {
+    super.initState();
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 880),
+    );
+    _syncSpinner();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HomePullRefreshPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.phase != widget.state.phase) {
+      _syncSpinner();
+    }
+  }
+
+  void _syncSpinner() {
+    if (widget.state.phase == _HomePullRefreshPhase.refreshing) {
+      if (!_spinController.isAnimating) {
+        _spinController.repeat();
+      }
+    } else {
+      _spinController.stop();
+      _spinController.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _spinController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final isDark = theme.isDark;
+    final state = widget.state;
+    final phase = state.phase;
+    final bool visible = phase != _HomePullRefreshPhase.idle;
+    final bool isDone = phase == _HomePullRefreshPhase.done;
+    final bool isArmed = phase == _HomePullRefreshPhase.armed;
+    final bool isRefreshing = phase == _HomePullRefreshPhase.refreshing;
+
+    const Color successColor = Color(0xFF10B981);
+    final Color accentColor = isDone ? successColor : theme.primary;
+    final Color borderColor = (isDone || isArmed || isRefreshing)
+        ? accentColor.withValues(alpha: isDark ? 0.58 : 0.48)
+        : theme.border.withValues(alpha: isDark ? 0.85 : 0.90);
+
+    final double visibilityOpacity = !visible
+        ? 0.0
+        : (phase == _HomePullRefreshPhase.pulling
+            ? (0.25 + 0.75 * state.progress).clamp(0.0, 1.0)
+            : 1.0);
+    final double scale = !visible
+        ? 0.76
+        : (phase == _HomePullRefreshPhase.pulling
+            ? (0.86 + 0.14 * state.progress)
+            : 1.0);
+    final double translateY = !visible
+        ? -14.0
+        : (phase == _HomePullRefreshPhase.pulling
+            ? (-10.0 * (1.0 - state.progress))
+            : 0.0);
+
+    final String label = switch (phase) {
+      _HomePullRefreshPhase.idle => '',
+      _HomePullRefreshPhase.pulling => 'Pull to refresh',
+      _HomePullRefreshPhase.armed => 'Release to refresh',
+      _HomePullRefreshPhase.refreshing => 'Refreshing...',
+      _HomePullRefreshPhase.done => 'Updated',
+    };
+
+    return AnimatedSlide(
+      duration: phase == _HomePullRefreshPhase.pulling
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      offset: Offset(0, translateY / 34.0),
+      child: AnimatedScale(
+        duration: phase == _HomePullRefreshPhase.pulling
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOutBack,
+        scale: scale,
+        child: AnimatedOpacity(
+          duration: phase == _HomePullRefreshPhase.pulling
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          opacity: visibilityOpacity,
+          child: Container(
+            key: const ValueKey<String>('home_refresh_pill'),
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: theme.cardBg.withValues(alpha: isDark ? 0.96 : 0.98),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: borderColor, width: 1.2),
+              boxShadow: [
+                BoxShadow(
+                  color: (isDone || isArmed || isRefreshing)
+                      ? accentColor.withValues(alpha: isDark ? 0.24 : 0.16)
+                      : Colors.black.withValues(alpha: isDark ? 0.34 : 0.09),
+                  blurRadius: (isArmed || isRefreshing) ? 14 : 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: RepaintBoundary(
+                    child: isRefreshing
+                        ? AnimatedBuilder(
+                            animation: _spinController,
+                            builder: (context, _) {
+                              return CustomPaint(
+                                painter: _PullRefreshRingPainter(
+                                  progress: 0.72,
+                                  rotation: _spinController.value * math.pi * 2.0,
+                                  color: accentColor,
+                                  trackColor:
+                                      theme.border.withValues(alpha: 0.45),
+                                  isSpinning: true,
+                                ),
+                              );
+                            },
+                          )
+                        : Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              CustomPaint(
+                                size: const Size(18, 18),
+                                painter: _PullRefreshRingPainter(
+                                  progress: isDone
+                                      ? 1.0
+                                      : state.progress.clamp(0.0, 1.0),
+                                  rotation: -math.pi / 2.0,
+                                  color: accentColor,
+                                  trackColor:
+                                      theme.border.withValues(alpha: 0.45),
+                                  isSpinning: false,
+                                ),
+                              ),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 180),
+                                child: isDone
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        key: ValueKey<String>('done_icon'),
+                                        size: 11.5,
+                                        color: successColor,
+                                      )
+                                    : Transform.rotate(
+                                        key: const ValueKey<String>('pull_icon'),
+                                        angle: isArmed
+                                            ? math.pi
+                                            : (state.progress * math.pi * 0.85),
+                                        child: Icon(
+                                          Icons.arrow_downward_rounded,
+                                          size: 10.5,
+                                          color: isArmed
+                                              ? accentColor
+                                              : theme.textSecondary,
+                                        ),
+                                      ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 160),
+                  child: Text(
+                    label,
+                    key: ValueKey<String>(label),
+                    maxLines: 1,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.1,
+                      color: isDone
+                          ? successColor
+                          : (isArmed || isRefreshing
+                              ? theme.text
+                              : theme.textSecondary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PullRefreshRingPainter extends CustomPainter {
+  final double progress;
+  final double rotation;
+  final Color color;
+  final Color trackColor;
+  final bool isSpinning;
+
+  const _PullRefreshRingPainter({
+    required this.progress,
+    required this.rotation,
+    required this.color,
+    required this.trackColor,
+    required this.isSpinning,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = Offset(size.width / 2, size.height / 2);
+    final double radius = math.min(size.width, size.height) / 2 - 1.6;
+    const double strokeWidth = 2.2;
+
+    final trackPaint = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    if (progress <= 0.01) return;
+
+    final Rect rect = Rect.fromCircle(center: center, radius: radius);
+    final double sweep = (isSpinning ? 0.62 : progress.clamp(0.0, 1.0)) *
+        math.pi *
+        2.0;
+
+    final arcPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+
+    if (isSpinning) {
+      arcPaint.shader = SweepGradient(
+        startAngle: 0.0,
+        endAngle: math.pi * 2.0,
+        colors: [
+          color.withValues(alpha: 0.15),
+          color,
+        ],
+        transform: GradientRotation(rotation),
+      ).createShader(rect);
+    }
+
+    canvas.drawArc(rect, rotation, sweep, false, arcPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PullRefreshRingPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.rotation != rotation ||
+        oldDelegate.color != color ||
+        oldDelegate.trackColor != trackColor ||
+        oldDelegate.isSpinning != isSpinning;
   }
 }
