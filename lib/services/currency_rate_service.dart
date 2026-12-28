@@ -16,6 +16,8 @@ class CurrencyRateService extends ChangeNotifier {
   static const String _prefRatesKey = 'tooler_cached_fx_rates';
   static const String _prefTimeKey = 'tooler_cached_fx_time';
   static const String _prefIsoKey = 'tooler_cached_fx_iso';
+  static const String _prefFromCurrencyKey = 'tooler_fx_last_from_currency';
+  static const String _prefToCurrencyKey = 'tooler_fx_last_to_currency';
 
   static const Map<String, double> defaultRates = {
     'USD': 1.0,
@@ -53,6 +55,8 @@ class CurrencyRateService extends ChangeNotifier {
   };
 
   final Map<String, double> _rates = Map<String, double>.from(defaultRates);
+  String _fromCurrency = 'USD';
+  String _toCurrency = 'INR';
   bool _isFetching = false;
   bool _initialized = false;
   DateTime? _lastSyncTime;
@@ -63,6 +67,9 @@ class CurrencyRateService extends ChangeNotifier {
   Future<Map<String, double>?> Function()? customFetcherForTest;
 
   Map<String, double> get rates => Map.unmodifiable(_rates);
+  String get fromCurrency => _fromCurrency;
+  String get toCurrency => _toCurrency;
+  double get selectedRate => rateFor(_fromCurrency, _toCurrency);
   bool get isFetching => _isFetching;
   DateTime? get lastSyncTime => _lastSyncTime;
   String get lastUpdatedText => _lastUpdatedText;
@@ -72,6 +79,26 @@ class CurrencyRateService extends ChangeNotifier {
     final toRate = _rates[toCode] ?? 1.0;
     if (fromRate <= 0) return toRate;
     return toRate / fromRate;
+  }
+
+  Future<void> setSelectedPair({
+    required String fromCurrency,
+    required String toCurrency,
+  }) async {
+    final from = fromCurrency.trim().toUpperCase();
+    final to = toCurrency.trim().toUpperCase();
+    if (from.isEmpty || to.isEmpty) return;
+    final bool changed = _fromCurrency != from || _toCurrency != to;
+    _fromCurrency = from;
+    _toCurrency = to;
+    if (changed) notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefFromCurrencyKey, from);
+      await prefs.setString(_prefToCurrencyKey, to);
+    } catch (e) {
+      debugPrint('Error saving selected currency pair: $e');
+    }
   }
 
   String get lastUpdateLabel {
@@ -97,6 +124,21 @@ class CurrencyRateService extends ChangeNotifier {
   Future<void> loadCachedRates() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      bool changed = false;
+
+      final savedFrom =
+          (prefs.getString(_prefFromCurrencyKey) ?? '').trim().toUpperCase();
+      final savedTo =
+          (prefs.getString(_prefToCurrencyKey) ?? '').trim().toUpperCase();
+      if (savedFrom.isNotEmpty && _fromCurrency != savedFrom) {
+        _fromCurrency = savedFrom;
+        changed = true;
+      }
+      if (savedTo.isNotEmpty && _toCurrency != savedTo) {
+        _toCurrency = savedTo;
+        changed = true;
+      }
+
       final cachedStr = prefs.getString(_prefRatesKey);
       final cachedTime = prefs.getString(_prefTimeKey);
       final cachedIso = prefs.getString(_prefIsoKey);
@@ -120,8 +162,12 @@ class CurrencyRateService extends ChangeNotifier {
           if (cachedTime != null && cachedTime.isNotEmpty) {
             _lastUpdatedText = cachedTime;
           }
-          notifyListeners();
+          changed = true;
         }
+      }
+
+      if (changed) {
+        notifyListeners();
       }
     } catch (e) {
       debugPrint('Error loading cached rates: $e');
@@ -203,6 +249,8 @@ class CurrencyRateService extends ChangeNotifier {
   @visibleForTesting
   void resetForTest() {
     _initialized = false;
+    _fromCurrency = 'USD';
+    _toCurrency = 'INR';
     _isFetching = false;
     _inFlightFetch = null;
     customFetcherForTest = null;

@@ -193,7 +193,7 @@ class WhatsNewSheet extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (info.publishedAt.isNotEmpty) ...[
+                        if (info.publishedRelativeLabel.isNotEmpty) ...[
                           Row(
                             children: [
                               Icon(
@@ -204,7 +204,7 @@ class WhatsNewSheet extends StatelessWidget {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  'Published ${info.publishedAt}',
+                                  'Published ${info.publishedRelativeLabel}',
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -83,20 +84,26 @@ class CurrencyScreen extends StatefulWidget {
 class _CurrencyScreenState extends State<CurrencyScreen> {
   final TextEditingController _amountCtrl = TextEditingController(text: '100');
   final FocusNode _amountFocus = FocusNode();
-  String _fromCurrency = 'USD';
-  String _toCurrency = 'INR';
+  final CurrencyRateService _fxService = CurrencyRateService();
+  late String _fromCurrency;
+  late String _toCurrency;
   double _convertedAmount = 0.0;
 
-  final CurrencyRateService _fxService = CurrencyRateService();
   Map<String, double> get _rates => _fxService.rates;
   bool get _isFetchingRates => _fxService.isFetching;
 
   @override
   void initState() {
     super.initState();
+    _fromCurrency = _fxService.fromCurrency;
+    _toCurrency = _fxService.toCurrency;
     HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
     _fxService.addListener(_onFxServiceUpdated);
+    _convertedAmount = _computeConvertedAmount();
     _loadCachedExchangeRates().then((_) {
+      if (!mounted) return;
+      _fromCurrency = _fxService.fromCurrency;
+      _toCurrency = _fxService.toCurrency;
       _calculate();
       // If internet/data is active, automatically fetch real-time rates
       _fetchLiveExchangeRates(showFeedback: false);
@@ -105,6 +112,8 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
 
   void _onFxServiceUpdated() {
     if (!mounted) return;
+    _fromCurrency = _fxService.fromCurrency;
+    _toCurrency = _fxService.toCurrency;
     _calculate();
   }
 
@@ -183,11 +192,10 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
     }
   }
 
-  void _calculate() {
+  double _computeConvertedAmount() {
     final double? amount = double.tryParse(_amountCtrl.text);
     if (amount == null) {
-      setState(() => _convertedAmount = 0.0);
-      return;
+      return 0.0;
     }
 
     final double fromRate = _rates[_fromCurrency] ?? 1.0;
@@ -195,10 +203,13 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
 
     // Convert from source to USD then USD to target
     final inUsd = amount / fromRate;
-    final inTarget = inUsd * toRate;
+    return inUsd * toRate;
+  }
 
+  void _calculate() {
+    final double result = _computeConvertedAmount();
     setState(() {
-      _convertedAmount = inTarget;
+      _convertedAmount = result;
     });
   }
 
@@ -209,8 +220,14 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
       final temp = _fromCurrency;
       _fromCurrency = _toCurrency;
       _toCurrency = temp;
-      _calculate();
+      _convertedAmount = _computeConvertedAmount();
     });
+    unawaited(
+      _fxService.setSelectedPair(
+        fromCurrency: _fromCurrency,
+        toCurrency: _toCurrency,
+      ),
+    );
   }
 
   String get lastUpdateLabel => _fxService.lastUpdateLabel;
@@ -622,13 +639,18 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          isFrom ? "Select Source Currency" : "Select Target Currency",
-                          style: theme.fontDisplay(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Text(
+                            isFrom ? "Select Source Currency" : "Select Target Currency",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.fontDisplay(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 10),
                         Text(
                           "${filteredList.length} Currencies",
                           style: theme.fontMono(
@@ -701,8 +723,14 @@ class _CurrencyScreenState extends State<CurrencyScreen> {
                               } else {
                                 _toCurrency = item.code;
                               }
-                              _calculate();
+                              _convertedAmount = _computeConvertedAmount();
                             });
+                            unawaited(
+                              _fxService.setSelectedPair(
+                                fromCurrency: _fromCurrency,
+                                toCurrency: _toCurrency,
+                              ),
+                            );
                             Navigator.pop(ctx);
                           },
                           borderRadius: BorderRadius.circular(14),

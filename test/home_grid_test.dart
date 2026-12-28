@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tooler/screens/calculator_screen.dart';
+import 'package:tooler/screens/currency_screen.dart';
 import 'package:tooler/screens/home_screen.dart';
+import 'package:tooler/screens/weather_screen.dart';
 import 'package:tooler/services/app_update_service.dart';
 import 'package:tooler/services/currency_rate_service.dart';
 import 'package:tooler/services/pedometer_sensor_service.dart';
@@ -13,6 +16,7 @@ import 'package:tooler/services/storage_service.dart';
 import 'package:tooler/services/weather_telemetry_service.dart';
 import 'package:tooler/theme/stationery_theme.dart';
 import 'package:tooler/utils/calculator_math.dart';
+import 'package:tooler/widgets_3d/tooler_hover_sheet.dart';
 import 'package:tooler/widgets_3d/tooler_svg_icons.dart';
 
 void main() {
@@ -68,6 +72,14 @@ void main() {
         return null;
       },
     );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/network_speed'),
+      (call) async {
+        if (call.method == 'isDeviceOnline') return true;
+        return null;
+      },
+    );
   });
 
   tearDown(() {
@@ -95,6 +107,11 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('com.tooler.tooler/sos'),
+      null,
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/network_speed'),
       null,
     );
   });
@@ -628,6 +645,217 @@ void main() {
     icon = tester.widget<SettingsStatusSvgIcon>(iconFinder);
     expect(icon.hasUpdate, isTrue);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  testWidgets(
+      'HomeScreen weather pill opens WeatherScreen inside ToolerHoverSheet just like Steps and Currency',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final weatherPill = find.byKey(const ValueKey<String>('home_weather_pill'));
+    expect(weatherPill, findsOneWidget);
+    await tester.tap(weatherPill);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 480));
+
+    expect(find.byType(ToolerHoverSheet), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ToolerHoverSheet),
+        matching: find.byType(WeatherScreen),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  testWidgets(
+      'HomeScreen clock bar remembers last Currency Converter pair and persists across reload',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    CurrencyRateService().resetForTest();
+    addTearDown(() => CurrencyRateService().resetForTest());
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('\$1 = ₹84.38'), findsOneWidget);
+
+    // Open Currency Converter from the home clock bar pill
+    await tester.tap(find.byKey(const ValueKey<String>('home_currency_pill')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 480));
+    expect(find.byType(CurrencyScreen), findsOneWidget);
+
+    // Pick EUR as the source currency
+    await tester.tap(find.text('USD').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Euro'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(CurrencyRateService().fromCurrency, 'EUR');
+    expect(CurrencyRateService().toCurrency, 'INR');
+
+    // Swap currencies inside Currency Converter -> INR to EUR
+    await tester.tap(find.byTooltip('Swap Currencies'));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(CurrencyRateService().fromCurrency, 'INR');
+    expect(CurrencyRateService().toCurrency, 'EUR');
+
+    // Close sheet and verify Home clock bar immediately reflects INR -> EUR
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final expectedInrToEur = CurrencyRateService().rateFor('INR', 'EUR');
+    expect(
+      find.text('₹1 = €${expectedInrToEur.toStringAsFixed(4)}'),
+      findsOneWidget,
+    );
+
+    // Simulate fresh app restart -> reloads persisted pair from SharedPreferences
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    CurrencyRateService().resetForTest();
+    expect(CurrencyRateService().fromCurrency, 'USD');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(CurrencyRateService().fromCurrency, 'INR');
+    expect(CurrencyRateService().toCurrency, 'EUR');
+    expect(
+      find.text('₹1 = €${expectedInrToEur.toStringAsFixed(4)}'),
+      findsOneWidget,
+    );
+
+    // Same-symbol pairs (JPY vs CNY, both ¥) show currency codes to avoid ambiguity
+    await CurrencyRateService().setSelectedPair(
+      fromCurrency: 'JPY',
+      toCurrency: 'CNY',
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    final expectedJpyToCny = CurrencyRateService().rateFor('JPY', 'CNY');
+    expect(
+      find.text('1 JPY = ${expectedJpyToCny.toStringAsFixed(4)} CNY'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  testWidgets(
+      'HomeScreen pull-to-refresh shows upgraded top pill with zero mini spinners on clock pills',
+      (WidgetTester tester) async {
+    final fetchCompleter = Completer<Map<String, double>?>();
+    CurrencyRateService().resetForTest();
+    CurrencyRateService().customFetcherForTest = () => fetchCompleter.future;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const netMethodChannel = MethodChannel('com.tooler.tooler/network_speed');
+    messenger.setMockMethodCallHandler(netMethodChannel, (call) async {
+      if (call.method == 'isDeviceOnline') return true;
+      return null;
+    });
+    addTearDown(() {
+      if (!fetchCompleter.isCompleted) fetchCompleter.complete(null);
+      messenger.setMockMethodCallHandler(netMethodChannel, null);
+      CurrencyRateService().resetForTest();
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final gesture = await tester.startGesture(const Offset(195, 320));
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 240));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+
+    // While armed at the top, pill shows Release to refresh
+    expect(find.byKey(const ValueKey<String>('home_refresh_pill')), findsOneWidget);
+    expect(find.text('Release to refresh'), findsOneWidget);
+
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+
+    // While actively fetching, top pill shows Refreshing... and clock pills have zero mini spinners
+    expect(CurrencyRateService().isFetching, isTrue);
+    expect(find.text('Refreshing...'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('home_weather_pill')),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('home_currency_pill')),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
+
+    fetchCompleter.complete({'USD': 1.0, 'INR': 87.25});
+    for (int i = 0; i < 15 && find.text('Updated').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    expect(find.text('Updated'), findsOneWidget);
+    expect(find.text('\$1 = ₹87.25'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     PedometerSensorService().dispose();

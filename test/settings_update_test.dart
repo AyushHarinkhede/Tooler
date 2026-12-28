@@ -886,9 +886,15 @@ void main() {
     final wifiSwitchFinder =
         find.byKey(const ValueKey<String>('update_wifi_auto_toggle'));
 
+    final expectedRelative =
+        AppUpdateService.formatPublishedRelative('25 Dec 2026, 04:22 AM IST');
     expect(headingFinder, findsOneWidget);
     expect(publishedFinder, findsOneWidget);
-    expect(find.text('Published 25 Dec 2026, 04:22 AM IST'), findsOneWidget);
+    expect(expectedRelative, isNotEmpty);
+    expect(find.text('Published $expectedRelative'), findsOneWidget);
+    expect(find.textContaining('2026'), findsNothing);
+    expect(find.textContaining('IST'), findsNothing);
+    expect(find.textContaining('GMT'), findsNothing);
     expect(notesFinder, findsOneWidget);
     expect(wifiCardFinder, findsOneWidget);
     expect(find.text('Auto-download over Wi-Fi'), findsOneWidget);
@@ -952,5 +958,138 @@ void main() {
     await tester.pump();
     PedometerSensorService().dispose();
     await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  test('AppUpdateService.formatPublishedRelative formats all ranges cleanly', () {
+    final now = DateTime.utc(2026, 12, 27, 10, 0, 0);
+
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-27T09:59:50Z',
+        now: now,
+      ),
+      'just now',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-27T10:02:00Z',
+        now: now,
+      ),
+      'just now',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-27T09:59:00Z',
+        now: now,
+      ),
+      '1 min ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-27T09:58:00Z',
+        now: now,
+      ),
+      '2 min ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-27T09:00:00Z',
+        now: now,
+      ),
+      '1 hour ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-27T08:00:00Z',
+        now: now,
+      ),
+      '2 hours ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-26T10:00:00Z',
+        now: now,
+      ),
+      '1 day ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-25T10:00:00Z',
+        now: now,
+      ),
+      '2 days ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-20T10:00:00Z',
+        now: now,
+      ),
+      '1 week ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-12-13T10:00:00Z',
+        now: now,
+      ),
+      '2 weeks ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-11-27T10:00:00Z',
+        now: now,
+      ),
+      '1 month ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2026-10-25T10:00:00Z',
+        now: now,
+      ),
+      '2 months ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2025-12-27T10:00:00Z',
+        now: now,
+      ),
+      '1 year ago',
+    );
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '2024-12-20T10:00:00Z',
+        now: now,
+      ),
+      '2 years ago',
+    );
+    // IST formatted string (02:18 PM IST == 08:48:00 UTC -> 1 hour ago from 10:00 UTC)
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '27 Dec 2026, 02:18 PM IST',
+        now: now,
+      ),
+      '1 hour ago',
+    );
+    // GMT offset string (03:30 PM GMT+05:30 == 10:00 UTC -> just now)
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        '27 Dec 2026, 03:30 PM GMT+05:30',
+        now: now,
+      ),
+      'just now',
+    );
+    // epochMs takes precedence over raw string
+    expect(
+      AppUpdateService.formatPublishedRelative(
+        'invalid raw text',
+        epochMs: now.subtract(const Duration(minutes: 2)).millisecondsSinceEpoch,
+        now: now,
+      ),
+      '2 min ago',
+    );
+    // Unparseable text never leaks raw date/time/GMT
+    expect(
+      AppUpdateService.formatPublishedRelative('GMT unknown date', now: now),
+      '',
+    );
   });
 }

@@ -431,7 +431,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
               ),
 
               if ((_service.releaseNotes.isNotEmpty ||
-                      _service.publishedAt.isNotEmpty) &&
+                      _service.publishedRelativeLabel.isNotEmpty) &&
                   status == AppUpdateStatus.idle) ...[
                 const SizedBox(height: 14),
                 if (_service.remoteVersionName.isNotEmpty)
@@ -443,7 +443,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                       color: theme.text,
                     ),
                   ),
-                if (_service.publishedAt.isNotEmpty) ...[
+                if (_service.publishedRelativeLabel.isNotEmpty) ...[
                   const SizedBox(height: 5),
                   Row(
                     key: const ValueKey<String>('update_published_line'),
@@ -456,7 +456,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
-                          'Published ${_service.publishedAt}',
+                          'Published ${_service.publishedRelativeLabel}',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.jetBrainsMono(
