@@ -3222,6 +3222,38 @@ open class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                "openUrlInApp" -> {
+                    val urlStr = call.argument<String>("url")
+                    val pkg = call.argument<String>("packageName")
+                    if (urlStr.isNullOrBlank()) {
+                        result.success("failed")
+                    } else {
+                        val uri = Uri.parse(urlStr)
+                        var openedMode = "failed"
+                        if (!pkg.isNullOrBlank()) {
+                            try {
+                                val appIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    `package` = pkg
+                                }
+                                if (appIntent.resolveActivity(packageManager) != null) {
+                                    startActivity(appIntent)
+                                    openedMode = "app"
+                                }
+                            } catch (_: Exception) {}
+                        }
+                        if (openedMode == "failed") {
+                            try {
+                                val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(browserIntent)
+                                openedMode = "browser"
+                            } catch (_: Exception) {}
+                        }
+                        result.success(openedMode)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

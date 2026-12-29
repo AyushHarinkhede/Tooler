@@ -84,8 +84,9 @@ class DonateSupportSheet extends StatefulWidget {
 
   /// Private backend payment target (never rendered directly in UI).
   static const String _backendPayee = 'aayushharinkhede@sbi';
+  static const String _githubAndroidPackage = 'com.github.android';
   static const String _githubSponsorUrl =
-      'https://github.com/sponsors/AyushHarinkhede';
+      'https://github.com/sponsors/AyushHarinkhede/sponsorships?preview=false&frequency=one-time&amount=1';
 
   static String _buildPaymentUri({
     required int inrAmount,
@@ -106,17 +107,17 @@ class DonateSupportSheet extends StatefulWidget {
 
   static const List<_DonationTier> _tiers = [
     _DonationTier(
-      id: 'coffee',
-      label: 'Buy me a cup of coffee',
-      icon: Icons.coffee_rounded,
-      inrAmount: 140,
-      featured: true,
-    ),
-    _DonationTier(
       id: 'love',
       label: 'Your love',
       icon: Icons.favorite_border_rounded,
       inrAmount: 70,
+      featured: true,
+    ),
+    _DonationTier(
+      id: 'coffee',
+      label: 'Buy me a cup of coffee',
+      icon: Icons.coffee_rounded,
+      inrAmount: 140,
     ),
     _DonationTier(
       id: 'movie',
@@ -305,28 +306,37 @@ class _DonateSupportSheetState extends State<DonateSupportSheet> {
     );
   }
 
+  static const MethodChannel _paymentsChannel =
+      MethodChannel('com.tooler.tooler/payments');
+
   Future<void> _openGithubSponsor() async {
     SoundService().playSpecialClick();
     final uri = Uri.parse(DonateSupportSheet._githubSponsorUrl);
-    try {
-      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not open GitHub Sponsors.'),
-            behavior: SnackBarBehavior.floating,
-          ),
+    bool opened = false;
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        final mode = await _paymentsChannel.invokeMethod<String>(
+          'openUrlInApp',
+          {
+            'url': DonateSupportSheet._githubSponsorUrl,
+            'packageName': DonateSupportSheet._githubAndroidPackage,
+          },
         );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not open GitHub Sponsors.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+        opened = mode == 'app' || mode == 'browser';
+      } catch (_) {}
+    }
+    if (!opened) {
+      try {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {}
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open GitHub Sponsors.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -530,7 +540,7 @@ class _DonateSupportSheetState extends State<DonateSupportSheet> {
 
             const SizedBox(height: 12),
 
-            // Featured MOST LOVED wide pill card (Coffee)
+            // Featured top wide pill card (Your love - ₹70)
             BouncyTap(
               key: ValueKey('donate_tier_${featuredTier.id}'),
               onTap: () => _openTierQr(featuredTier, currency),
@@ -564,40 +574,15 @@ class _DonateSupportSheetState extends State<DonateSupportSheet> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: theme.primary,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              'MOST LOVED',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.6,
-                                color: onPrimary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            featuredTier.label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: theme.text,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        featuredTier.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: theme.text,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -896,7 +881,17 @@ class _DonateQrHoverSheetState extends State<_DonateQrHoverSheet> {
     final symbolBadge = widget.currency.symbol.trim().length <= 2
         ? widget.currency.symbol.trim()
         : widget.currency.code;
-    const darkInk = Color(0xFF0F172A);
+    final Color qrCardBg = Color.lerp(Colors.white, theme.primary, 0.08)!;
+    Color qrInkColor = theme.primary;
+    if (ToolerTokens.contrastRatio(qrInkColor, qrCardBg) < 3.4) {
+      double darken = 0.14;
+      while (darken <= 0.62 &&
+          ToolerTokens.contrastRatio(qrInkColor, qrCardBg) < 3.6) {
+        qrInkColor = Color.lerp(theme.primary, Colors.black, darken)!;
+        darken += 0.10;
+      }
+    }
+    final Color onQrInk = ToolerTokens.onColor(qrInkColor);
 
     QrImage? qrImage;
     try {
@@ -942,17 +937,17 @@ class _DonateQrHoverSheetState extends State<_DonateQrHoverSheet> {
         ),
         const SizedBox(height: 18),
 
-        // White rounded QR card matching the uploaded design
+        // Light theme-tinted white QR card with active UI theme color QR modules
         Center(
           child: Container(
             key: const ValueKey('donate_qr_card'),
             width: 268,
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: qrCardBg,
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
-                color: theme.primary.withValues(alpha: 0.25),
+                color: theme.primary.withValues(alpha: 0.30),
                 width: 1.5,
               ),
               boxShadow: [
@@ -973,15 +968,17 @@ class _DonateQrHoverSheetState extends State<_DonateQrHoverSheet> {
                       ? CustomPaint(
                           painter: _StyledDonateQrPainter(
                             qrImage: qrImage,
-                            inkColor: darkInk,
+                            inkColor: qrInkColor,
+                            bgColor: qrCardBg,
+                            badgeTextColor: onQrInk,
                             centerBadgeText: symbolBadge,
                           ),
                         )
-                      : const Center(
+                      : Center(
                           child: Icon(
                             Icons.qr_code_2_rounded,
                             size: 160,
-                            color: darkInk,
+                            color: qrInkColor,
                           ),
                         ),
                 ),
@@ -994,7 +991,7 @@ class _DonateQrHoverSheetState extends State<_DonateQrHoverSheet> {
                     width: 150,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: darkInk,
+                      color: qrInkColor,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     alignment: Alignment.center,
@@ -1004,7 +1001,7 @@ class _DonateQrHoverSheetState extends State<_DonateQrHoverSheet> {
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 2.2,
-                        color: Colors.white,
+                        color: onQrInk,
                       ),
                     ),
                   ),
@@ -1095,11 +1092,15 @@ class _DonateQrHoverSheetState extends State<_DonateQrHoverSheet> {
 class _StyledDonateQrPainter extends CustomPainter {
   final QrImage qrImage;
   final Color inkColor;
+  final Color bgColor;
+  final Color badgeTextColor;
   final String centerBadgeText;
 
   const _StyledDonateQrPainter({
     required this.qrImage,
     required this.inkColor,
+    required this.bgColor,
+    required this.badgeTextColor,
     required this.centerBadgeText,
   });
 
@@ -1208,12 +1209,12 @@ class _StyledDonateQrPainter extends CustomPainter {
     final outerFrame = badgeRect.inflate(size.width * 0.032);
     canvas.drawRRect(
       RRect.fromRectAndRadius(outerFrame, Radius.circular(badgeSize * 0.34)),
-      Paint()..color = Colors.white,
+      Paint()..color = bgColor,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(outerFrame, Radius.circular(badgeSize * 0.34)),
       Paint()
-        ..color = const Color(0xFFE2E8F0)
+        ..color = inkColor.withValues(alpha: 0.24)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6,
     );
@@ -1231,7 +1232,7 @@ class _StyledDonateQrPainter extends CustomPainter {
         style: GoogleFonts.plusJakartaSans(
           fontSize: math.max(10, badgeSize * fontScale),
           fontWeight: FontWeight.w800,
-          color: Colors.white,
+          color: badgeTextColor,
           height: 1.0,
         ),
       ),
@@ -1250,5 +1251,7 @@ class _StyledDonateQrPainter extends CustomPainter {
   bool shouldRepaint(covariant _StyledDonateQrPainter old) =>
       old.qrImage != qrImage ||
       old.inkColor != inkColor ||
+      old.bgColor != bgColor ||
+      old.badgeTextColor != badgeTextColor ||
       old.centerBadgeText != centerBadgeText;
 }
