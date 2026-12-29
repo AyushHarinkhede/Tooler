@@ -78,13 +78,14 @@ void main() {
           expect(tester.takeException(), isNull, reason: 'Overflow for $label');
         }
 
-        // Verify Battery preview card renders cleanly
+        // Verify Battery preview card renders cleanly with full BATTERY header
         await tapTile('Battery');
         await scrollToTop();
         expect(
           find.byKey(const ValueKey<String>('battery_widget_preview_card')),
           findsOneWidget,
         );
+        expect(find.text('BATTERY'), findsOneWidget);
 
         // Confirm Edit card appears ABOVE Widget Ratio & Type in the same frame
         final editBatteryFinder = find.text('Edit Battery');
@@ -111,12 +112,16 @@ void main() {
           final sw = find.byKey(ValueKey<String>(keyStr));
           await scrollToTop();
           await tester.scrollUntilVisible(sw, 140, scrollable: mainScrollable);
+          await tester.ensureVisible(sw);
+          await tester.pump();
           await tester.tap(sw);
           await tester.pump(const Duration(milliseconds: 120));
         }
         expect(WidgetService().powerShowStatus, isFalse);
         expect(WidgetService().powerShowTemp, isFalse);
         expect(WidgetService().powerShowVoltage, isFalse);
+        await scrollToTop();
+        expect(find.text('BATTERY'), findsOneWidget);
 
         // Verify pure ratio / Free Size subtitles and zero removed captions
         await scrollToTop();

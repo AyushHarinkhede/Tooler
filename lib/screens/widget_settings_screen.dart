@@ -39,6 +39,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
   bool _clockShowDate = true;
   bool _clockShowWeather = true;
   bool _clockShowSteps = true;
+  bool _clockShowCurrency = true;
   String _clockDialMarkers = 'ticks';
   bool _clockShowDayWindow = false;
   bool _clockShowDateWindow = false;
@@ -167,6 +168,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
         _clockShowDate = WidgetService().clockShowDate;
         _clockShowWeather = WidgetService().clockShowWeather;
         _clockShowSteps = WidgetService().clockShowSteps;
+        _clockShowCurrency = WidgetService().clockShowCurrency;
         _clockDialMarkers = WidgetService().clockDialMarkers;
         _clockShowDayWindow = WidgetService().clockShowDayWindow;
         _clockShowDateWindow = WidgetService().clockShowDateWindow;
@@ -354,6 +356,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
     bool? clockShowDate,
     bool? clockShowWeather,
     bool? clockShowSteps,
+    bool? clockShowCurrency,
     String? clockDialMarkers,
     bool? clockShowDayWindow,
     bool? clockShowDateWindow,
@@ -374,6 +377,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
       if (clockShowDate != null) _clockShowDate = clockShowDate;
       if (clockShowWeather != null) _clockShowWeather = clockShowWeather;
       if (clockShowSteps != null) _clockShowSteps = clockShowSteps;
+      if (clockShowCurrency != null) _clockShowCurrency = clockShowCurrency;
       if (clockDialMarkers != null) _clockDialMarkers = clockDialMarkers;
       if (clockShowDayWindow != null) _clockShowDayWindow = clockShowDayWindow;
       if (clockShowDateWindow != null) _clockShowDateWindow = clockShowDateWindow;
@@ -395,6 +399,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
       clockShowDate: _clockShowDate,
       clockShowWeather: _clockShowWeather,
       clockShowSteps: _clockShowSteps,
+      clockShowCurrency: _clockShowCurrency,
       clockDialMarkers: _clockDialMarkers,
       clockShowDayWindow: _clockShowDayWindow,
       clockShowDateWindow: _clockShowDateWindow,
@@ -633,6 +638,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
                       showDate: _clockShowDate,
                       showWeather: _clockShowWeather,
                       showSteps: _clockShowSteps,
+                      showCurrency: _clockShowCurrency,
                       dialMarkers: _clockDialMarkers,
                       showDayWindow: _clockShowDayWindow,
                       showDateWindow: _clockShowDateWindow,
@@ -1201,12 +1207,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
                       '4x1' => 'Calculator · Calendar · Weather · All Tools',
                       'clock' => _clockStyle == 'circular'
                           ? 'Free-size analog watch dial · Customize markers, windows & phase below'
-                          : 'Free-size number clock · Toggle Day & Date, Weather & Steps below',
+                          : 'Free-size number clock · Toggle Day & Date, Weather, Steps & Currency below',
                       'weather' => 'Fixed 3×2 · Live temperature, condition, AQI, humidity & wind',
                       'tasks' => 'Free-size list · Complete tasks & add new ones directly from Home Screen',
                       'steps' => 'Fixed 3×2 · Steps, Distance, Avg Speed & Calories with live telemetry',
                       '2x2' => 'Fixed 2×2 · Tap + / − directly from phone Home Screen',
-                      'power' => 'Fixed 2×2 · Half-circle gauge, status, temperature & voltage',
+                      'power' => 'Fixed 2×2 · Dual radial gauge, status, temperature & voltage',
                       _ => 'Fixed 1×1 shortcut · Opens ${selectedSection['title']} hover page',
                     },
                     textAlign: TextAlign.center,
@@ -1268,6 +1274,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
                       showDate: _clockShowDate,
                       showWeather: _clockShowWeather,
                       showSteps: _clockShowSteps,
+                      showCurrency: _clockShowCurrency,
                       dialMarkers: _clockDialMarkers,
                       showDayWindow: _clockShowDayWindow,
                       showDateWindow: _clockShowDateWindow,
@@ -1278,6 +1285,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
                       onShowWeatherChanged: (v) =>
                           _updateConfig(clockShowWeather: v),
                       onShowStepsChanged: (v) => _updateConfig(clockShowSteps: v),
+                      onShowCurrencyChanged: (v) =>
+                          _updateConfig(clockShowCurrency: v),
                       onDialMarkersChanged: (v) =>
                           _updateConfig(clockDialMarkers: v),
                       onShowDayWindowChanged: (v) =>
@@ -1787,29 +1796,56 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
     required bool previewIsDark,
   }) {
     final secondary = previewInk.withValues(alpha: 0.68);
-    final ringColor = _batteryIsCharging
+    final Color ringStartColor = _batteryIsCharging
+        ? const Color(0xFF34D399)
+        : (_batteryPercent <= 20
+            ? const Color(0xFFFDA4AF)
+            : (_batteryPercent <= 35
+                ? const Color(0xFFFCD34D)
+                : Color.lerp(previewPrimary, Colors.white, previewIsDark ? 0.24 : 0.16)!));
+    final Color ringColor = _batteryIsCharging
         ? const Color(0xFF10B981)
         : (_batteryPercent <= 20
             ? const Color(0xFFEF4444)
             : (_batteryPercent <= 35
                 ? const Color(0xFFF59E0B)
                 : previewPrimary));
-    final thermalColor = _batteryTempC >= 42.0
-        ? const Color(0xFFEF4444)
-        : (_batteryTempC >= 37.0
-            ? const Color(0xFFF59E0B)
-            : const Color(0xFF14B8A6));
-    final thermalFraction = _batteryTempC > 0
-        ? ((50.0 - _batteryTempC) / 30.0).clamp(0.15, 1.0)
-        : 0.72;
+    final bool outerUsesPrimary = !_batteryIsCharging && _batteryPercent > 35;
+    final Color baseThemeInner = outerUsesPrimary
+        ? Color.lerp(previewPrimary, Colors.white, previewIsDark ? 0.34 : 0.26)!
+        : previewPrimary;
+    final Color thermalEndColor;
+    final Color thermalStartColor;
+    if (_batteryTempC >= 44.0) {
+      thermalStartColor = const Color(0xFFFB923C);
+      thermalEndColor = const Color(0xFFEF4444);
+    } else if (_batteryTempC >= 40.0) {
+      final warmT = ((_batteryTempC - 40.0) / 4.0).clamp(0.0, 1.0);
+      thermalEndColor =
+          Color.lerp(baseThemeInner, const Color(0xFFF59E0B), 0.55 + 0.45 * warmT)!;
+      thermalStartColor = Color.lerp(thermalEndColor, Colors.white, 0.28)!;
+    } else {
+      thermalEndColor = baseThemeInner;
+      thermalStartColor =
+          Color.lerp(baseThemeInner, Colors.white, previewIsDark ? 0.30 : 0.22)!;
+    }
+    final double thermalFraction = _batteryTempC > 0
+        ? ((_batteryTempC - 15.0) / 40.0).clamp(0.10, 1.0)
+        : 0.40;
+    final Color resolvedTrackColor = Color.lerp(
+      previewBorder,
+      previewInk,
+      previewIsDark ? 0.16 : 0.12,
+    )!
+        .withValues(alpha: previewIsDark ? 0.59 : 0.69);
     final badgeText = _batteryIsCharging ? 'Charging' : _batteryHealth;
     final bool showMetrics = _powerShowTemp || _powerShowVoltage;
 
     return Container(
       key: const ValueKey<String>('battery_widget_preview_card'),
       width: 186,
-      constraints: const BoxConstraints(minHeight: 176),
-      padding: const EdgeInsets.all(14),
+      constraints: const BoxConstraints(minHeight: 192),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
         color: previewCardBg,
         borderRadius: BorderRadius.circular(24),
@@ -1826,17 +1862,19 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          // Header: unshared full-width icon + BATTERY (never truncates)
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 _batteryIsCharging
                     ? Icons.bolt_rounded
                     : Icons.battery_charging_full_rounded,
-                size: 16,
+                size: 15,
                 color: ringColor,
               ),
-              const SizedBox(width: 5),
-              Expanded(
+              const SizedBox(width: 4),
+              Flexible(
                 child: Text(
                   'BATTERY',
                   maxLines: 1,
@@ -1849,64 +1887,79 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen>
                   ),
                 ),
               ),
-              if (_powerShowStatus)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
-                  decoration: BoxDecoration(
-                    color:
-                        ringColor.withValues(alpha: previewIsDark ? 0.22 : 0.14),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w800,
-                      color: ringColor,
-                    ),
-                  ),
-                ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           SizedBox(
             width: 152,
-            height: 88,
+            height: 126,
             child: Stack(
-              alignment: Alignment.bottomCenter,
+              alignment: Alignment.center,
               children: [
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _HalfCircleBatteryWidgetPainter(
                       chargeFraction: (_batteryPercent / 100.0).clamp(0.0, 1.0),
                       thermalFraction: thermalFraction,
-                      chargeColor: ringColor,
-                      thermalColor: thermalColor,
-                      trackColor: previewBubble,
+                      chargeStartColor: ringStartColor,
+                      chargeEndColor: ringColor,
+                      thermalStartColor: thermalStartColor,
+                      thermalEndColor: thermalEndColor,
+                      trackColor: resolvedTrackColor,
                     ),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '$_batteryPercent%',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: previewInk,
-                        height: 1.0,
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '$_batteryPercent%',
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w900,
+                            color: previewInk,
+                            height: 1.0,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (_powerShowStatus) ...[
+                        const SizedBox(height: 3.5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: ringColor.withValues(
+                              alpha: previewIsDark ? 0.22 : 0.14,
+                            ),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badgeText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 8.2,
+                              fontWeight: FontWeight.w800,
+                              color: ringColor,
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
             ),
           ),
           if (showMetrics) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
@@ -2406,97 +2459,303 @@ class _TallyCounterIconPainter extends CustomPainter {
 class _HalfCircleBatteryWidgetPainter extends CustomPainter {
   final double chargeFraction;
   final double thermalFraction;
-  final Color chargeColor;
-  final Color thermalColor;
+  final Color chargeStartColor;
+  final Color chargeEndColor;
+  final Color thermalStartColor;
+  final Color thermalEndColor;
   final Color trackColor;
 
   const _HalfCircleBatteryWidgetPainter({
     required this.chargeFraction,
     required this.thermalFraction,
-    required this.chargeColor,
-    required this.thermalColor,
+    required this.chargeStartColor,
+    required this.chargeEndColor,
+    required this.thermalStartColor,
+    required this.thermalEndColor,
     required this.trackColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height - 10);
-    final outerRadius = math.min(size.width / 2 - 10, size.height - 18);
-    final innerRadius = outerRadius - 13.5;
+    final double w = size.width;
+    final double h = size.height;
 
-    const startAngle = math.pi;
-    const fullHalfSweep = math.pi;
-    final outerRect = Rect.fromCircle(center: center, radius: outerRadius);
-    final innerRect = Rect.fromCircle(center: center, radius: innerRadius);
+    // 260° sweep (140° -> 400°), matching Update App / SOS SmoothRadialGauge
+    const double startAngle = 140.0 * math.pi / 180.0;
+    const double totalSweep = 260.0 * math.pi / 180.0;
+    const double verticalSpanFactor = 1.6427876;
 
-    // 1. Outer charge track & active arc
+    final double glowPad = w * 0.044;
+    final double outerStroke = w * 0.064;
+    final double innerStroke = w * 0.036;
+    final double arcGap = outerStroke * 0.48;
+
+    final double outerR = math.max(
+      10.0,
+      math.min(
+        (w - outerStroke - glowPad * 2.0) / 2.0,
+        (h - outerStroke - glowPad * 2.0) / verticalSpanFactor,
+      ),
+    );
+    final double innerR = math.max(
+      6.0,
+      outerR - outerStroke / 2.0 - arcGap - innerStroke / 2.0,
+    );
+
+    final double usedH = outerR * verticalSpanFactor + outerStroke;
+    final Offset center = Offset(
+      w / 2.0,
+      (h - usedH) / 2.0 + outerStroke / 2.0 + outerR,
+    );
+
+    final Rect outerRect = Rect.fromCircle(center: center, radius: outerR);
+    final Rect innerRect = Rect.fromCircle(center: center, radius: innerR);
+    final double clampedOuter = chargeFraction.clamp(0.0, 1.0);
+    final double clampedInner = thermalFraction.clamp(0.0, 1.0);
+
+    // 1. 25 precision inner micro-ticks nested cleanly inside the inner arc
+    const int tickCount = 24;
+    final double tickOuterR = innerR - innerStroke / 2.0 - w * 0.017;
+    for (int i = 0; i <= tickCount; i++) {
+      final double frac = i / tickCount;
+      final double ang = startAngle + totalSweep * frac;
+      final bool isMajor = i % 6 == 0;
+      final bool isLit =
+          clampedOuter > 0.004 ? frac <= clampedOuter : i == 0;
+      final double tickLen = isMajor ? w * 0.032 : w * 0.019;
+      final double tInnerR = math.max(4.0, tickOuterR - tickLen);
+      final Color tickColor;
+      if (isLit && clampedOuter > 0.004) {
+        final double localT = (frac / clampedOuter).clamp(0.0, 1.0);
+        tickColor = Color.lerp(chargeStartColor, chargeEndColor, localT)!
+            .withValues(alpha: isMajor ? 0.85 : 0.52);
+      } else if (isLit) {
+        tickColor = chargeStartColor.withValues(alpha: 0.78);
+      } else {
+        tickColor = trackColor.withValues(alpha: isMajor ? 0.67 : 0.37);
+      }
+      canvas.drawLine(
+        Offset(
+          center.dx + tInnerR * math.cos(ang),
+          center.dy + tInnerR * math.sin(ang),
+        ),
+        Offset(
+          center.dx + tickOuterR * math.cos(ang),
+          center.dy + tickOuterR * math.sin(ang),
+        ),
+        Paint()
+          ..color = tickColor
+          ..strokeWidth = isMajor ? w * 0.011 : w * 0.0065
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // 2. Recessed outer & inner background tracks
     canvas.drawArc(
       outerRect,
       startAngle,
-      fullHalfSweep,
+      totalSweep,
       false,
       Paint()
         ..color = trackColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 9.5
+        ..strokeWidth = outerStroke
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawArc(
+      innerRect,
+      startAngle,
+      totalSweep,
+      false,
+      Paint()
+        ..color = trackColor.withValues(alpha: trackColor.a * 0.75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = innerStroke
         ..strokeCap = StrokeCap.round,
     );
 
-    if (chargeFraction > 0) {
-      final sweep = fullHalfSweep * chargeFraction.clamp(0.0, 1.0);
+    Shader makeArcShader(
+      Rect rect,
+      Color sCol,
+      Color eCol,
+      double sweepRad, {
+      double alpha = 1.0,
+    }) {
+      const double capBufferRad = 0.22;
+      const double fullTurn = 2.0 * math.pi;
+      final double effSweep = math.max(sweepRad, 0.08);
+      const double startStop = capBufferRad / fullTurn;
+      final double endStop = (capBufferRad + effSweep) / fullTurn;
+      final Color cS = sCol.withValues(alpha: alpha);
+      final Color cM = Color.lerp(sCol, eCol, 0.5)!.withValues(alpha: alpha);
+      final Color cE = eCol.withValues(alpha: alpha);
+      return SweepGradient(
+        startAngle: 0.0,
+        endAngle: fullTurn,
+        colors: [cS, cS, cM, cE, cE, cS, cS],
+        stops: [
+          0.0,
+          startStop,
+          (startStop + endStop) * 0.5,
+          endStop,
+          math.max(endStop + 0.02, 0.88),
+          0.94,
+          1.0,
+        ],
+        transform: const GradientRotation(startAngle - capBufferRad),
+      ).createShader(rect);
+    }
+
+    // 3. Outer Battery % active arc + ambient bloom glow + luminous tip orb
+    if (clampedOuter > 0.005) {
+      final double sweep = totalSweep * clampedOuter;
       canvas.drawArc(
         outerRect,
         startAngle,
         sweep,
         false,
         Paint()
-          ..color = chargeColor
+          ..shader = makeArcShader(
+            outerRect,
+            chargeStartColor,
+            chargeEndColor,
+            sweep,
+            alpha: 0.34,
+          )
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 9.5
+          ..strokeWidth = outerStroke * 1.42
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, outerStroke * 0.45),
+      );
+      canvas.drawArc(
+        outerRect,
+        startAngle,
+        sweep,
+        false,
+        Paint()
+          ..shader = makeArcShader(
+            outerRect,
+            chargeStartColor,
+            chargeEndColor,
+            sweep,
+          )
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = outerStroke
           ..strokeCap = StrokeCap.round,
       );
-
-      final tipAngle = startAngle + sweep;
-      final tip = Offset(
-        center.dx + outerRadius * math.cos(tipAngle),
-        center.dy + outerRadius * math.sin(tipAngle),
+      final double tipAngle = startAngle + sweep;
+      final Offset tip = Offset(
+        center.dx + outerR * math.cos(tipAngle),
+        center.dy + outerR * math.sin(tipAngle),
       );
       canvas.drawCircle(
         tip,
-        6.0,
-        Paint()..color = chargeColor.withValues(alpha: 0.30),
+        outerStroke * 0.72,
+        Paint()
+          ..color = chargeEndColor.withValues(alpha: 0.42)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, outerStroke * 0.32),
       );
       canvas.drawCircle(
         tip,
-        3.4,
-        Paint()..color = Colors.white,
+        outerStroke * 0.42,
+        Paint()..color = chargeEndColor.withValues(alpha: 0.96),
+      );
+      canvas.drawCircle(
+        tip,
+        outerStroke * 0.27,
+        Paint()..color = Colors.white.withValues(alpha: 0.96),
+      );
+    } else {
+      final Offset startPos = Offset(
+        center.dx + outerR * math.cos(startAngle),
+        center.dy + outerR * math.sin(startAngle),
+      );
+      canvas.drawCircle(
+        startPos,
+        outerStroke * 0.50,
+        Paint()
+          ..color = chargeStartColor.withValues(alpha: 0.34)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, outerStroke * 0.24),
+      );
+      canvas.drawCircle(
+        startPos,
+        outerStroke * 0.32,
+        Paint()..color = chargeStartColor.withValues(alpha: 0.86),
+      );
+      canvas.drawCircle(
+        startPos,
+        outerStroke * 0.18,
+        Paint()..color = Colors.white.withValues(alpha: 0.93),
       );
     }
 
-    // 2. Inner concentric thermal headroom track & active arc
-    canvas.drawArc(
-      innerRect,
-      startAngle,
-      fullHalfSweep,
-      false,
-      Paint()
-        ..color = trackColor.withValues(alpha: 0.6)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5.5
-        ..strokeCap = StrokeCap.round,
-    );
-
-    if (thermalFraction > 0) {
+    // 4. Inner Temperature active arc (UI theme) + soft glow + compact tip dot
+    if (clampedInner > 0.005) {
+      final double innerSweep = totalSweep * clampedInner;
       canvas.drawArc(
         innerRect,
         startAngle,
-        fullHalfSweep * thermalFraction.clamp(0.0, 1.0),
+        innerSweep,
         false,
         Paint()
-          ..color = thermalColor
+          ..shader = makeArcShader(
+            innerRect,
+            thermalStartColor,
+            thermalEndColor,
+            innerSweep,
+            alpha: 0.29,
+          )
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 5.5
+          ..strokeWidth = innerStroke * 1.48
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, innerStroke * 0.48),
+      );
+      canvas.drawArc(
+        innerRect,
+        startAngle,
+        innerSweep,
+        false,
+        Paint()
+          ..shader = makeArcShader(
+            innerRect,
+            thermalStartColor,
+            thermalEndColor,
+            innerSweep,
+          )
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = innerStroke
           ..strokeCap = StrokeCap.round,
+      );
+      final double iTipAngle = startAngle + innerSweep;
+      final Offset iTip = Offset(
+        center.dx + innerR * math.cos(iTipAngle),
+        center.dy + innerR * math.sin(iTipAngle),
+      );
+      canvas.drawCircle(
+        iTip,
+        innerStroke * 0.56,
+        Paint()
+          ..color = thermalEndColor.withValues(alpha: 0.40)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, innerStroke * 0.28),
+      );
+      canvas.drawCircle(
+        iTip,
+        innerStroke * 0.30,
+        Paint()..color = Colors.white.withValues(alpha: 0.92),
+      );
+    }
+
+    // 5. Subtle 100% emerald benchmark goal dot
+    if (clampedOuter < 0.97) {
+      const double endAngle = startAngle + totalSweep;
+      final Offset endPos = Offset(
+        center.dx + outerR * math.cos(endAngle),
+        center.dy + outerR * math.sin(endAngle),
+      );
+      canvas.drawCircle(
+        endPos,
+        outerStroke * 0.27,
+        Paint()..color = const Color(0xFF10B981).withValues(alpha: 0.74),
       );
     }
   }
@@ -2505,7 +2764,9 @@ class _HalfCircleBatteryWidgetPainter extends CustomPainter {
   bool shouldRepaint(covariant _HalfCircleBatteryWidgetPainter old) =>
       old.chargeFraction != chargeFraction ||
       old.thermalFraction != thermalFraction ||
-      old.chargeColor != chargeColor ||
-      old.thermalColor != thermalColor ||
+      old.chargeStartColor != chargeStartColor ||
+      old.chargeEndColor != chargeEndColor ||
+      old.thermalStartColor != thermalStartColor ||
+      old.thermalEndColor != thermalEndColor ||
       old.trackColor != trackColor;
 }

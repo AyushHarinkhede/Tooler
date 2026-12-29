@@ -81,6 +81,10 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const ValueKey<String>('clock_toggle_steps')), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('clock_toggle_currency')),
+      findsNothing,
+    );
 
     final mainScrollable = find.byType(Scrollable).first;
     final ctaFinder = find.text('Add');
@@ -125,8 +129,12 @@ void main() {
       find.byKey(const ValueKey<String>('clock_widget_preview_steps')),
       findsOneWidget,
     );
+    expect(
+      find.byKey(const ValueKey<String>('clock_widget_preview_currency')),
+      findsOneWidget,
+    );
 
-    // Verify exact HomeScreen vertical order in preview: Date above Weather above Steps
+    // Verify exact HomeScreen vertical order in preview: Date above Weather above Steps above Currency
     final dateTop = tester
         .getTopLeft(
             find.byKey(const ValueKey<String>('clock_widget_preview_date')))
@@ -139,10 +147,15 @@ void main() {
         .getTopLeft(
             find.byKey(const ValueKey<String>('clock_widget_preview_steps')))
         .dy;
+    final currencyTop = tester
+        .getTopLeft(
+            find.byKey(const ValueKey<String>('clock_widget_preview_currency')))
+        .dy;
     expect(dateTop, lessThan(weatherTop));
     expect(weatherTop, lessThan(stepsTop));
+    expect(stepsTop, lessThan(currencyTop));
 
-    // Verify each of the 3 switches toggles independently and updates persistence + preview
+    // Verify each of the 4 switches toggles independently and updates persistence + preview
     final dateSwitch = find.byKey(const ValueKey<String>('clock_toggle_date'));
     await tester.scrollUntilVisible(
       dateSwitch,
@@ -178,7 +191,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     expect(WidgetService().clockShowSteps, isFalse);
 
-    // Scroll back up to preview and confirm Date, Weather & Steps rows are all hidden
+    final currencySwitch =
+        find.byKey(const ValueKey<String>('clock_toggle_currency'));
+    await tester.scrollUntilVisible(
+      currencySwitch,
+      150,
+      scrollable: mainScrollable,
+    );
+    await tester.tap(currencySwitch);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(WidgetService().clockShowCurrency, isFalse);
+
+    // Scroll back up to preview and confirm Date, Weather, Steps & Currency rows are all hidden
     await tester.scrollUntilVisible(
       digitalPreview,
       -250,
@@ -194,6 +218,10 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey<String>('clock_widget_preview_steps')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('clock_widget_preview_currency')),
       findsNothing,
     );
 
@@ -253,6 +281,10 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey<String>('clock_widget_preview_steps')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('clock_widget_preview_currency')),
       findsOneWidget,
     );
 

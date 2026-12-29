@@ -5,13 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.os.Build
 import kotlin.math.cos
 import kotlin.math.sin
@@ -45,6 +48,7 @@ object ToolerWidgetRenderer {
     const val KEY_CLOCK_SHOW_DATE = "clock_show_date"
     const val KEY_CLOCK_SHOW_WEATHER = "clock_show_weather"
     const val KEY_CLOCK_SHOW_STEPS = "clock_show_steps"
+    const val KEY_CLOCK_SHOW_CURRENCY = "clock_show_currency"
     const val KEY_CLOCK_DIAL_MARKERS = "clock_dial_markers"
     const val KEY_CLOCK_SHOW_DAY_WINDOW = "clock_show_day_window"
     const val KEY_CLOCK_SHOW_DATE_WINDOW = "clock_show_date_window"
@@ -121,6 +125,11 @@ object ToolerWidgetRenderer {
     fun getClockShowSteps(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_CLOCK_SHOW_STEPS, true)
+    }
+
+    fun getClockShowCurrency(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_CLOCK_SHOW_CURRENCY, true)
     }
 
     fun getClockDialMarkers(context: Context): String {
@@ -1833,9 +1842,11 @@ object ToolerWidgetRenderer {
     }
 
     /**
-     * Concentric dual-arc 180-degree semi-circle battery gauge matching Tooler's Power screen:
-     * - Outer bold arc: live battery percentage with glowing tip dot
-     * - Inner thin arc: thermal headroom indicator (cooler = fuller green/teal, warmer = amber/red)
+     * Concentric dual-arc 260-degree radial battery gauge matching Tooler's
+     * Update App & SOS [SmoothRadialGauge] signature style:
+     * - Outer bold arc: live battery percentage with ambient glow & luminous tip orb
+     * - Inner slim arc: live temperature (15°C -> 55°C) tinted with the active UI theme
+     * - 25 precision inner micro-ticks inside the inner arc
      */
     fun renderBatteryHalfArcBitmap(
         widthPx: Int,
@@ -1847,110 +1858,283 @@ object ToolerWidgetRenderer {
     ): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val outerStroke = widthPx * 0.072f
-        val innerStroke = widthPx * 0.042f
-        val cx = widthPx / 2f
-        val cy = heightPx - outerStroke * 0.95f
-        val outerR = kotlin.math.min(widthPx / 2f - outerStroke * 0.95f, cy - outerStroke * 0.85f)
-        val innerR = outerR - outerStroke * 1.48f
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
 
-        val clamped = percent.coerceIn(0, 100)
-        val outerColor = when {
-            isCharging -> Color.parseColor("#10B981")
-            clamped <= 20 -> Color.parseColor("#EF4444")
-            clamped <= 35 -> Color.parseColor("#F59E0B")
-            else -> palette.primary
-        }
+        // 260-degree sweep (140° bottom-left -> 400° bottom-right), identical to SmoothRadialGauge
+        val startAngleDeg = 140f
+        val totalSweepDeg = 260f
+        val startAngleRad = Math.toRadians(startAngleDeg.toDouble())
+        val totalSweepRad = Math.toRadians(totalSweepDeg.toDouble())
+        // sin(140°) = sin(40°) ≈ 0.6427876f -> total vertical span = r * (1 + 0.6427876)
+        val verticalSpanFactor = 1.6427876f
 
-        val thermalFrac = if (tempC > 0) {
-            ((50.0 - tempC) / 30.0).coerceIn(0.15, 1.0).toFloat()
-        } else 0.72f
-        val innerColor = when {
-            tempC >= 42.0 -> Color.parseColor("#EF4444")
-            tempC >= 37.0 -> Color.parseColor("#F59E0B")
-            else -> Color.parseColor("#14B8A6")
-        }
+        val glowPad = w * 0.044f
+        val outerStroke = w * 0.064f
+        val innerStroke = w * 0.036f
+        val arcGap = outerStroke * 0.48f
+
+        val maxRByWidth = (w - outerStroke - glowPad * 2f) / 2f
+        val maxRByHeight = (h - outerStroke - glowPad * 2f) / verticalSpanFactor
+        val outerR = kotlin.math.min(maxRByWidth, maxRByHeight).coerceAtLeast(10f)
+        val innerR = (outerR - outerStroke / 2f - arcGap - innerStroke / 2f).coerceAtLeast(6f)
+
+        val usedHeight = outerR * verticalSpanFactor + outerStroke
+        val cx = w / 2f
+        val cy = (h - usedHeight) / 2f + outerStroke / 2f + outerR
 
         val outerRect = RectF(cx - outerR, cy - outerR, cx + outerR, cy + outerR)
         val innerRect = RectF(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
 
-        // Outer track
+        val clampedPct = percent.coerceIn(0, 100)
+        val outerFrac = clampedPct / 100f
+        val tempFrac = if (tempC > 0.0) {
+            ((tempC - 15.0) / 40.0).coerceIn(0.10, 1.0).toFloat()
+        } else {
+            0.40f
+        }
+
+        // Semantic outer battery colors matching Tooler Power status
+        val outerEndColor: Int
+        val outerStartColor: Int
+        when {
+            isCharging -> {
+                outerStartColor = Color.parseColor("#34D399")
+                outerEndColor = Color.parseColor("#10B981")
+            }
+            clampedPct <= 20 -> {
+                outerStartColor = Color.parseColor("#FDA4AF")
+                outerEndColor = Color.parseColor("#EF4444")
+            }
+            clampedPct <= 35 -> {
+                outerStartColor = Color.parseColor("#FCD34D")
+                outerEndColor = Color.parseColor("#F59E0B")
+            }
+            else -> {
+                outerStartColor = blendArgb(palette.primary, Color.WHITE, if (palette.isDark) 0.24f else 0.16f)
+                outerEndColor = palette.primary
+            }
+        }
+
+        // Inner temperature bar follows the active UI theme (warming only at high °C)
+        val outerUsesPrimary = !isCharging && clampedPct > 35
+        val baseThemeInner = if (outerUsesPrimary) {
+            blendArgb(palette.primary, Color.WHITE, if (palette.isDark) 0.34f else 0.26f)
+        } else {
+            palette.primary
+        }
+        val innerEndColor: Int
+        val innerStartColor: Int
+        when {
+            tempC >= 44.0 -> {
+                innerStartColor = Color.parseColor("#FB923C")
+                innerEndColor = Color.parseColor("#EF4444")
+            }
+            tempC >= 40.0 -> {
+                val warmT = ((tempC - 40.0) / 4.0).toFloat().coerceIn(0f, 1f)
+                innerEndColor = blendArgb(baseThemeInner, Color.parseColor("#F59E0B"), 0.55f + 0.45f * warmT)
+                innerStartColor = blendArgb(innerEndColor, Color.WHITE, 0.28f)
+            }
+            else -> {
+                innerEndColor = baseThemeInner
+                innerStartColor = blendArgb(baseThemeInner, Color.WHITE, if (palette.isDark) 0.30f else 0.22f)
+            }
+        }
+
+        // Contrast-safe recessed track color matching Update App's SmoothRadialGauge
+        val outerTrackColor = withAlpha(
+            blendArgb(palette.border, palette.ink, if (palette.isDark) 0.16f else 0.12f),
+            if (palette.isDark) 150 else 175
+        )
+        val innerTrackColor = withAlpha(outerTrackColor, if (palette.isDark) 115 else 135)
+
+        // 1. 25 precision inner micro-ticks nested cleanly inside the inner arc
+        val tickCount = 24
+        val tickOuterR = innerR - innerStroke / 2f - w * 0.017f
+        for (i in 0..tickCount) {
+            val frac = i.toFloat() / tickCount.toFloat()
+            val angRad = startAngleRad + totalSweepRad * frac
+            val isMajor = i % 6 == 0
+            val isLit = if (outerFrac > 0.004f) frac <= outerFrac else i == 0
+            val tickLen = if (isMajor) w * 0.032f else w * 0.019f
+            val tInnerR = (tickOuterR - tickLen).coerceAtLeast(4f)
+            val tickColor = if (isLit && outerFrac > 0.004f) {
+                val localT = (frac / outerFrac).coerceIn(0f, 1f)
+                withAlpha(blendArgb(outerStartColor, outerEndColor, localT), if (isMajor) 216 else 132)
+            } else if (isLit) {
+                withAlpha(outerStartColor, 200)
+            } else {
+                withAlpha(outerTrackColor, if (isMajor) 170 else 95)
+            }
+            canvas.drawLine(
+                cx + (tInnerR * cos(angRad)).toFloat(),
+                cy + (tInnerR * sin(angRad)).toFloat(),
+                cx + (tickOuterR * cos(angRad)).toFloat(),
+                cy + (tickOuterR * sin(angRad)).toFloat(),
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = tickColor
+                    strokeWidth = if (isMajor) w * 0.011f else w * 0.0065f
+                    strokeCap = Paint.Cap.ROUND
+                }
+            )
+        }
+
+        // 2. Recessed outer & inner background tracks
         canvas.drawArc(
-            outerRect,
-            180f,
-            180f,
-            false,
+            outerRect, startAngleDeg, totalSweepDeg, false,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = palette.bubbleBg
+                color = outerTrackColor
                 style = Paint.Style.STROKE
                 strokeWidth = outerStroke
                 strokeCap = Paint.Cap.ROUND
             }
         )
+        canvas.drawArc(
+            innerRect, startAngleDeg, totalSweepDeg, false,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = innerTrackColor
+                style = Paint.Style.STROKE
+                strokeWidth = innerStroke
+                strokeCap = Paint.Cap.ROUND
+            }
+        )
 
-        // Outer active progress arc + glowing tip dot
-        if (clamped > 0) {
-            val sweepDeg = (clamped / 100f) * 180f
+        // Helper for cap-buffered SweepGradient so rounded start cap never wraps around 360°
+        fun makeArcShader(startCol: Int, endCol: Int, sweepDeg: Float, alpha: Int = 255): SweepGradient {
+            val capBufferDeg = 12.6f
+            val effSweepDeg = sweepDeg.coerceAtLeast(4.5f)
+            val sStop = capBufferDeg / 360f
+            val eStop = (capBufferDeg + effSweepDeg) / 360f
+            val cStart = withAlpha(startCol, alpha)
+            val cMid = withAlpha(blendArgb(startCol, endCol, 0.5f), alpha)
+            val cEnd = withAlpha(endCol, alpha)
+            val colors = intArrayOf(cStart, cStart, cMid, cEnd, cEnd, cStart, cStart)
+            val stops = floatArrayOf(
+                0f,
+                sStop,
+                (sStop + eStop) * 0.5f,
+                eStop,
+                kotlin.math.max(eStop + 0.02f, 0.88f),
+                0.94f,
+                1f
+            )
+            val shader = SweepGradient(cx, cy, colors, stops)
+            val matrix = Matrix()
+            matrix.setRotate(startAngleDeg - capBufferDeg, cx, cy)
+            shader.setLocalMatrix(matrix)
+            return shader
+        }
+
+        // 3. Outer Battery % active arc + soft ambient bloom glow + luminous pointer orb
+        if (outerFrac > 0.005f) {
+            val sweepDeg = totalSweepDeg * outerFrac
             canvas.drawArc(
-                outerRect,
-                180f,
-                sweepDeg,
-                false,
+                outerRect, startAngleDeg, sweepDeg, false,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = outerColor
+                    shader = makeArcShader(outerStartColor, outerEndColor, sweepDeg, 88)
+                    style = Paint.Style.STROKE
+                    strokeWidth = outerStroke * 1.42f
+                    strokeCap = Paint.Cap.ROUND
+                    maskFilter = BlurMaskFilter(outerStroke * 0.45f, BlurMaskFilter.Blur.NORMAL)
+                }
+            )
+            canvas.drawArc(
+                outerRect, startAngleDeg, sweepDeg, false,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = makeArcShader(outerStartColor, outerEndColor, sweepDeg)
                     style = Paint.Style.STROKE
                     strokeWidth = outerStroke
                     strokeCap = Paint.Cap.ROUND
                 }
             )
-            val tipRad = Math.toRadians((180f + sweepDeg).toDouble())
+            val tipRad = Math.toRadians((startAngleDeg + sweepDeg).toDouble())
             val tipX = cx + (outerR * cos(tipRad)).toFloat()
             val tipY = cy + (outerR * sin(tipRad)).toFloat()
             canvas.drawCircle(
-                tipX,
-                tipY,
-                outerStroke * 0.68f,
+                tipX, tipY, outerStroke * 0.72f,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = withAlpha(outerColor, 82)
-                    style = Paint.Style.FILL
+                    color = withAlpha(outerEndColor, 108)
+                    maskFilter = BlurMaskFilter(outerStroke * 0.32f, BlurMaskFilter.Blur.NORMAL)
                 }
             )
             canvas.drawCircle(
-                tipX,
-                tipY,
-                outerStroke * 0.36f,
+                tipX, tipY, outerStroke * 0.42f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(outerEndColor, 245) }
+            )
+            canvas.drawCircle(
+                tipX, tipY, outerStroke * 0.27f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(Color.WHITE, 246) }
+            )
+        } else {
+            val startX = cx + (outerR * cos(startAngleRad)).toFloat()
+            val startY = cy + (outerR * sin(startAngleRad)).toFloat()
+            canvas.drawCircle(
+                startX, startY, outerStroke * 0.50f,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    style = Paint.Style.FILL
+                    color = withAlpha(outerStartColor, 88)
+                    maskFilter = BlurMaskFilter(outerStroke * 0.24f, BlurMaskFilter.Blur.NORMAL)
                 }
+            )
+            canvas.drawCircle(
+                startX, startY, outerStroke * 0.32f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(outerStartColor, 220) }
+            )
+            canvas.drawCircle(
+                startX, startY, outerStroke * 0.18f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(Color.WHITE, 238) }
             )
         }
 
-        // Inner concentric thermal/health track & arc
-        canvas.drawArc(
-            innerRect,
-            180f,
-            180f,
-            false,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = withAlpha(palette.bubbleBg, 155)
-                style = Paint.Style.STROKE
-                strokeWidth = innerStroke
-                strokeCap = Paint.Cap.ROUND
-            }
-        )
-        canvas.drawArc(
-            innerRect,
-            180f,
-            180f * thermalFrac,
-            false,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = innerColor
-                style = Paint.Style.STROKE
-                strokeWidth = innerStroke
-                strokeCap = Paint.Cap.ROUND
-            }
-        )
+        // 4. Inner Temperature active arc (UI theme) + soft glow + compact tip dot
+        if (tempFrac > 0.005f) {
+            val innerSweepDeg = totalSweepDeg * tempFrac
+            canvas.drawArc(
+                innerRect, startAngleDeg, innerSweepDeg, false,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = makeArcShader(innerStartColor, innerEndColor, innerSweepDeg, 74)
+                    style = Paint.Style.STROKE
+                    strokeWidth = innerStroke * 1.48f
+                    strokeCap = Paint.Cap.ROUND
+                    maskFilter = BlurMaskFilter(innerStroke * 0.48f, BlurMaskFilter.Blur.NORMAL)
+                }
+            )
+            canvas.drawArc(
+                innerRect, startAngleDeg, innerSweepDeg, false,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = makeArcShader(innerStartColor, innerEndColor, innerSweepDeg)
+                    style = Paint.Style.STROKE
+                    strokeWidth = innerStroke
+                    strokeCap = Paint.Cap.ROUND
+                }
+            )
+            val iTipRad = Math.toRadians((startAngleDeg + innerSweepDeg).toDouble())
+            val iTipX = cx + (innerR * cos(iTipRad)).toFloat()
+            val iTipY = cy + (innerR * sin(iTipRad)).toFloat()
+            canvas.drawCircle(
+                iTipX, iTipY, innerStroke * 0.56f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(innerEndColor, 102)
+                    maskFilter = BlurMaskFilter(innerStroke * 0.28f, BlurMaskFilter.Blur.NORMAL)
+                }
+            )
+            canvas.drawCircle(
+                iTipX, iTipY, innerStroke * 0.30f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(Color.WHITE, 235) }
+            )
+        }
+
+        // 5. Subtle 100% emerald benchmark goal dot at outer end
+        if (outerFrac < 0.97f) {
+            val endRad = startAngleRad + totalSweepRad
+            val endX = cx + (outerR * cos(endRad)).toFloat()
+            val endY = cy + (outerR * sin(endRad)).toFloat()
+            canvas.drawCircle(
+                endX, endY, outerStroke * 0.27f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(Color.parseColor("#10B981"), 190)
+                }
+            )
+        }
 
         return bmp
     }
@@ -1960,7 +2144,7 @@ object ToolerWidgetRenderer {
         percent: Int,
         isCharging: Boolean,
         palette: WidgetPalette
-    ): Bitmap = renderBatteryHalfArcBitmap(sizePx, (sizePx * 0.62f).toInt().coerceAtLeast(1), percent, isCharging, 31.0, palette)
+    ): Bitmap = renderBatteryHalfArcBitmap(sizePx, (sizePx * 0.83f).toInt().coerceAtLeast(1), percent, isCharging, 31.0, palette)
 
     fun renderClockHandBitmap(
         sizePx: Int,
@@ -2124,6 +2308,32 @@ object ToolerWidgetRenderer {
         canvas.drawLine(s * 0.34f, s * 0.30f, s * 0.34f, s * 0.46f, paint)
         canvas.drawLine(s * 0.50f, s * 0.30f, s * 0.50f, s * 0.52f, paint)
         canvas.drawLine(s * 0.66f, s * 0.30f, s * 0.66f, s * 0.46f, paint)
+        return bmp
+    }
+
+    fun renderCurrencyPillIconBitmap(sizePx: Int, primaryColor: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val s = sizePx.toFloat()
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primaryColor
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.095f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        // Circular exchange arrows around a crisp center dot/currency bar
+        val arcRect = RectF(s * 0.15f, s * 0.15f, s * 0.85f, s * 0.85f)
+        canvas.drawArc(arcRect, -155f, 130f, false, stroke)
+        canvas.drawLine(s * 0.82f, s * 0.36f, s * 0.86f, s * 0.21f, stroke)
+        canvas.drawLine(s * 0.82f, s * 0.36f, s * 0.68f, s * 0.32f, stroke)
+        canvas.drawArc(arcRect, 25f, 130f, false, stroke)
+        canvas.drawLine(s * 0.18f, s * 0.64f, s * 0.14f, s * 0.79f, stroke)
+        canvas.drawLine(s * 0.18f, s * 0.64f, s * 0.32f, s * 0.68f, stroke)
+        // Minimal currency bars inside
+        canvas.drawLine(s * 0.50f, s * 0.32f, s * 0.50f, s * 0.68f, stroke)
+        canvas.drawLine(s * 0.40f, s * 0.43f, s * 0.60f, s * 0.43f, stroke)
+        canvas.drawLine(s * 0.40f, s * 0.57f, s * 0.60f, s * 0.57f, stroke)
         return bmp
     }
 }

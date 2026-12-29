@@ -1676,6 +1676,9 @@ open class MainActivity : FlutterActivity() {
                         call.argument<Boolean>("clockShowSteps")?.let {
                             editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_STEPS, it)
                         }
+                        call.argument<Boolean>("clockShowCurrency")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_CURRENCY, it)
+                        }
                         call.argument<String>("clockDialMarkers")?.let {
                             editor.putString(ToolerWidgetRenderer.KEY_CLOCK_DIAL_MARKERS, it)
                         }

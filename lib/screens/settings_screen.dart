@@ -20,6 +20,7 @@ import '../widgets_3d/tooler_character.dart';
 import '../widgets_3d/tooler_svg_icons.dart';
 import '../widgets_3d/app_update_hover_sheet.dart';
 import '../widgets_3d/backup_restore_sheet.dart';
+import '../widgets_3d/smooth_radial_gauge.dart';
 import 'widget_settings_screen.dart';
 
 class _RestartHoverSheet extends StatefulWidget {
@@ -36,12 +37,14 @@ class _RestartHoverSheetState extends State<_RestartHoverSheet> {
   Timer? _holdTimer;
   DateTime? _holdStarted;
   double _progress = 0;
+  bool _isHolding = false;
   bool _ready = false;
 
   void _startHold(PointerDownEvent event) {
     if (_ready || _holdTimer != null) return;
     HapticFeedback.lightImpact();
     _holdStarted = DateTime.now();
+    if (mounted) setState(() => _isHolding = true);
     _holdTimer = Timer.periodic(const Duration(milliseconds: 33), (timer) {
       final elapsed = DateTime.now().difference(_holdStarted!);
       final progress = (elapsed.inMilliseconds / _holdDuration.inMilliseconds)
@@ -51,6 +54,7 @@ class _RestartHoverSheetState extends State<_RestartHoverSheet> {
         _progress = progress;
         if (progress >= 1) {
           _ready = true;
+          _isHolding = false;
           HapticFeedback.heavyImpact();
           SoundService().playSpecialClick();
         }
@@ -63,7 +67,12 @@ class _RestartHoverSheetState extends State<_RestartHoverSheet> {
     _holdTimer?.cancel();
     _holdTimer = null;
     _holdStarted = null;
-    if (!_ready && mounted) setState(() => _progress = 0);
+    if (!_ready && mounted) {
+      setState(() {
+        _isHolding = false;
+        _progress = 0;
+      });
+    }
   }
 
   @override
@@ -149,95 +158,104 @@ class _RestartHoverSheetState extends State<_RestartHoverSheet> {
           ),
         ),
         const SizedBox(height: 18),
-        Listener(
-          key: const ValueKey('restart_hold_target'),
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: _startHold,
-          onPointerUp: _endHold,
-          onPointerCancel: _endHold,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-            decoration: BoxDecoration(
-              color: _ready
-                  ? const Color(0xFF10B981)
-                      .withValues(alpha: theme.isDark ? 0.14 : 0.08)
-                  : theme.lavenderCard,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: _ready
-                    ? const Color(0xFF10B981).withValues(alpha: 0.45)
-                    : (_progress > 0
-                        ? danger.withValues(alpha: 0.45)
-                        : theme.border),
-                width: 1.3,
-              ),
-            ),
-            child: Column(
-              children: [
-                SizedBox(
-                  key: const ValueKey('restart_half_circle_gauge'),
-                  width: 210,
-                  height: 118,
-                  child: Stack(
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      CustomPaint(
-                        size: const Size(210, 118),
-                        painter: _HalfCircleHoldGaugePainter(
-                          progress: _progress,
-                          activeColor:
-                              _ready ? const Color(0xFF10B981) : danger,
-                          innerColor: _ready
-                              ? const Color(0xFF10B981).withValues(alpha: 0.7)
-                              : theme.primary,
-                          trackColor: theme.border,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+        Builder(
+          builder: (context) {
+            final double availableWidth =
+                math.max(240.0, MediaQuery.sizeOf(context).width - 40.0);
+            final double gaugeSize = math.min(238.0, availableWidth - 28.0);
+            final double compactGaugeHeight = gaugeSize * 0.82;
+            final Color accentColor =
+                _ready ? const Color(0xFF10B981) : danger;
+            final Color startArcColor =
+                _ready ? const Color(0xFF34D399) : const Color(0xFFF87171);
+            final Color resolvedTrackColor =
+                ToolerTokens.contrastRatio(theme.border, theme.bg) < 1.35
+                    ? Color.lerp(
+                        theme.border,
+                        theme.textSecondary,
+                        theme.isDark ? 0.35 : 0.25,
+                      )!
+                        .withValues(alpha: theme.isDark ? 0.58 : 0.65)
+                    : theme.border.withValues(alpha: theme.isDark ? 0.52 : 0.65);
+
+            return Center(
+              child: Listener(
+                key: const ValueKey('restart_hold_target'),
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: _startHold,
+                onPointerUp: _endHold,
+                onPointerCancel: _endHold,
+                child: SizedBox(
+                  height: compactGaugeHeight,
+                  child: OverflowBox(
+                    maxHeight: gaugeSize,
+                    minHeight: gaugeSize,
+                    alignment: Alignment.topCenter,
+                    child: SmoothRadialGauge(
+                      key: const ValueKey('restart_half_circle_gauge'),
+                      size: gaugeSize,
+                      progress: _progress,
+                      gaugeColor: accentColor,
+                      primaryColor: startArcColor,
+                      trackColor: resolvedTrackColor,
+                      endBenchmarkColor: const Color(0xFF10B981),
+                      strokeWidth: 13.0,
+                      smoothDamping: true,
+                      enableAutoPeakHold: true,
+                      showRestingPointer: true,
+                      risingSpeed: 20.0,
+                      fallingSpeed: 8.0,
+                      center: Padding(
+                        padding: const EdgeInsets.only(top: 6),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (_ready)
                               const Icon(
                                 Icons.check_circle_rounded,
-                                size: 30,
+                                size: 42,
                                 color: Color(0xFF10B981),
                               )
                             else
                               Text(
                                 '${remainingSec}s',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w800,
+                                style: GoogleFonts.jetBrainsMono(
+                                  fontSize: 36,
+                                  fontWeight: FontWeight.w900,
                                   height: 1.0,
-                                  color: _progress > 0 ? danger : theme.text,
+                                  letterSpacing: -0.8,
+                                  color: _isHolding || _progress > 0
+                                      ? danger
+                                      : theme.text,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],
                                 ),
                               ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 5),
                             Text(
-                              _ready ? 'Ready' : 'Hold 5 sec',
+                              _ready
+                                  ? 'Ready'
+                                  : (_isHolding ? 'Keep holding' : 'Hold 5 sec'),
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: _ready
                                     ? const Color(0xFF10B981)
-                                    : theme.textSecondary,
+                                    : (_isHolding
+                                        ? danger
+                                        : theme.textSecondary),
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
         const SizedBox(height: 20),
         Row(
@@ -292,104 +310,6 @@ class _RestartHoverSheetState extends State<_RestartHoverSheet> {
       ],
     );
   }
-}
-
-/// Dual-arc concentric half-circle gauge matching Tooler's signature Power meter.
-class _HalfCircleHoldGaugePainter extends CustomPainter {
-  final double progress;
-  final Color activeColor;
-  final Color innerColor;
-  final Color trackColor;
-
-  const _HalfCircleHoldGaugePainter({
-    required this.progress,
-    required this.activeColor,
-    required this.innerColor,
-    required this.trackColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height - 10);
-    final outerRadius = math.min(size.width / 2 - 14, size.height - 20);
-    final innerRadius = outerRadius - 17;
-    const startAngle = math.pi;
-    const fullHalfSweep = math.pi;
-
-    final outerTrack = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 11
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: outerRadius),
-      startAngle,
-      fullHalfSweep,
-      false,
-      outerTrack,
-    );
-
-    final clamped = progress.clamp(0.0, 1.0);
-    if (clamped > 0) {
-      final sweep = fullHalfSweep * clamped;
-      final outerActive = Paint()
-        ..color = activeColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 11
-        ..strokeCap = StrokeCap.round;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: outerRadius),
-        startAngle,
-        sweep,
-        false,
-        outerActive,
-      );
-
-      final tipAngle = startAngle + sweep;
-      final tip = Offset(
-        center.dx + outerRadius * math.cos(tipAngle),
-        center.dy + outerRadius * math.sin(tipAngle),
-      );
-      canvas.drawCircle(
-          tip, 6.5, Paint()..color = activeColor.withValues(alpha: 0.30));
-      canvas.drawCircle(tip, 3.8, Paint()..color = Colors.white);
-    }
-
-    final innerTrack = Paint()
-      ..color = trackColor.withValues(alpha: 0.6)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6.5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: innerRadius),
-      startAngle,
-      fullHalfSweep,
-      false,
-      innerTrack,
-    );
-
-    if (clamped > 0) {
-      final innerActive = Paint()
-        ..color = innerColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6.5
-        ..strokeCap = StrokeCap.round;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: innerRadius),
-        startAngle,
-        fullHalfSweep * clamped,
-        false,
-        innerActive,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _HalfCircleHoldGaugePainter old) =>
-      old.progress != progress ||
-      old.activeColor != activeColor ||
-      old.innerColor != innerColor ||
-      old.trackColor != trackColor;
 }
 
 /// ---------------------------------------------------------------------------

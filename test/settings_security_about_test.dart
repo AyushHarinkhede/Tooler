@@ -271,6 +271,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('restart_half_circle_gauge')), findsOneWidget);
     expect(find.byKey(const ValueKey('restart_hold_target')), findsOneWidget);
+    expect(find.text('Hold 5 sec'), findsOneWidget);
     nav.pop(false);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));

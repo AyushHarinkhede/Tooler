@@ -77,6 +77,31 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
 
     companion object {
         private const val WEATHER_CACHE_KEY = "flutter.tooler_cached_weather_telemetry_v2"
+        private const val FX_RATES_CACHE_KEY = "flutter.tooler_cached_fx_rates"
+        private const val FX_FROM_KEY = "flutter.tooler_fx_last_from_currency"
+        private const val FX_TO_KEY = "flutter.tooler_fx_last_to_currency"
+
+        private val DEFAULT_FX_RATES = mapOf(
+            "USD" to 1.0, "INR" to 84.38, "EUR" to 0.95, "GBP" to 0.79,
+            "JPY" to 154.60, "AED" to 3.67, "SAR" to 3.75, "CAD" to 1.40,
+            "AUD" to 1.54, "CHF" to 0.88, "SGD" to 1.34, "CNY" to 7.24,
+            "NZD" to 1.70, "KWD" to 0.31, "QAR" to 3.64, "OMR" to 0.38,
+            "BHD" to 0.38, "KRW" to 1395.0, "BRL" to 5.75, "TRY" to 34.40,
+            "RUB" to 98.20, "ZAR" to 18.10, "THB" to 34.80, "MYR" to 4.46,
+            "IDR" to 15850.0, "PKR" to 278.20, "BDT" to 119.50, "PHP" to 58.70,
+            "VND" to 25380.0, "EGP" to 49.30, "MXN" to 20.40, "HKD" to 7.78
+        )
+
+        private val CURRENCY_SYMBOLS = mapOf(
+            "USD" to "$", "INR" to "₹", "EUR" to "€", "GBP" to "£",
+            "JPY" to "¥", "AED" to "د.إ", "SAR" to "﷼", "CAD" to "C$",
+            "AUD" to "A$", "CHF" to "Fr", "SGD" to "S$", "CNY" to "¥",
+            "NZD" to "NZ$", "KWD" to "KD", "QAR" to "QR", "OMR" to "RO",
+            "BHD" to "BD", "KRW" to "₩", "BRL" to "R$", "TRY" to "₺",
+            "RUB" to "₽", "ZAR" to "R", "THB" to "฿", "MYR" to "RM",
+            "IDR" to "Rp", "PKR" to "Rs", "BDT" to "৳", "PHP" to "₱",
+            "VND" to "₫", "EGP" to "E£", "MXN" to "Mex$", "HKD" to "HK$"
+        )
 
         fun updateAllWidgets(context: Context) {
             try {
@@ -330,6 +355,66 @@ class ToolerClockWidgetProvider : AppWidgetProvider() {
                     views.setOnClickPendingIntent(
                         R.id.widget_clock_steps_pill,
                         ToolerWidgetRenderer.buildLaunchPendingIntent(context, "steps", 612)
+                    )
+                }
+
+                // 5. Currency Converter toggle (below Steps)
+                val showCurrency = ToolerWidgetRenderer.getClockShowCurrency(context)
+                views.setViewVisibility(
+                    R.id.widget_clock_currency_pill,
+                    if (showCurrency) View.VISIBLE else View.GONE
+                )
+                if (showCurrency) {
+                    val fromCode = (flutterPrefs.getString(FX_FROM_KEY, "USD") ?: "USD")
+                        .trim().uppercase(Locale.US).ifEmpty { "USD" }
+                    val toCode = (flutterPrefs.getString(FX_TO_KEY, "INR") ?: "INR")
+                        .trim().uppercase(Locale.US).ifEmpty { "INR" }
+                    var fromRate = DEFAULT_FX_RATES[fromCode] ?: 1.0
+                    var toRate = DEFAULT_FX_RATES[toCode] ?: 1.0
+                    try {
+                        val rawRates = flutterPrefs.getString(FX_RATES_CACHE_KEY, null)
+                        if (!rawRates.isNullOrEmpty()) {
+                            val json = JSONObject(rawRates)
+                            if (json.has(fromCode)) {
+                                fromRate = json.optDouble(fromCode, fromRate)
+                            }
+                            if (json.has(toCode)) {
+                                toRate = json.optDouble(toCode, toRate)
+                            }
+                        }
+                    } catch (_: Exception) {}
+                    val pairRate = if (fromRate > 0.0) toRate / fromRate else toRate
+                    val rateText = if (pairRate > 0.0 && pairRate < 0.1) {
+                        String.format(Locale.US, "%.4f", pairRate)
+                    } else {
+                        String.format(Locale.US, "%.2f", pairRate)
+                    }
+                    val fromSym = CURRENCY_SYMBOLS[fromCode]
+                    val toSym = CURRENCY_SYMBOLS[toCode]
+                    val pairLabel = if (fromSym != null && toSym != null && (fromSym != toSym || fromCode == toCode)) {
+                        "${fromSym}1 = $toSym$rateText"
+                    } else {
+                        "1 $fromCode = $rateText $toCode"
+                    }
+
+                    ToolerWidgetRenderer.applyPillStyle(
+                        views = views,
+                        fillId = R.id.widget_clock_currency_bg,
+                        borderId = R.id.widget_clock_currency_border,
+                        fillColor = pillFill,
+                        borderColor = palette.border
+                    )
+                    ToolerWidgetRenderer.setCrispImageViewBitmap(
+                        views,
+                        R.id.widget_clock_currency_icon,
+                        ToolerWidgetRenderer.renderCurrencyPillIconBitmap(128, palette.primary)
+                    )
+                    views.setTextViewText(R.id.widget_clock_currency_text, pairLabel)
+                    views.setTextColor(R.id.widget_clock_currency_text, palette.ink)
+
+                    views.setOnClickPendingIntent(
+                        R.id.widget_clock_currency_pill,
+                        ToolerWidgetRenderer.buildLaunchPendingIntent(context, "currency", 613)
                     )
                 }
 

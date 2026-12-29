@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import '../screens/currency_screen.dart';
+import '../services/currency_rate_service.dart';
 import '../services/pedometer_sensor_service.dart';
 import '../services/sound_service.dart';
 import '../services/weather_telemetry_service.dart';
@@ -27,6 +29,7 @@ class ToolerClockWidgetPreview extends StatefulWidget {
   final bool showDate;
   final bool showWeather;
   final bool showSteps;
+  final bool showCurrency;
   final String dialMarkers; // 'ticks', 'dots', 'numbers', 'roman'
   final bool showDayWindow;
   final bool showDateWindow;
@@ -47,6 +50,7 @@ class ToolerClockWidgetPreview extends StatefulWidget {
     required this.showDate,
     required this.showWeather,
     required this.showSteps,
+    this.showCurrency = true,
     this.dialMarkers = 'ticks',
     this.showDayWindow = false,
     this.showDateWindow = false,
@@ -422,6 +426,69 @@ class _ToolerClockWidgetPreviewState extends State<ToolerClockWidgetPreview> {
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
                             color: const Color(0xFFF97316),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+
+          // 5. Currency Converter Pill Toggle (below Steps, matches HomeScreen FX Pill)
+          if (widget.showCurrency) ...[
+            const SizedBox(height: 6),
+            AnimatedBuilder(
+              animation: CurrencyRateService(),
+              builder: (context, _) {
+                final fx = CurrencyRateService();
+                final fromCode = fx.fromCurrency;
+                final toCode = fx.toCurrency;
+                final fromInfo = kCurrencies[fromCode];
+                final toInfo = kCurrencies[toCode];
+                final double pairRate = fx.rateFor(fromCode, toCode);
+                final String rateText = (pairRate > 0 && pairRate < 0.1)
+                    ? pairRate.toStringAsFixed(4)
+                    : pairRate.toStringAsFixed(2);
+                final bool symbolsDistinct = fromInfo != null &&
+                    toInfo != null &&
+                    (fromInfo.symbol != toInfo.symbol || fromCode == toCode);
+                final String pairLabel = symbolsDistinct
+                    ? '${fromInfo.symbol}1 = ${toInfo.symbol}$rateText'
+                    : '1 $fromCode = $rateText $toCode';
+                return FittedBox(
+                  key: const ValueKey<String>('clock_widget_preview_currency'),
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+                    decoration: BoxDecoration(
+                      color: widget.isDark
+                          ? const Color(0xFF242733)
+                          : widget.bubbleBg.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: widget.border.withValues(alpha: 0.72),
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.currency_exchange_rounded,
+                          size: 13.5,
+                          color: widget.primary,
+                        ),
+                        const SizedBox(width: 4.5),
+                        Text(
+                          pairLabel,
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: widget.ink,
                           ),
                         ),
                       ],
@@ -1088,6 +1155,7 @@ class ToolerClockWidgetControls extends StatelessWidget {
   final bool showDate;
   final bool showWeather;
   final bool showSteps;
+  final bool showCurrency;
   final String dialMarkers;
   final bool showDayWindow;
   final bool showDateWindow;
@@ -1097,6 +1165,7 @@ class ToolerClockWidgetControls extends StatelessWidget {
   final ValueChanged<bool> onShowDateChanged;
   final ValueChanged<bool> onShowWeatherChanged;
   final ValueChanged<bool> onShowStepsChanged;
+  final ValueChanged<bool>? onShowCurrencyChanged;
   final ValueChanged<String>? onDialMarkersChanged;
   final ValueChanged<bool>? onShowDayWindowChanged;
   final ValueChanged<bool>? onShowDateWindowChanged;
@@ -1110,6 +1179,7 @@ class ToolerClockWidgetControls extends StatelessWidget {
     required this.showDate,
     required this.showWeather,
     required this.showSteps,
+    this.showCurrency = true,
     this.dialMarkers = 'ticks',
     this.showDayWindow = false,
     this.showDateWindow = false,
@@ -1119,6 +1189,7 @@ class ToolerClockWidgetControls extends StatelessWidget {
     required this.onShowDateChanged,
     required this.onShowWeatherChanged,
     required this.onShowStepsChanged,
+    this.onShowCurrencyChanged,
     this.onDialMarkersChanged,
     this.onShowDayWindowChanged,
     this.onShowDateWindowChanged,
@@ -1328,6 +1399,16 @@ class ToolerClockWidgetControls extends StatelessWidget {
                   subtitle: 'Steps, distance & calories',
                   value: showSteps,
                   onChanged: onShowStepsChanged,
+                ),
+                Divider(height: 1, color: theme.border.withValues(alpha: 0.7)),
+                _buildToggleRow(
+                  key: const ValueKey<String>('clock_toggle_currency'),
+                  icon: Icons.currency_exchange_rounded,
+                  iconColor: theme.primary,
+                  title: 'Currency Converter',
+                  subtitle: 'Live exchange rate pair',
+                  value: showCurrency,
+                  onChanged: (v) => onShowCurrencyChanged?.call(v),
                 ),
               ],
             ),
@@ -1622,6 +1703,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
   bool _showDate = WidgetService().clockShowDate;
   bool _showWeather = WidgetService().clockShowWeather;
   bool _showSteps = WidgetService().clockShowSteps;
+  bool _showCurrency = WidgetService().clockShowCurrency;
   String _dialMarkers = WidgetService().clockDialMarkers;
   bool _showDayWindow = WidgetService().clockShowDayWindow;
   bool _showDateWindow = WidgetService().clockShowDateWindow;
@@ -1650,6 +1732,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
       _showDate = WidgetService().clockShowDate;
       _showWeather = WidgetService().clockShowWeather;
       _showSteps = WidgetService().clockShowSteps;
+      _showCurrency = WidgetService().clockShowCurrency;
       _dialMarkers = WidgetService().clockDialMarkers;
       _showDayWindow = WidgetService().clockShowDayWindow;
       _showDateWindow = WidgetService().clockShowDateWindow;
@@ -1664,6 +1747,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
     bool? showDate,
     bool? showWeather,
     bool? showSteps,
+    bool? showCurrency,
     String? dialMarkers,
     bool? showDayWindow,
     bool? showDateWindow,
@@ -1676,6 +1760,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
       if (showDate != null) _showDate = showDate;
       if (showWeather != null) _showWeather = showWeather;
       if (showSteps != null) _showSteps = showSteps;
+      if (showCurrency != null) _showCurrency = showCurrency;
       if (dialMarkers != null) _dialMarkers = dialMarkers;
       if (showDayWindow != null) _showDayWindow = showDayWindow;
       if (showDateWindow != null) _showDateWindow = showDateWindow;
@@ -1691,6 +1776,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
       clockShowDate: _showDate,
       clockShowWeather: _showWeather,
       clockShowSteps: _showSteps,
+      clockShowCurrency: _showCurrency,
       clockDialMarkers: _dialMarkers,
       clockShowDayWindow: _showDayWindow,
       clockShowDateWindow: _showDateWindow,
@@ -1712,6 +1798,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
       clockShowDate: _showDate,
       clockShowWeather: _showWeather,
       clockShowSteps: _showSteps,
+      clockShowCurrency: _showCurrency,
       clockDialMarkers: _dialMarkers,
       clockShowDayWindow: _showDayWindow,
       clockShowDateWindow: _showDateWindow,
@@ -1932,6 +2019,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
                               showDate: _showDate,
                               showWeather: _showWeather,
                               showSteps: _showSteps,
+                              showCurrency: _showCurrency,
                               dialMarkers: _dialMarkers,
                               showDayWindow: _showDayWindow,
                               showDateWindow: _showDateWindow,
@@ -1972,6 +2060,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
                           showDate: _showDate,
                           showWeather: _showWeather,
                           showSteps: _showSteps,
+                          showCurrency: _showCurrency,
                           dialMarkers: _dialMarkers,
                           showDayWindow: _showDayWindow,
                           showDateWindow: _showDateWindow,
@@ -1981,6 +2070,7 @@ class _ToolerClockWidgetSheetState extends State<ToolerClockWidgetSheet> {
                           onShowDateChanged: (v) => _save(showDate: v),
                           onShowWeatherChanged: (v) => _save(showWeather: v),
                           onShowStepsChanged: (v) => _save(showSteps: v),
+                          onShowCurrencyChanged: (v) => _save(showCurrency: v),
                           onDialMarkersChanged: (v) => _save(dialMarkers: v),
                           onShowDayWindowChanged: (v) =>
                               _save(showDayWindow: v),

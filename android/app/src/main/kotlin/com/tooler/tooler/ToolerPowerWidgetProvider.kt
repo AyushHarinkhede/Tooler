@@ -144,7 +144,7 @@ class ToolerPowerWidgetProvider : AppWidgetProvider() {
 
                 val arcBmp = ToolerWidgetRenderer.renderBatteryHalfArcBitmap(
                     widthPx = 640,
-                    heightPx = 380,
+                    heightPx = 530,
                     percent = percent,
                     isCharging = isCharging,
                     tempC = tempC,

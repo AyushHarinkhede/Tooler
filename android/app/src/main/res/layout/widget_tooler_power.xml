@@ -33,75 +33,49 @@
         android:focusable="true"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:padding="@dimen/widget_content_padding">
+        android:paddingStart="11dp"
+        android:paddingTop="11dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="11dp">
 
-        <!-- Header: Icon + BATTERY + Status dot/badge -->
+        <!-- Header: Icon + BATTERY (unshared full width so BATTERY never truncates) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal">
 
             <ImageView
                 android:id="@+id/widget_power_icon"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
                 android:contentDescription="Battery Icon"
                 android:src="@drawable/ic_widget_power" />
 
             <TextView
                 android:id="@+id/widget_power_title"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:ellipsize="end"
+                android:includeFontPadding="false"
                 android:maxLines="1"
-                android:paddingStart="6dp"
-                android:paddingEnd="4dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="0dp"
                 android:text="BATTERY"
                 android:textColor="@color/widget_ink"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
-
-            <FrameLayout
-                android:id="@+id/widget_power_status_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content">
-
-                <ImageView
-                    android:id="@+id/widget_power_status_bg"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:importantForAccessibility="no"
-                    android:scaleType="fitXY"
-                    android:src="@drawable/widget_badge_fill"
-                    android:tint="@color/widget_primary_soft" />
-
-                <TextView
-                    android:id="@+id/widget_power_status"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="5dp"
-                    android:paddingTop="1.5dp"
-                    android:paddingEnd="5dp"
-                    android:paddingBottom="1.5dp"
-                    android:singleLine="true"
-                    android:text="Good"
-                    android:textColor="@color/widget_primary"
-                    android:textSize="8.5sp"
-                    android:textStyle="bold" />
-            </FrameLayout>
         </LinearLayout>
 
-        <!-- Center: High-res concentric half-circle gauge bitmap + percentage nested inside arch -->
+        <!-- Center: High-res 260-degree dual-arc gauge + % & Status Badge nested inside -->
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:paddingStart="2dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="2dp"
-            android:paddingBottom="4dp">
+            android:paddingStart="0dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="0dp"
+            android:paddingBottom="2dp">
 
             <ImageView
                 android:id="@+id/widget_power_ring"
@@ -111,19 +85,57 @@
                 android:contentDescription="Battery Percentage Gauge"
                 android:scaleType="fitCenter" />
 
-            <TextView
-                android:id="@+id/widget_power_percent"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="bottom|center_horizontal"
-                android:fontFamily="monospace"
-                android:includeFontPadding="false"
-                android:paddingBottom="6dp"
-                android:singleLine="true"
-                android:text="84%"
-                android:textColor="@color/widget_ink"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingTop="8dp">
+
+                <TextView
+                    android:id="@+id/widget_power_percent"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:text="84%"
+                    android:textColor="@color/widget_ink"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <FrameLayout
+                    android:id="@+id/widget_power_status_container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp">
+
+                    <ImageView
+                        android:id="@+id/widget_power_status_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/widget_badge_fill"
+                        android:tint="@color/widget_primary_soft" />
+
+                    <TextView
+                        android:id="@+id/widget_power_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:paddingStart="5.5dp"
+                        android:paddingTop="1.5dp"
+                        android:paddingEnd="5.5dp"
+                        android:paddingBottom="1.5dp"
+                        android:singleLine="true"
+                        android:text="Good"
+                        android:textColor="@color/widget_primary"
+                        android:textSize="8sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+            </LinearLayout>
         </FrameLayout>
 
         <!-- Bottom: Temp | Voltage compact pill -->

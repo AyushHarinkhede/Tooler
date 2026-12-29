@@ -69,6 +69,7 @@ class WidgetService {
   static const String _keyClockShowDate = 'tooler_widget_clock_show_date';
   static const String _keyClockShowWeather = 'tooler_widget_clock_show_weather';
   static const String _keyClockShowSteps = 'tooler_widget_clock_show_steps';
+  static const String _keyClockShowCurrency = 'tooler_widget_clock_show_currency';
   static const String _keyClockDialMarkers = 'tooler_widget_clock_dial_markers'; // 'ticks', 'dots', 'numbers', 'roman'
   static const String _keyClockShowDayWindow = 'tooler_widget_clock_show_day_window';
   static const String _keyClockShowDateWindow = 'tooler_widget_clock_show_date_window';
@@ -108,6 +109,7 @@ class WidgetService {
   bool _clockShowDate = true;
   bool _clockShowWeather = true;
   bool _clockShowSteps = true;
+  bool _clockShowCurrency = true;
   String _clockDialMarkers = 'ticks';
   bool _clockShowDayWindow = false;
   bool _clockShowDateWindow = false;
@@ -131,6 +133,7 @@ class WidgetService {
   bool get clockShowDate => _clockShowDate;
   bool get clockShowWeather => _clockShowWeather;
   bool get clockShowSteps => _clockShowSteps;
+  bool get clockShowCurrency => _clockShowCurrency;
   String get clockDialMarkers => _clockDialMarkers;
   bool get clockShowDayWindow => _clockShowDayWindow;
   bool get clockShowDateWindow => _clockShowDateWindow;
@@ -201,6 +204,7 @@ class WidgetService {
       _clockShowDate = prefs.getBool(_keyClockShowDate) ?? true;
       _clockShowWeather = prefs.getBool(_keyClockShowWeather) ?? true;
       _clockShowSteps = prefs.getBool(_keyClockShowSteps) ?? true;
+      _clockShowCurrency = prefs.getBool(_keyClockShowCurrency) ?? true;
       final markers = prefs.getString(_keyClockDialMarkers) ?? 'ticks';
       _clockDialMarkers = const {'ticks', 'dots', 'numbers', 'roman'}.contains(markers)
           ? markers
@@ -232,6 +236,7 @@ class WidgetService {
     _clockShowDate = true;
     _clockShowWeather = true;
     _clockShowSteps = true;
+    _clockShowCurrency = true;
     _clockDialMarkers = 'ticks';
     _clockShowDayWindow = false;
     _clockShowDateWindow = false;
@@ -276,6 +281,7 @@ class WidgetService {
     bool? clockShowDate,
     bool? clockShowWeather,
     bool? clockShowSteps,
+    bool? clockShowCurrency,
     String? clockDialMarkers,
     bool? clockShowDayWindow,
     bool? clockShowDateWindow,
@@ -306,6 +312,7 @@ class WidgetService {
     if (clockShowDate != null) _clockShowDate = clockShowDate;
     if (clockShowWeather != null) _clockShowWeather = clockShowWeather;
     if (clockShowSteps != null) _clockShowSteps = clockShowSteps;
+    if (clockShowCurrency != null) _clockShowCurrency = clockShowCurrency;
     if (clockDialMarkers != null &&
         const {'ticks', 'dots', 'numbers', 'roman'}.contains(clockDialMarkers)) {
       _clockDialMarkers = clockDialMarkers;
@@ -337,6 +344,7 @@ class WidgetService {
       await prefs.setBool(_keyClockShowDate, _clockShowDate);
       await prefs.setBool(_keyClockShowWeather, _clockShowWeather);
       await prefs.setBool(_keyClockShowSteps, _clockShowSteps);
+      await prefs.setBool(_keyClockShowCurrency, _clockShowCurrency);
       await prefs.setString(_keyClockDialMarkers, _clockDialMarkers);
       await prefs.setBool(_keyClockShowDayWindow, _clockShowDayWindow);
       await prefs.setBool(_keyClockShowDateWindow, _clockShowDateWindow);
@@ -365,6 +373,7 @@ class WidgetService {
         'clockShowDate': _clockShowDate,
         'clockShowWeather': _clockShowWeather,
         'clockShowSteps': _clockShowSteps,
+        'clockShowCurrency': _clockShowCurrency,
         'clockDialMarkers': _clockDialMarkers,
         'clockShowDayWindow': _clockShowDayWindow,
         'clockShowDateWindow': _clockShowDateWindow,
