@@ -137,4 +137,39 @@ class ToolerAppUpdaterTest {
             )
         )
     }
+
+    @Test
+    fun comparesVersionNamesAndDeterminesRemoteNewerSafely() {
+        assertTrue(ToolerAppUpdater.compareVersionNames("1.0.77", "1.0.70") > 0)
+        assertTrue(ToolerAppUpdater.compareVersionNames("v1.0.71", "1.0.77") < 0)
+        assertEquals(0, ToolerAppUpdater.compareVersionNames("1.0.77", "v1.0.77+43016"))
+        assertTrue(ToolerAppUpdater.compareVersionNames("1.1.0", "1.0.99") > 0)
+
+        // Build code always wins when positive
+        assertTrue(
+            ToolerAppUpdater.isRemoteVersionNewer(
+                remoteCode = 43016L,
+                currentCode = 43009L,
+                remoteName = "1.0.77",
+                currentName = "1.0.70"
+            )
+        )
+        // Missing remote versionCode falls back to semver ordering, never string inequality
+        assertFalse(
+            ToolerAppUpdater.isRemoteVersionNewer(
+                remoteCode = 0L,
+                currentCode = 43016L,
+                remoteName = "1.0.76",
+                currentName = "1.0.77"
+            )
+        )
+        assertTrue(
+            ToolerAppUpdater.isRemoteVersionNewer(
+                remoteCode = 0L,
+                currentCode = 43009L,
+                remoteName = "1.0.77",
+                currentName = "1.0.70"
+            )
+        )
+    }
 }

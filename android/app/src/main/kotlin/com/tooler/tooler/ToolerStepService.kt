@@ -1,5 +1,6 @@
 package com.tooler.tooler
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -25,17 +27,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.sqrt
 
 /**
  * ---------------------------------------------------------------------------
- * TOOLER STEP SERVICE (Hardware Sensor Hub + Foreground-Only Live Listener)
+ * TOOLER STEP SERVICE (24/7 Health Foreground Service + Multi-Sensor Fusion)
  * ---------------------------------------------------------------------------
- * - Reads Android's always-on Hardware Step Counter (Sensor.TYPE_STEP_COUNTER)
- *   without locking a 24/7 foreground service or appearing in Active Apps
- * - While the app UI is visible in foreground, streams real-time step events
- * - When the app moves to background, stops the active listener and relies on
- *   the low-power hardware co-processor + JobScheduler periodic snapshot sync
+ * - Runs continuously in the background using Android's `health` foreground
+ *   service type (with silent IMPORTANCE_MIN notification, stopWithTask=false,
+ *   and START_STICKY) so steps track even when the app is closed or swiped away.
+ * - Uses Sensor.TYPE_STEP_COUNTER as the authoritative persisted step hub.
+ * - Cross-validates live steps with ToolerStepFilterEngine (orientation-free
+ *   linear acceleration bandpass, gyroscope shake rejection, autocorrelation
+ *   periodicity, cadence CV gating, and an 8-step confirmation buffer) so
+ *   shaking/tilting/tapping the phone in place never emits fake steps.
+ * - Keeps ToolerStepSyncJobService (15-min JobScheduler) as a Doze-safe backup.
  * ---------------------------------------------------------------------------
  */
 class ToolerStepService : Service(), SensorEventListener {
@@ -44,6 +49,14 @@ class ToolerStepService : Service(), SensorEventListener {
         const val ACTION_START_TRACKING = "com.tooler.tooler.ACTION_START_STEP_TRACKING"
         const val ACTION_STOP_TRACKING = "com.tooler.tooler.ACTION_STOP_STEP_TRACKING"
         const val ACTION_RESET_DATA = "com.tooler.tooler.ACTION_RESET_STEP_DATA"
+        const val ACTION_SET_UI_MODE = "com.tooler.tooler.ACTION_SET_STEP_UI_MODE"
+        const val EXTRA_UI_ACTIVE = "extra_ui_active"
+
+        private const val TRACKER_CHANNEL_ID = "tooler_step_tracker_silent"
+        private const val TRACKER_NOTIF_ID = 4100
+        private const val TRACKER_NOTIF_THROTTLE_MS = 15_000L
+        private const val TRACKER_NOTIF_STEP_INTERVAL = 25
+        private const val BG_COUNTER_BATCH_US = 10_000_000 // 10s hardware batching when screen/UI idle
 
         // SharedPreferences Keys (Prefixed with "flutter." for Flutter's shared_preferences)
         const val PREFS_NAME = "FlutterSharedPreferences"
@@ -58,14 +71,21 @@ class ToolerStepService : Service(), SensorEventListener {
         const val KEY_HAS_BASELINE = "flutter.tooler_steps_has_hw_baseline_v2"
         const val KEY_LAST_HARDWARE_VALUE = "flutter.tooler_steps_last_hw_val_v2"
         const val KEY_VEHICLE_MODE = "flutter.tooler_steps_vehicle_mode_v2"
+        const val KEY_BACKGROUND_ENABLED = "flutter.tooler_steps_bg_enabled_v2"
 
         // Live in-memory telemetry states
         @Volatile var isServiceRunning: Boolean = false
+        @Volatile var isUiForegroundActive: Boolean = false
         @Volatile var liveTodaySteps: Int = 0
         @Volatile var liveActiveSeconds: Int = 0
         @Volatile var isHardwareSynced: Boolean = false
         @Volatile var isWalkingNow: Boolean = false
         @Volatile var isVehicleMode: Boolean = false
+        @Volatile var isShakeFilteredNow: Boolean = false
+        @Volatile var hasGyroscopeSensor: Boolean = false
+        @Volatile var activeSensorMode: String = "hardware_hub"
+        @Volatile var bufferedStepsPreview: Int = 0
+        @Volatile var liveCadenceSpm: Double = 0.0
         @Volatile var liveSpeedKmh: Double = 0.0
         @Volatile var liveDistanceKm: Double = 0.0
         @Volatile var currentActivity: String = "Stationary"
@@ -75,9 +95,13 @@ class ToolerStepService : Service(), SensorEventListener {
         @Volatile var lastLongitude: Double = 0.0
 
         private val stepLock = Any()
+        private val filterEngine = ToolerStepFilterEngine()
         var eventSink: EventChannel.EventSink? = null
         private val mainHandler = Handler(Looper.getMainLooper())
         private var lastPushTimestamp = 0L
+        private var lastCounterEventMs = 0L
+        private var lastNotifUpdateMs = 0L
+        private var lastNotifSteps = -1
 
         @Volatile var confirmedHwSteps: Int = 0
         @Volatile var pendingDetectorSteps: Int = 0
@@ -86,6 +110,10 @@ class ToolerStepService : Service(), SensorEventListener {
         private val inactivityResetRunnable = Runnable {
             synchronized(stepLock) {
                 isWalkingNow = false
+                isShakeFilteredNow = filterEngine.isShakeLikelyNow(System.currentTimeMillis())
+                bufferedStepsPreview = 0
+                pendingDetectorSteps = 0
+                filterEngine.clearDetectorBuffer()
                 recalculateSpeedStatic()
                 currentActivity = if (isVehicleMode) "Driving" else "Stationary"
                 pushLiveTelemetry(force = true)
@@ -161,8 +189,14 @@ class ToolerStepService : Service(), SensorEventListener {
                         "distanceKm" to liveDistanceKm,
                         "avgSpeedKmh" to liveSpeedKmh,
                         "isHardwareSynced" to isHardwareSynced,
+                        "isBackgroundTracking" to isServiceRunning,
                         "isWalking" to isWalkingNow,
                         "isVehicle" to isVehicleMode,
+                        "isShakeFiltered" to isShakeFilteredNow,
+                        "hasGyroscope" to hasGyroscopeSensor,
+                        "sensorMode" to activeSensorMode,
+                        "bufferedSteps" to bufferedStepsPreview,
+                        "cadenceSpm" to liveCadenceSpm,
                         "activity" to currentActivity,
                         "hasNavicFix" to false,
                         "satellites" to 0,
@@ -193,6 +227,57 @@ class ToolerStepService : Service(), SensorEventListener {
             }
         }
 
+        fun isBackgroundTrackingEnabled(context: Context): Boolean {
+            return try {
+                val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                p.getBoolean(KEY_BACKGROUND_ENABLED, true)
+            } catch (_: Throwable) {
+                true
+            }
+        }
+
+        /**
+         * Starts continuous background tracking safely across API 24–36.
+         * Falls back cleanly to JobScheduler + single snapshot sync if Android 14/15
+         * disallows foreground service start from a background broadcast.
+         */
+        fun startBackgroundTrackingSafely(context: Context, uiActive: Boolean = false): Boolean {
+            val appCtx = context.applicationContext
+            if (!isBackgroundTrackingEnabled(appCtx)) return false
+            if (!hasActivityPermission(appCtx) && hasHardwareStepSensors(appCtx)) return false
+
+            ToolerStepSyncJobService.schedule(appCtx)
+
+            val intent = Intent(appCtx, ToolerStepService::class.java).apply {
+                action = ACTION_START_TRACKING
+                putExtra(EXTRA_UI_ACTIVE, uiActive)
+            }
+            return try {
+                ContextCompat.startForegroundService(appCtx, intent)
+                true
+            } catch (_: Throwable) {
+                // On Android 14/15 background exemptions, fall back gracefully without crashing
+                if (hasActivityPermission(appCtx)) {
+                    syncHardwareSnapshotOnce(appCtx) {
+                        pushLiveTelemetry(force = true)
+                    }
+                }
+                false
+            }
+        }
+
+        fun updateUiForegroundModeSafely(context: Context, uiActive: Boolean) {
+            isUiForegroundActive = uiActive
+            if (!isServiceRunning) return
+            try {
+                val intent = Intent(context.applicationContext, ToolerStepService::class.java).apply {
+                    action = ACTION_SET_UI_MODE
+                    putExtra(EXTRA_UI_ACTIVE, uiActive)
+                }
+                context.applicationContext.startService(intent)
+            } catch (_: Throwable) {}
+        }
+
         fun loadPersistedIntoMemory(context: Context) {
             synchronized(stepLock) {
                 try {
@@ -202,7 +287,7 @@ class ToolerStepService : Service(), SensorEventListener {
                     if (persistedSteps > liveTodaySteps) {
                         liveTodaySteps = persistedSteps
                     }
-                    if (persistedSteps > confirmedHwSteps && pendingDetectorSteps == 0) {
+                    if (persistedSteps > confirmedHwSteps) {
                         confirmedHwSteps = persistedSteps
                     }
                     if (persistedSecs > liveActiveSeconds) {
@@ -263,9 +348,13 @@ class ToolerStepService : Service(), SensorEventListener {
                     liveTodaySteps = 0
                     confirmedHwSteps = 0
                     pendingDetectorSteps = 0
+                    bufferedStepsPreview = 0
                     liveActiveSeconds = 0
                     liveDistanceKm = 0.0
                     isWalkingNow = false
+                    isShakeFilteredNow = false
+                    liveCadenceSpm = 0.0
+                    filterEngine.reset()
                     currentActivity = if (isVehicleMode) "Driving" else "Stationary"
                     recalculateSpeedStatic()
                     p.edit()
@@ -281,7 +370,6 @@ class ToolerStepService : Service(), SensorEventListener {
 
                     pushLiveTelemetry(force = true)
                 } else if (rawLastDateStr == null || rawLastDateStr != todayStr) {
-                    // Preserve steps when initializing or normalizing legacy unpadded date key
                     p.edit().putString(KEY_LAST_DATE, todayStr).apply()
                 }
             }
@@ -289,6 +377,7 @@ class ToolerStepService : Service(), SensorEventListener {
 
         fun processHardwareStepValue(context: Context, currentHwVal: Int) {
             synchronized(stepLock) {
+                val now = System.currentTimeMillis()
                 loadPersistedIntoMemory(context)
                 checkDayRolloverStatic(context)
 
@@ -296,11 +385,13 @@ class ToolerStepService : Service(), SensorEventListener {
                 val hasBaseline = p.getBoolean(KEY_HAS_BASELINE, false) || p.contains(KEY_HARDWARE_BASELINE)
                 val savedBaseline = readPrefInt(p, KEY_HARDWARE_BASELINE, 0)
                 val lastHwVal = readPrefInt(p, KEY_LAST_HARDWARE_VALUE, currentHwVal)
+                val elapsedSinceLastMs = if (lastCounterEventMs > 0L) now - lastCounterEventMs else Long.MAX_VALUE
+                lastCounterEventMs = now
 
                 val baseSeed = maxOf(liveTodaySteps, confirmedHwSteps)
                 val newBaseline: Int
                 if (!hasBaseline || currentHwVal < lastHwVal) {
-                    // Initial setup or post-reboot reset: preserve today's steps
+                    // Initial setup or post-reboot reset: preserve today's steps safely
                     newBaseline = currentHwVal - baseSeed
                     p.edit()
                         .putInt(KEY_HARDWARE_BASELINE, newBaseline)
@@ -312,28 +403,55 @@ class ToolerStepService : Service(), SensorEventListener {
                 }
 
                 val computedHwSteps = (currentHwVal - newBaseline).coerceAtLeast(0)
-                val prevLive = liveTodaySteps
+                val delta = (computedHwSteps - confirmedHwSteps).coerceAtLeast(0)
                 val isFirstSync = !hasReceivedCounterEvent
                 hasReceivedCounterEvent = true
 
+                val decision = filterEngine.shouldCommitCounterDelta(
+                    delta = delta,
+                    elapsedSinceLastCounterMs = elapsedSinceLastMs,
+                    inForegroundLiveObservation = isUiForegroundActive && eventSink != null
+                )
+
+                // If active foreground shake caused a tiny 1–7 step blip, absorb into baseline
+                if (decision == ToolerStepFilterEngine.CounterDeltaDecision.HOLD_AS_NOISE) {
+                    val absorbedBaseline = currentHwVal - confirmedHwSteps
+                    isShakeFilteredNow = true
+                    bufferedStepsPreview = 0
+                    pendingDetectorSteps = 0
+                    p.edit()
+                        .putInt(KEY_HARDWARE_BASELINE, absorbedBaseline)
+                        .putBoolean(KEY_HAS_BASELINE, true)
+                        .putInt(KEY_LAST_HARDWARE_VALUE, currentHwVal)
+                        .apply()
+                    pushLiveTelemetry(force = true)
+                    return
+                }
+
+                val prevLive = liveTodaySteps
                 if (computedHwSteps > confirmedHwSteps) {
                     confirmedHwSteps = computedHwSteps
                     pendingDetectorSteps = 0
+                    bufferedStepsPreview = 0
                 } else if (computedHwSteps == confirmedHwSteps && currentHwVal > lastHwVal) {
                     pendingDetectorSteps = 0
                 }
 
-                val targetSteps = maxOf(confirmedHwSteps, liveTodaySteps)
-                if (targetSteps > prevLive || currentHwVal != lastHwVal || isFirstSync) {
-                    val addedSteps = (targetSteps - prevLive).coerceAtLeast(0)
+                // Authoritative hardware counter prevents phantom foreground shake bumps from sticking
+                val targetSteps = confirmedHwSteps
+                val addedSteps = (targetSteps - prevLive).coerceAtLeast(0)
+                if (targetSteps != prevLive || currentHwVal != lastHwVal || isFirstSync) {
                     liveTodaySteps = targetSteps
                     if (addedSteps > 0) {
                         liveActiveSeconds += (addedSteps * 0.7).toInt().coerceAtLeast(1)
                         liveDistanceKm = formatDistanceKm(liveTodaySteps)
                         isWalkingNow = true
+                        isShakeFilteredNow = false
                         recalculateSpeedStatic()
                         currentActivity = activityLabelForSpeed(liveSpeedKmh)
                         scheduleInactivityResetStatic()
+                    } else {
+                        liveDistanceKm = formatDistanceKm(liveTodaySteps)
                     }
 
                     p.edit()
@@ -346,6 +464,7 @@ class ToolerStepService : Service(), SensorEventListener {
                         checkBackgroundStepMilestonesStatic(context, p)
                         ToolerStepWidgetProvider.updateAllWidgets(context)
                         ToolerClockWidgetProvider.updateAllWidgets(context)
+                        updateOngoingNotificationIfRunning(context, force = false)
                     }
                     pushLiveTelemetry(force = addedSteps > 0 || isFirstSync)
                 }
@@ -359,10 +478,15 @@ class ToolerStepService : Service(), SensorEventListener {
                 liveTodaySteps = 0
                 confirmedHwSteps = 0
                 pendingDetectorSteps = 0
+                bufferedStepsPreview = 0
                 liveActiveSeconds = 0
                 liveDistanceKm = 0.0
                 liveSpeedKmh = 0.0
+                liveCadenceSpm = 0.0
                 isWalkingNow = false
+                isShakeFilteredNow = false
+                lastCounterEventMs = 0L
+                filterEngine.reset()
                 currentActivity = if (isVehicleMode) "Driving" else "Stationary"
                 hasReceivedCounterEvent = false
                 val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -380,13 +504,14 @@ class ToolerStepService : Service(), SensorEventListener {
                     .commit()
                 ToolerStepWidgetProvider.updateAllWidgets(context)
                 ToolerClockWidgetProvider.updateAllWidgets(context)
+                updateOngoingNotificationIfRunning(context, force = true)
                 pushLiveTelemetry(force = true)
             }
         }
 
         /**
          * Reads a single batched value from the device's always-on hardware step sensor
-         * without starting a foreground service, then immediately unregisters.
+         * without requiring the app UI to be open, then immediately unregisters.
          */
         fun syncHardwareSnapshotOnce(context: Context, onComplete: (() -> Unit)? = null) {
             val appCtx = context.applicationContext
@@ -440,6 +565,80 @@ class ToolerStepService : Service(), SensorEventListener {
                 try { sm.unregisterListener(listener) } catch (_: Throwable) {}
                 onComplete?.invoke()
             }
+        }
+
+        private fun ensureTrackerChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+                if (nm.getNotificationChannel(TRACKER_CHANNEL_ID) == null) {
+                    val ch = NotificationChannel(
+                        TRACKER_CHANNEL_ID,
+                        "24/7 Step Tracking",
+                        NotificationManager.IMPORTANCE_MIN
+                    ).apply {
+                        description = "Silent ongoing indicator keeping hardware step tracking active in the background."
+                        setShowBadge(false)
+                        enableVibration(false)
+                        enableLights(false)
+                        setSound(null, null)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    }
+                    nm.createNotificationChannel(ch)
+                }
+            }
+        }
+
+        private fun buildTrackerNotification(context: Context): Notification {
+            ensureTrackerChannel(context)
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: Intent(context, MainActivity::class.java)
+            val pi = PendingIntent.getActivity(
+                context,
+                4099,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val calories = (liveTodaySteps * 0.042).toInt()
+            val formattedSteps = String.format(Locale.US, "%,d", liveTodaySteps)
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, TRACKER_CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+            }
+            builder
+                .setSmallIcon(R.drawable.ic_step_notification)
+                .setContentTitle("$formattedSteps steps today")
+                .setContentText(
+                    String.format(Locale.US, "%.2f km · %d kcal · Active tracking", liveDistanceKm, calories)
+                )
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setContentIntent(pi)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                @Suppress("DEPRECATION")
+                builder.setPriority(Notification.PRIORITY_MIN)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            }
+            return builder.build()
+        }
+
+        private fun updateOngoingNotificationIfRunning(context: Context, force: Boolean) {
+            if (!isServiceRunning) return
+            val now = System.currentTimeMillis()
+            val stepDiff = if (lastNotifSteps >= 0) kotlin.math.abs(liveTodaySteps - lastNotifSteps) else Int.MAX_VALUE
+            if (!force && (now - lastNotifUpdateMs < TRACKER_NOTIF_THROTTLE_MS) && stepDiff < TRACKER_NOTIF_STEP_INTERVAL) {
+                return
+            }
+            try {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+                lastNotifUpdateMs = now
+                lastNotifSteps = liveTodaySteps
+                nm.notify(TRACKER_NOTIF_ID, buildTrackerNotification(context))
+            } catch (_: Throwable) {}
         }
 
         private fun checkBackgroundStepMilestonesStatic(context: Context, p: SharedPreferences) {
@@ -547,21 +746,11 @@ class ToolerStepService : Service(), SensorEventListener {
     private var sensorManager: SensorManager? = null
     private var stepCounterSensor: Sensor? = null
     private var stepDetectorSensor: Sensor? = null
+    private var linearAccelSensor: Sensor? = null
     private var accelSensor: Sensor? = null
+    private var gyroSensor: Sensor? = null
 
     private var prefs: SharedPreferences? = null
-    private var lastStepTimestamp: Long = 0L
-
-    private val detectorTimestamps = ArrayList<Long>()
-    private var isDetectorCadenceActive = false
-    private val REQUIRED_COMMIT_STEPS = 2
-    private val MIN_STEP_INTERVAL_MS = 220L
-    private val MAX_STEP_INTERVAL_MS = 2500L
-
-    private var lastAccelStepMs = 0L
-    private var gravityMagEma = 9.81
-    private var isAccelPeakRising = false
-    private val accelStepTimes = ArrayList<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -570,6 +759,7 @@ class ToolerStepService : Service(), SensorEventListener {
         try {
             prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            hasGyroscopeSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
 
             initInstallTimestamp()
             loadPersistedIntoMemory(this)
@@ -580,23 +770,71 @@ class ToolerStepService : Service(), SensorEventListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
             val action = intent?.action ?: ACTION_START_TRACKING
+            if (intent?.hasExtra(EXTRA_UI_ACTIVE) == true) {
+                isUiForegroundActive = intent.getBooleanExtra(EXTRA_UI_ACTIVE, false)
+            }
 
             when (action) {
                 ACTION_START_TRACKING -> {
-                    startLiveForegroundOnlyTracking()
+                    prefs?.edit()?.putBoolean(KEY_BACKGROUND_ENABLED, true)?.apply()
+                    val startedFg = promoteToForegroundSafely()
+                    isServiceRunning = true
+                    registerSensors(highPrecisionUi = isUiForegroundActive || eventSink != null)
                     ToolerStepSyncJobService.schedule(this)
+                    if (!startedFg && !hasActivityPermission(this) && hasHardwareStepSensors(this)) {
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                    pushLiveTelemetry(force = true)
+                    return START_STICKY
+                }
+                ACTION_SET_UI_MODE -> {
+                    if (isServiceRunning) {
+                        registerSensors(highPrecisionUi = isUiForegroundActive || eventSink != null)
+                        pushLiveTelemetry(force = true)
+                    }
+                    return START_STICKY
                 }
                 ACTION_STOP_TRACKING -> {
+                    prefs?.edit()?.putBoolean(KEY_BACKGROUND_ENABLED, false)?.apply()
                     stopTracking()
                     stopSelf()
+                    return START_NOT_STICKY
                 }
                 ACTION_RESET_DATA -> {
                     resetAllData()
+                    return if (isServiceRunning) START_STICKY else START_NOT_STICKY
                 }
             }
         } catch (_: Throwable) {}
 
-        return START_NOT_STICKY
+        return START_STICKY
+    }
+
+    private fun promoteToForegroundSafely(): Boolean {
+        val notification = buildTrackerNotification(this)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    TRACKER_NOTIF_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+                )
+            } else {
+                startForeground(TRACKER_NOTIF_ID, notification)
+            }
+            lastNotifUpdateMs = System.currentTimeMillis()
+            lastNotifSteps = liveTodaySteps
+            true
+        } catch (e: SecurityException) {
+            false
+        } catch (e: Throwable) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                false
+            } else {
+                false
+            }
+        }
     }
 
     private fun initInstallTimestamp() {
@@ -611,61 +849,88 @@ class ToolerStepService : Service(), SensorEventListener {
         } catch (_: Throwable) {}
     }
 
-    private fun startLiveForegroundOnlyTracking() {
-        isServiceRunning = true
-        try {
-            registerSensors()
-        } catch (_: Throwable) {}
-        pushLiveTelemetry(force = true)
-    }
-
     private fun stopTracking() {
         isServiceRunning = false
         mainHandler.removeCallbacks(inactivityResetRunnable)
         try {
             sensorManager?.unregisterListener(this)
         } catch (_: Throwable) {}
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (_: Throwable) {}
     }
 
-    private fun registerSensors() {
+    private fun registerSensors(highPrecisionUi: Boolean) {
         val sm = sensorManager ?: return
         try {
             sm.unregisterListener(this)
         } catch (_: Throwable) {}
         stepCounterSensor = null
         stepDetectorSensor = null
+        linearAccelSensor = null
         accelSensor = null
+        gyroSensor = null
 
         try {
-            if (hasActivityPermission(this)) {
-                // 1. Hardware Step Counter (authoritative across background/doze; flush immediately for low latency)
+            val permitted = hasActivityPermission(this)
+            if (permitted) {
+                // 1. Hardware Step Counter (always-on DSP hub — authoritative across background/Doze)
                 val counter = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
-                if (counter != null && sm.registerListener(this, counter, SensorManager.SENSOR_DELAY_UI, 0)) {
-                    stepCounterSensor = counter
-                    try { sm.flush(this) } catch (_: Throwable) {}
+                if (counter != null) {
+                    val delay = if (highPrecisionUi) SensorManager.SENSOR_DELAY_UI else SensorManager.SENSOR_DELAY_NORMAL
+                    val batchUs = if (highPrecisionUi) 0 else BG_COUNTER_BATCH_US
+                    if (sm.registerListener(this, counter, delay, batchUs)) {
+                        stepCounterSensor = counter
+                        if (highPrecisionUi) {
+                            try { sm.flush(this) } catch (_: Throwable) {}
+                        }
+                    }
                 }
 
-                // 2. Hardware Step Detector (instant per-step UI cadence between counter batch flushes)
-                val detector = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
-                if (detector != null && sm.registerListener(this, detector, SensorManager.SENSOR_DELAY_UI, 0)) {
-                    stepDetectorSensor = detector
+                // 2. Hardware Step Detector (only while UI is active, strictly gated via 8-step buffer)
+                if (highPrecisionUi) {
+                    val detector = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+                    if (detector != null && sm.registerListener(this, detector, SensorManager.SENSOR_DELAY_UI, 0)) {
+                        stepDetectorSensor = detector
+                    }
                 }
             }
 
-            if (stepCounterSensor != null || stepDetectorSensor != null) {
-                isHardwareSynced = true
-                return
+            val needImuFusion = (stepCounterSensor == null) || highPrecisionUi
+            if (needImuFusion) {
+                // 3. Linear Acceleration (preferred) or raw Accelerometer for bandpass + ACF + shake rejection
+                val linAccel = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+                if (linAccel != null && sm.registerListener(this, linAccel, SensorManager.SENSOR_DELAY_GAME, 0)) {
+                    linearAccelSensor = linAccel
+                } else {
+                    val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                    if (accel != null && sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME, 0)) {
+                        accelSensor = accel
+                    }
+                }
+
+                // 4. Gyroscope cross-validation to reject in-place wrist shakes & flat vibration
+                val gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+                hasGyroscopeSensor = gyro != null
+                if (gyro != null && sm.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME, 0)) {
+                    gyroSensor = gyro
+                }
             }
 
-            // 3. Accelerometer fallback when hardware step sensors are absent or denied on older OEMs
-            val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-            if (accel != null && sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME, 0)) {
-                accelSensor = accel
-                isHardwareSynced = true
-            } else {
-                isHardwareSynced = false
+            activeSensorMode = when {
+                stepCounterSensor != null && (linearAccelSensor != null || accelSensor != null) -> "fused_hw_imu"
+                stepCounterSensor != null -> "hardware_hub"
+                linearAccelSensor != null || accelSensor != null -> "imu_fusion"
+                else -> "unavailable"
             }
+            isHardwareSynced = stepCounterSensor != null || linearAccelSensor != null || accelSensor != null
         } catch (_: Throwable) {
+            activeSensorMode = "unavailable"
             isHardwareSynced = false
         }
     }
@@ -680,7 +945,6 @@ class ToolerStepService : Service(), SensorEventListener {
             when (event.sensor.type) {
                 Sensor.TYPE_STEP_COUNTER -> {
                     val currentHwVal = event.values[0].toInt()
-                    lastStepTimestamp = now
                     isHardwareSynced = true
                     processHardwareStepValue(this, currentHwVal)
                 }
@@ -690,9 +954,28 @@ class ToolerStepService : Service(), SensorEventListener {
                         handleStepDetectorEvent(now)
                     }
                 }
+                Sensor.TYPE_GYROSCOPE -> {
+                    filterEngine.onGyroscopeSample(
+                        event.values[0],
+                        event.values[1],
+                        event.values[2],
+                        now
+                    )
+                    if (filterEngine.isShakeLikelyNow(now) && !isShakeFilteredNow) {
+                        synchronized(stepLock) {
+                            isShakeFilteredNow = true
+                            bufferedStepsPreview = 0
+                            isWalkingNow = false
+                            pushLiveTelemetry(force = true)
+                        }
+                    }
+                }
+                Sensor.TYPE_LINEAR_ACCELERATION -> {
+                    handleImuAccelSample(event.values[0], event.values[1], event.values[2], now, includesGravity = false)
+                }
                 Sensor.TYPE_ACCELEROMETER -> {
-                    if (stepCounterSensor == null && stepDetectorSensor == null) {
-                        handleAccelerometerFallback(event.values[0], event.values[1], event.values[2], now)
+                    if (linearAccelSensor == null) {
+                        handleImuAccelSample(event.values[0], event.values[1], event.values[2], now, includesGravity = true)
                     }
                 }
             }
@@ -702,63 +985,69 @@ class ToolerStepService : Service(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     private fun handleStepDetectorEvent(now: Long) {
-        if (detectorTimestamps.isNotEmpty()) {
-            val delta = now - detectorTimestamps.last()
-            if (delta < MIN_STEP_INTERVAL_MS) return
-            if (delta > MAX_STEP_INTERVAL_MS) {
-                detectorTimestamps.clear()
-                isDetectorCadenceActive = false
+        val eval = filterEngine.onHardwareStepDetectorEvent(now)
+        synchronized(stepLock) {
+            isShakeFilteredNow = eval.isShakeFiltered
+            bufferedStepsPreview = eval.tentativeBufferedSteps
+            if (eval.cadenceSpm > 0.0) {
+                liveCadenceSpm = eval.cadenceSpm
             }
-        }
-
-        detectorTimestamps.add(now)
-
-        if (!isDetectorCadenceActive) {
-            if (detectorTimestamps.size >= REQUIRED_COMMIT_STEPS) {
-                isDetectorCadenceActive = true
-                commitDetectorOrAccelSteps(REQUIRED_COMMIT_STEPS, fromDetector = true)
+            if (eval.committedSteps > 0) {
+                // Only advance live UI count after 8 rhythmic confirmed steps; hardware counter remains persisted truth
+                if (stepCounterSensor == null) {
+                    commitImuFallbackSteps(eval.committedSteps)
+                } else {
+                    pendingDetectorSteps += eval.committedSteps
+                    isWalkingNow = true
+                    recalculateSpeedStatic()
+                    currentActivity = activityLabelForSpeed(liveSpeedKmh)
+                    scheduleInactivityResetStatic()
+                    pushLiveTelemetry(force = true)
+                }
+            } else if (eval.isShakeFiltered || eval.tentativeBufferedSteps > 0) {
+                pushLiveTelemetry(force = false)
             }
-        } else {
-            commitDetectorOrAccelSteps(1, fromDetector = true)
         }
     }
 
-    private fun handleAccelerometerFallback(x: Float, y: Float, z: Float, now: Long) {
-        val mag = sqrt((x * x + y * y + z * z).toDouble())
-        gravityMagEma = (0.9 * gravityMagEma) + (0.1 * mag)
-        val linearImpulse = mag - gravityMagEma
-
-        if (linearImpulse > 1.15 && !isAccelPeakRising && (now - lastAccelStepMs >= 260L)) {
-            isAccelPeakRising = true
-            lastAccelStepMs = now
-            if (accelStepTimes.isNotEmpty() && (now - accelStepTimes.last()) > 2200L) {
-                accelStepTimes.clear()
+    private fun handleImuAccelSample(
+        x: Float,
+        y: Float,
+        z: Float,
+        now: Long,
+        includesGravity: Boolean
+    ) {
+        val eval = filterEngine.onAccelerometerSample(x, y, z, now, includesGravity)
+        synchronized(stepLock) {
+            val prevShake = isShakeFilteredNow
+            isShakeFilteredNow = eval.isShakeFiltered
+            if (eval.cadenceSpm > 0.0) {
+                liveCadenceSpm = eval.cadenceSpm
             }
-            accelStepTimes.add(now)
-            if (accelStepTimes.size == 2) {
-                commitDetectorOrAccelSteps(2, fromDetector = false)
-            } else if (accelStepTimes.size > 2) {
-                commitDetectorOrAccelSteps(1, fromDetector = false)
+            if (stepCounterSensor == null) {
+                bufferedStepsPreview = eval.tentativeBufferedSteps
+                if (eval.committedSteps > 0) {
+                    commitImuFallbackSteps(eval.committedSteps)
+                } else if (prevShake != isShakeFilteredNow) {
+                    pushLiveTelemetry(force = true)
+                }
+            } else if (prevShake != isShakeFilteredNow) {
+                pushLiveTelemetry(force = true)
             }
-        } else if (linearImpulse < 0.35) {
-            isAccelPeakRising = false
         }
     }
 
-    private fun commitDetectorOrAccelSteps(count: Int, fromDetector: Boolean) {
+    private fun commitImuFallbackSteps(count: Int) {
         if (count <= 0) return
         synchronized(stepLock) {
             checkDayRolloverStatic(this)
-            if (fromDetector) {
-                pendingDetectorSteps += count
-            }
             liveTodaySteps += count
             liveActiveSeconds += (count * 0.7).toInt().coerceAtLeast(1)
             liveDistanceKm = formatDistanceKm(liveTodaySteps)
             isWalkingNow = true
+            isShakeFilteredNow = false
             recalculateSpeedStatic()
             currentActivity = activityLabelForSpeed(liveSpeedKmh)
-            lastStepTimestamp = System.currentTimeMillis()
             scheduleInactivityResetStatic()
 
             val p = prefs ?: getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -767,20 +1056,27 @@ class ToolerStepService : Service(), SensorEventListener {
                 .putInt(KEY_ACTIVE_SECONDS, liveActiveSeconds)
                 .apply()
 
-            if (liveTodaySteps % 5 == 0 || count > 1) {
+            if (liveTodaySteps % 5 == 0 || count >= 8) {
                 checkBackgroundStepMilestonesStatic(this, p)
                 ToolerStepWidgetProvider.updateAllWidgets(this)
                 ToolerClockWidgetProvider.updateAllWidgets(this)
+                updateOngoingNotificationIfRunning(this, force = false)
             }
             pushLiveTelemetry(force = true)
         }
     }
 
     private fun resetAllData() {
-        detectorTimestamps.clear()
-        isDetectorCadenceActive = false
-        accelStepTimes.clear()
+        filterEngine.reset()
         resetPersistedAndMemory(this)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Re-schedule Doze-safe sync job when user swipes app from Recents; keep tracking alive
+        if (isBackgroundTrackingEnabled(this) && hasActivityPermission(this)) {
+            ToolerStepSyncJobService.schedule(this)
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

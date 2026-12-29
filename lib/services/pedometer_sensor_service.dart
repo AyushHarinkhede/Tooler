@@ -134,8 +134,14 @@ class PedometerSensorService {
   bool _hasPermission = true;
   bool _hasStepSensor = true;
   bool _isHardwareSynced = true;
+  bool _isBackgroundTracking = false;
   bool _isWalkingNow = false;
   bool _isVehicleMode = false;
+  bool _isShakeFiltered = false;
+  bool _hasGyroscope = false;
+  String _sensorMode = 'hardware_hub';
+  int _bufferedSteps = 0;
+  double _cadenceSpm = 0.0;
   final bool _hasNavicFix = false;
   final int _satellitesCount = 0;
   String _currentActivity = 'Stationary';
@@ -164,8 +170,14 @@ class PedometerSensorService {
   bool get hasPermission => _hasPermission;
   bool get hasStepSensor => _hasStepSensor;
   bool get isHardwareSynced => _isHardwareSynced;
+  bool get isBackgroundTracking => _isBackgroundTracking;
   bool get isWalkingNow => _isWalkingNow;
   bool get isVehicleMode => _isVehicleMode;
+  bool get isShakeFiltered => _isShakeFiltered;
+  bool get hasGyroscope => _hasGyroscope;
+  String get sensorMode => _sensorMode;
+  int get bufferedSteps => _bufferedSteps;
+  double get cadenceSpm => _cadenceSpm;
   bool get hasNavicFix => _hasNavicFix;
   int get satellitesCount => _satellitesCount;
   String get currentActivity => _currentActivity;
@@ -470,6 +482,10 @@ class PedometerSensorService {
       if (status != null) {
         _hasStepSensor = status['hasStepSensor'] != false;
         _hasPermission = status['hasPermission'] != false;
+        _hasGyroscope = status['hasGyroscope'] == true;
+        _isBackgroundTracking = status['isServiceRunning'] == true;
+        final mode = status['sensorMode'] as String?;
+        if (mode != null && mode.isNotEmpty) _sensorMode = mode;
       }
 
       final live = await _stepChannel.invokeMethod<Map>('getLiveStepData');
@@ -488,6 +504,10 @@ class PedometerSensorService {
         if (res != null) {
           _hasStepSensor = res['hasStepSensor'] != false;
           _hasPermission = res['hasPermission'] != false;
+          _hasGyroscope = res['hasGyroscope'] == true;
+          _isBackgroundTracking = res['isServiceRunning'] == true;
+          final mode = res['sensorMode'] as String?;
+          if (mode != null && mode.isNotEmpty) _sensorMode = mode;
           _isHardwareSynced = _hasStepSensor && _hasPermission;
         }
       } catch (_) {}
@@ -538,8 +558,14 @@ class PedometerSensorService {
     final secs = (event['activeSeconds'] as num?)?.toInt();
     final speed = (event['avgSpeedKmh'] as num?)?.toDouble();
     final hw = event['isHardwareSynced'] == true;
+    final bgTracking = event['isBackgroundTracking'] as bool?;
     final walking = event['isWalking'] == true;
     final vehicle = event['isVehicle'] == true;
+    final shakeFiltered = event['isShakeFiltered'] == true;
+    final hasGyro = event['hasGyroscope'] as bool?;
+    final mode = event['sensorMode'] as String?;
+    final buffered = (event['bufferedSteps'] as num?)?.toInt();
+    final cadence = (event['cadenceSpm'] as num?)?.toDouble();
     final act = (event['activity'] as String?) ?? _currentActivity;
     final lat = (event['latitude'] as num?)?.toDouble() ?? 0.0;
     final lon = (event['longitude'] as num?)?.toDouble() ?? 0.0;
@@ -560,14 +586,26 @@ class PedometerSensorService {
       statusChanged = true;
     }
     if (_isHardwareSynced != hw ||
+        (bgTracking != null && _isBackgroundTracking != bgTracking) ||
         _isWalkingNow != walking ||
         _isVehicleMode != vehicle ||
+        _isShakeFiltered != shakeFiltered ||
+        (hasGyro != null && _hasGyroscope != hasGyro) ||
+        (mode != null && mode.isNotEmpty && _sensorMode != mode) ||
+        (buffered != null && _bufferedSteps != buffered) ||
+        (cadence != null && _cadenceSpm != cadence) ||
         _currentActivity != act) {
       statusChanged = true;
     }
     _isHardwareSynced = hw;
+    if (bgTracking != null) _isBackgroundTracking = bgTracking;
     _isWalkingNow = walking;
     _isVehicleMode = vehicle;
+    _isShakeFiltered = shakeFiltered;
+    if (hasGyro != null) _hasGyroscope = hasGyro;
+    if (mode != null && mode.isNotEmpty) _sensorMode = mode;
+    if (buffered != null && buffered >= 0) _bufferedSteps = buffered;
+    if (cadence != null && cadence >= 0.0) _cadenceSpm = cadence;
     _currentActivity = act;
     if (walking) {
       _scheduleWalkingTimeout();
@@ -777,8 +815,14 @@ class PedometerSensorService {
     _hasPermission = hasPermission;
     _hasStepSensor = hasStepSensor;
     _isHardwareSynced = isHardwareSynced;
+    _isBackgroundTracking = false;
     _isWalkingNow = false;
     _isVehicleMode = false;
+    _isShakeFiltered = false;
+    _hasGyroscope = false;
+    _sensorMode = 'hardware_hub';
+    _bufferedSteps = 0;
+    _cadenceSpm = 0.0;
     _currentActivity = 'Stationary';
     _currentSpeedKmh = 0.0;
     _todayTrail = [];

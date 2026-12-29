@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="88" viewBox="0 0 160 44" fill="none" role="img" aria-label="Tooler">
+  <!-- Letter T -->
+  <path d="M4.5 9.5H25.5A2.5 2.5 0 0 1 27 12A2.5 2.5 0 0 1 25.5 14.5H19Q18.5 16 18.5 17.5V34A3.5 3.5 0 0 1 11.5 34V17.5Q11.5 16 11 14.5H4.5A2.5 2.5 0 0 1 3 12A2.5 2.5 0 0 1 4.5 9.5Z" fill="#18181B"/>
+  <!-- Left eye o -->
+  <circle cx="45" cy="25.5" r="9.4" fill="#FFFFFF" fill-opacity="0.92" stroke="#18181B" stroke-width="5"/>
+  <circle cx="45" cy="25.5" r="4.7" fill="#A855F7"/>
+  <circle cx="45" cy="25.5" r="2.35" fill="#18181B"/>
+  <circle cx="46.55" cy="23.95" r="1.45" fill="#FFFFFF"/>
+  <circle cx="43.55" cy="26.95" r="0.65" fill="#FFFFFF" fill-opacity="0.85"/>
+  <!-- Right eye o -->
+  <circle cx="72" cy="25.5" r="9.4" fill="#FFFFFF" fill-opacity="0.92" stroke="#18181B" stroke-width="5"/>
+  <circle cx="72" cy="25.5" r="4.7" fill="#A855F7"/>
+  <circle cx="72" cy="25.5" r="2.35" fill="#18181B"/>
+  <circle cx="73.55" cy="23.95" r="1.45" fill="#FFFFFF"/>
+  <circle cx="70.55" cy="26.95" r="0.65" fill="#FFFFFF" fill-opacity="0.85"/>
+  <!-- Letter l -->
+  <rect x="91.5" y="7.5" width="7" height="29.5" rx="3.5" fill="#18181B"/>
+  <!-- Letter e -->
+  <path d="M104.2 25.5H123.8A9.5 9.5 0 0 0 114 15A9.5 9.5 0 0 0 104.2 25.5A10.2 10.2 0 0 0 114 36.8A10.2 10.2 0 0 0 124 31" stroke="#18181B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Letter r -->
+  <rect x="133" y="15.5" width="6.8" height="21.5" rx="3.4" fill="#18181B"/>
+  <path d="M136.5 23C138 16.8 142.5 14.8 148.5 14.8L149.5 15.2" stroke="#18181B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="150" cy="15" r="3.1" fill="#A855F7"/>
+  <circle cx="151" cy="14" r="0.95" fill="#FFFFFF"/>
+</svg>

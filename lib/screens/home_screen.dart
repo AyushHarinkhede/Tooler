@@ -173,6 +173,8 @@ class _HomeScreenState extends State<HomeScreen>
   StreamSubscription<bool>? _onlineStatusSub;
   bool? _isDeviceOnline;
   bool _hasAppUpdate = AppUpdateService().updateAvailable;
+  bool _isAutoUpdateFlowRunning = false;
+  String? _dismissedUpdatePopupKey;
 
   void _cycleHeroPose() {
     final nextIdx = (_heroPose.index + 1) % ToolerCharacterPose.values.length;
@@ -283,12 +285,32 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
+  String _currentUpdatePopupKey(AppUpdateService service) =>
+      '${service.remoteVersionCode}_${service.remoteVersionName}';
+
   void _handleAppUpdateChanged() {
-    final bool next = AppUpdateService().updateAvailable;
-    if (!mounted || _hasAppUpdate == next) return;
-    setState(() {
-      _hasAppUpdate = next;
-    });
+    final service = AppUpdateService();
+    final bool next = service.updateAvailable;
+    if (!mounted) return;
+    if (_hasAppUpdate != next) {
+      setState(() {
+        _hasAppUpdate = next;
+      });
+    }
+    if (next &&
+        !_isAutoUpdateFlowRunning &&
+        _isAppResumed &&
+        _isRouteVisible &&
+        !AppUpdateHoverModal.isShowing &&
+        _dismissedUpdatePopupKey != _currentUpdatePopupKey(service)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_isAutoUpdateFlowRunning &&
+            AppUpdateService().updateAvailable) {
+          unawaited(_presentAutoUpdateModalIfEligible());
+        }
+      });
+    }
   }
 
   Future<void> _refreshOnlineStatus() async {
@@ -305,54 +327,115 @@ class _HomeScreenState extends State<HomeScreen>
     _syncHomeBackgroundActivity();
     if (_isAppResumed) {
       unawaited(_refreshOnlineStatus());
+      final updateService = AppUpdateService();
+      if (!updateService.hasCheckedRemote ||
+          (updateService.updateAvailable &&
+              _dismissedUpdatePopupKey !=
+                  _currentUpdatePopupKey(updateService))) {
+        unawaited(_checkDailyAppUpdate());
+      }
     }
   }
 
-  Future<void> _checkDailyAppUpdate() async {
-    final whatsNew = await AppUpdateService().checkForPostUpdateWhatsNew();
-    if (!mounted) return;
-    if (whatsNew != null) {
-      final route = ModalRoute.of(context);
-      if (route != null && !route.isCurrent) return;
+  Future<void> _presentAutoUpdateModalIfEligible() async {
+    if (_isAutoUpdateFlowRunning || !mounted) return;
+    final updateService = AppUpdateService();
+    if (!updateService.updateAvailable || AppUpdateHoverModal.isShowing) {
+      return;
+    }
+    final popupKey = _currentUpdatePopupKey(updateService);
+    if (_dismissedUpdatePopupKey == popupKey) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+
+    _isAutoUpdateFlowRunning = true;
+    try {
+      await updateService.loadAutoDownloadWifiPreference();
+      if (!mounted) return;
+      if (updateService.autoDownloadWifiOnly &&
+          !updateService.isBusy &&
+          await updateService.isOnUnmeteredWifi()) {
+        unawaited(updateService.startUpdate());
+      }
+      if (!mounted) return;
+      final postRoute = ModalRoute.of(context);
+      if (postRoute != null && !postRoute.isCurrent) return;
+      if (AppUpdateHoverModal.isShowing) return;
       _isRouteVisible = false;
       _syncHomeBackgroundActivity();
       try {
-        await WhatsNewSheet.show(
-          context,
-          theme: widget.theme,
-          info: whatsNew,
-        );
+        await AppUpdateHoverModal.show(context, theme: widget.theme);
       } finally {
-        await AppUpdateService().acknowledgeWhatsNew(whatsNew);
+        if (AppUpdateService().updateAvailable) {
+          _dismissedUpdatePopupKey = popupKey;
+        }
         if (mounted) {
           _isRouteVisible = true;
           _syncHomeBackgroundActivity();
         }
       }
-      if (!mounted) return;
-    }
-
-    final updateService = AppUpdateService();
-    await updateService.loadAutoDownloadWifiPreference();
-    final bool hasNewUpdate = await updateService.syncOncePerDayIfNeeded();
-    if (!hasNewUpdate || !mounted) return;
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) return;
-    if (updateService.autoDownloadWifiOnly &&
-        !updateService.isBusy &&
-        await updateService.isOnUnmeteredWifi()) {
-      unawaited(updateService.startUpdate());
-    }
-    if (!mounted) return;
-    _isRouteVisible = false;
-    _syncHomeBackgroundActivity();
-    try {
-      await AppUpdateHoverModal.show(context, theme: widget.theme);
     } finally {
-      if (mounted) {
-        _isRouteVisible = true;
+      _isAutoUpdateFlowRunning = false;
+    }
+  }
+
+  Future<void> _checkDailyAppUpdate() async {
+    if (_isAutoUpdateFlowRunning) return;
+    _isAutoUpdateFlowRunning = true;
+    try {
+      final whatsNew = await AppUpdateService().checkForPostUpdateWhatsNew();
+      if (!mounted) return;
+      if (whatsNew != null) {
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isCurrent) return;
+        _isRouteVisible = false;
         _syncHomeBackgroundActivity();
+        try {
+          await WhatsNewSheet.show(
+            context,
+            theme: widget.theme,
+            info: whatsNew,
+          );
+        } finally {
+          await AppUpdateService().acknowledgeWhatsNew(whatsNew);
+          if (mounted) {
+            _isRouteVisible = true;
+            _syncHomeBackgroundActivity();
+          }
+        }
+        if (!mounted) return;
       }
+
+      final updateService = AppUpdateService();
+      await updateService.loadAutoDownloadWifiPreference();
+      final bool hasNewUpdate = await updateService.syncOncePerDayIfNeeded();
+      if (!hasNewUpdate || !mounted) return;
+      final popupKey = _currentUpdatePopupKey(updateService);
+      if (_dismissedUpdatePopupKey == popupKey) return;
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+      if (updateService.autoDownloadWifiOnly &&
+          !updateService.isBusy &&
+          await updateService.isOnUnmeteredWifi()) {
+        unawaited(updateService.startUpdate());
+      }
+      if (!mounted) return;
+      if (AppUpdateHoverModal.isShowing) return;
+      _isRouteVisible = false;
+      _syncHomeBackgroundActivity();
+      try {
+        await AppUpdateHoverModal.show(context, theme: widget.theme);
+      } finally {
+        if (AppUpdateService().updateAvailable) {
+          _dismissedUpdatePopupKey = popupKey;
+        }
+        if (mounted) {
+          _isRouteVisible = true;
+          _syncHomeBackgroundActivity();
+        }
+      }
+    } finally {
+      _isAutoUpdateFlowRunning = false;
     }
   }
 
@@ -531,8 +614,8 @@ class _HomeScreenState extends State<HomeScreen>
           .timeout(const Duration(seconds: 8), onTimeout: () => false),
       _loadToolOrder().timeout(const Duration(seconds: 3), onTimeout: () {}),
       AppUpdateService()
-          .checkForUpdate(fetchRemote: false)
-          .timeout(const Duration(seconds: 3), onTimeout: () {}),
+          .checkForUpdate(fetchRemote: true)
+          .timeout(const Duration(seconds: 6), onTimeout: () {}),
       _refreshOnlineStatus()
           .timeout(const Duration(seconds: 3), onTimeout: () {}),
     ]);

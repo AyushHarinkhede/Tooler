@@ -401,16 +401,36 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                       color: const Color(0xFFE11D48).withValues(alpha: 0.45),
                     ),
                   ),
-                  child: Text(
-                    _service.message,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFFE11D48),
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _service.message,
+                        maxLines: 5,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFFE11D48),
+                        ),
+                      ),
+                      if (_service.isSignatureMismatch &&
+                          _service.lastSavedFilesLocation.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Saved: ${_service.lastSavedFilesLocation}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.jetBrainsMono(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: theme.text,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],

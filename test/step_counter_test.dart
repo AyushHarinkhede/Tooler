@@ -92,8 +92,14 @@ void main() {
       'activeSeconds': 210,
       'avgSpeedKmh': 4.8,
       'isHardwareSynced': true,
+      'isBackgroundTracking': true,
       'isWalking': true,
       'isVehicle': false,
+      'isShakeFiltered': false,
+      'hasGyroscope': true,
+      'sensorMode': 'fused_hw_imu',
+      'bufferedSteps': 0,
+      'cadenceSpm': 112.0,
       'activity': 'Brisk Walk',
     });
 
@@ -104,12 +110,18 @@ void main() {
     expect(service.activeSeconds, 210);
     expect(service.currentSpeedKmh, 4.8);
     expect(service.isHardwareSynced, isTrue);
+    expect(service.isBackgroundTracking, isTrue);
     expect(service.isWalkingNow, isTrue);
+    expect(service.isShakeFiltered, isFalse);
+    expect(service.hasGyroscope, isTrue);
+    expect(service.sensorMode, 'fused_hw_imu');
+    expect(service.bufferedSteps, 0);
+    expect(service.cadenceSpm, 112.0);
     expect(service.currentActivity, 'Brisk Walk');
     expect(emitted, contains(312));
   });
 
-  testWidgets('StepCounterScreen renders live step dial and permission warning when denied', (tester) async {
+  testWidgets('StepCounterScreen renders live step dial, tracking status chip, and permission warning when denied', (tester) async {
     final service = PedometerSensorService();
     service.resetForTest(
       todaySteps: 4250,
@@ -132,21 +144,50 @@ void main() {
       findsOneWidget,
     );
 
+    // Confirming walk buffer shows progress without prematurely inflating steps
+    service.applyNativeTelemetry({
+      'todaySteps': 4250,
+      'isBackgroundTracking': true,
+      'isWalking': false,
+      'isShakeFiltered': false,
+      'bufferedSteps': 5,
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Confirming (5/8)'), findsOneWidget);
+    expect(find.text('4,250'), findsOneWidget);
+
+    // Shake filtered status renders clearly
+    service.applyNativeTelemetry({
+      'todaySteps': 4250,
+      'isBackgroundTracking': true,
+      'isWalking': false,
+      'isShakeFiltered': true,
+      'bufferedSteps': 0,
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Shake filtered'), findsOneWidget);
+
+    // Confirmed walking commits steps and displays live cadence
     service.applyNativeTelemetry({
       'todaySteps': 4265,
       'activeSeconds': 1800,
       'avgSpeedKmh': 4.6,
       'isHardwareSynced': true,
+      'isBackgroundTracking': true,
       'isWalking': true,
       'isVehicle': false,
+      'isShakeFiltered': false,
+      'cadenceSpm': 112.0,
       'activity': 'Walking',
     });
     await tester.pumpAndSettle();
 
     expect(find.text('4,265'), findsOneWidget);
+    expect(find.text('Walking · 112 spm'), findsOneWidget);
 
     // Advance past walking inactivity timeout so no pending timers remain on teardown
     await tester.pump(const Duration(seconds: 5));
     expect(service.isWalkingNow, isFalse);
+    expect(find.text('24/7 Tracking'), findsOneWidget);
   });
 }

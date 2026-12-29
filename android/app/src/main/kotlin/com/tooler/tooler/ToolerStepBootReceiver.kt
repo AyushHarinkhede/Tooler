@@ -3,11 +3,15 @@ package com.tooler.tooler
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 
 /**
- * Boot & Package Replaced Receiver for Tooler Hardware Step Sync
- * Schedules JobScheduler hardware sensor hub sync across reboots without
- * launching any 24/7 foreground service.
+ * Boot & Package Replaced Receiver for Tooler 24/7 Hardware Step Tracking.
+ * Re-schedules the Doze-safe JobScheduler sync and flushes the hardware step
+ * hub after reboot/update. On Android < 14, also restarts the continuous
+ * foreground health service directly (Android 14+ restricts FGS launches from
+ * BOOT_COMPLETED, so it relies on the hardware co-processor + JobScheduler
+ * until the next app open).
  */
 class ToolerStepBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
@@ -22,6 +26,9 @@ class ToolerStepBootReceiver : BroadcastReceiver() {
             try {
                 if (ToolerStepService.hasActivityPermission(context)) {
                     ToolerStepSyncJobService.schedule(context)
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        ToolerStepService.startBackgroundTrackingSafely(context, uiActive = false)
+                    }
                     val pendingResult = goAsync()
                     ToolerStepService.syncHardwareSnapshotOnce(context) {
                         try { pendingResult.finish() } catch (_: Throwable) {}

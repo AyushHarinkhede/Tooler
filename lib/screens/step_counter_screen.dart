@@ -213,36 +213,105 @@ class _StepCounterScreenState extends State<StepCounterScreen>
             const SizedBox(height: 10),
           ],
 
-          // 1. TOP GOAL CHIP (Independent on hover page)
-          Align(
-            alignment: Alignment.centerRight,
-            child: BouncyTap(
-              onTap: _showGoalPickerDialog,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: theme.border, width: 1.2),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.flag_rounded, size: 13, color: theme.primary),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Goal: ${NumberFormat.compact().format(goal)}',
-                      style: GoogleFonts.jetBrainsMono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: theme.text,
+          // 1. TOP TRACKING STATUS + GOAL CHIP (Independent on hover page)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Builder(
+                  builder: (context) {
+                    final bool shakeFiltered = _pedometer.isShakeFiltered;
+                    final bool confirming = _pedometer.bufferedSteps > 0 && !isWalking;
+                    final bool bgOn = _pedometer.isBackgroundTracking;
+                    final Color statusColor = shakeFiltered
+                        ? const Color(0xFFF59E0B)
+                        : (isWalking
+                            ? const Color(0xFF06B6D4)
+                            : (bgOn
+                                ? const Color(0xFF10B981)
+                                : theme.textSecondary));
+                    final String statusLabel = shakeFiltered
+                        ? 'Shake filtered'
+                        : (confirming
+                            ? 'Confirming (${_pedometer.bufferedSteps}/8)'
+                            : (isWalking
+                                ? (_pedometer.cadenceSpm >= 35
+                                    ? 'Walking · ${_pedometer.cadenceSpm.round()} spm'
+                                    : 'Walking')
+                                : (bgOn ? '24/7 Tracking' : 'Standby')));
+                    return Container(
+                      key: const ValueKey<String>('step_tracking_status_chip'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
                       ),
-                    ),
-                  ],
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: 0.35),
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6.5,
+                            height: 6.5,
+                            decoration: BoxDecoration(
+                              color: statusColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              statusLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.jetBrainsMono(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: statusColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              BouncyTap(
+                onTap: _showGoalPickerDialog,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: theme.cardBg,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: theme.border, width: 1.2),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.flag_rounded, size: 13, color: theme.primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Goal: ${NumberFormat.compact().format(goal)}',
+                        style: GoogleFonts.jetBrainsMono(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: theme.text,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
 
           const SizedBox(height: 6),

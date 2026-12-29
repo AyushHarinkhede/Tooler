@@ -71,6 +71,10 @@ class AppUpdateService extends ChangeNotifier {
       'tooler_auto_download_wifi_only_v1';
 
   static const Map<int, String> _bundledReleaseNotes = {
+    43016:
+        'Matched Restart hold gauge and Battery widget to the 260-degree tick-marked SmoothRadialGauge with live UI-themed temperature inner arc; fixed BATTERY header truncation; added Currency Converter toggle to Number Clock widget; simplified 3-step Floating Window guide; themed Donate QR & PAY button, swapped ₹70/₹140 tiers without MOST LOVED badge, and linked GitHub Sponsors checkout; upgraded Step Counter to 24/7 background tracking with multi-sensor accelerometer/gyroscope anti-shake filtering; fixed updater compatibility for older builds (v1.0.70/v1.0.71) with clear signing-key reinstall guidance and automatic Update popup on Home; and refreshed README with transparent vector logos.',
+    43015:
+        'Fixed Android overlay permission flow (limiting Restricted Settings prompt to Android 15+); refined Home pull-to-refresh to a clean icon-and-tick badge; fixed Weather sun SVG clipping; upgraded OCR Scanner with per-word chips, entity detection, and Formatted/Words/Edit tabs; upgraded Color Picker with live Camera2 color sampling; sharpened all 8 Android home screen widgets with high-resolution lossless PNG rendering; refined Clock widget Day/Date aperture windows, sky phases, and counterweight tail cap; reordered Widget Studio with Edit above ratios, independent per-widget App/Device theme toggles, Battery dual-arc half-circle gauge, shortened Add button, and removed placement banner; upgraded Settings Home Layout with drag-and-drop tools, zero row captions, Digital/Analog Home Clock options, and Weather/Steps/Currency toggles; unified Welcome onboarding with single top progress bar, animated palette slider, Sounds & Alerts toggles, and scroll progress ring; converted Restart (red label, dual-arc half-circle 5s hold gauge) and About Developer into popup hover pages; and added a location-synced Donate support page with GitHub Sponsor, Coming soon on Play Store card, rounded-dot QR popup, and installed payment app sync.',
     43014:
         'Relative update publish timestamps (just now, min/hour/day/week/month/year ago); Home clock bar remembers your last Currency Converter pair; Weather pill opens in hover sheet with cleaner floating pull-to-refresh pill; 3-step Android 13+ Restricted Settings unlock guide for Floating Calculator overlay; clean 2x4 Widget Studio (pure names with fixed ratios or Free Size, locked fixed ratios on home screen); edge-to-edge resizable Circular Clock with Edit Dial options (Ticks, Dots, 123, Roman I-XII, Day/Date windows at 3 o\'clock or 12 & 6, Day/Night Sun/Moon phase); Tally Counter icon cleanup without 2x2 badge; and new live 2x2 Battery widget.',
     43013:
@@ -88,6 +92,8 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const Map<int, String> _bundledPublishedAt = {
+    43016: '29 Dec 2026, 11:45 AM IST',
+    43015: '28 Dec 2026, 03:50 PM IST',
     43014: '28 Dec 2026, 06:05 AM IST',
     43013: '27 Dec 2026, 02:18 PM IST',
     43012: '26 Dec 2026, 01:15 PM IST',
@@ -97,7 +103,7 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const String _defaultUpgradeHighlights =
-      'Relative update timestamps; remembered Home Currency pair & Weather hover sheet; Floating Calculator Restricted Settings guide; clean 2x4 Widget Studio with locked ratios & Free Size; edge-to-edge Clock with Edit Dial options & Day/Night phase; Tally Counter SVG cleanup; and new live 2x2 Battery widget.';
+      'Matched Restart & Battery 260-degree gauges; Clock widget Currency Converter toggle; simplified Floating Window guide; themed Donate QR & GitHub Sponsors checkout; 24/7 anti-shake Step Counter; automatic Home Update popup & older-build updater fixes; and refreshed README with transparent logos.';
 
   StreamSubscription<dynamic>? _eventSub;
   Future<bool>? _dailySyncFuture;
@@ -110,6 +116,7 @@ class AppUpdateService extends ChangeNotifier {
   int _speedBytesPerSec = 0;
   int _etaSeconds = -1;
   String _message = '';
+  String _errorCode = '';
   String _apkPath = '';
 
   String _currentVersionName = '';
@@ -148,6 +155,8 @@ class AppUpdateService extends ChangeNotifier {
   int get speedBytesPerSec => _speedBytesPerSec;
   int get etaSeconds => _etaSeconds;
   String get message => _message;
+  String get errorCode => _errorCode;
+  bool get isSignatureMismatch => _errorCode == 'signature_mismatch';
   String get apkPath => _apkPath;
 
   String get currentVersionName => _currentVersionName;
@@ -250,6 +259,12 @@ class AppUpdateService extends ChangeNotifier {
     _speedBytesPerSec = (event['speedBytesPerSec'] as num?)?.toInt() ?? 0;
     _etaSeconds = (event['etaSeconds'] as num?)?.toInt() ?? -1;
     _message = _sanitizeUiMessage((event['message'] as String?) ?? '');
+    final incomingErrorCode = (event['errorCode'] as String?)?.trim() ?? '';
+    if (_status == AppUpdateStatus.error) {
+      _errorCode = incomingErrorCode;
+    } else {
+      _errorCode = '';
+    }
     _apkPath = (event['apkPath'] as String?) ?? _apkPath;
 
     final curName = event['currentVersionName'] as String?;
@@ -784,6 +799,7 @@ class AppUpdateService extends ChangeNotifier {
 
   Future<bool> _runDailySync(DateTime now) async {
     if (isBusy) return false;
+    if (_updateAvailable) return true;
     try {
       final prefs = await SharedPreferences.getInstance();
       final lastDay = prefs.getString(_prefLastSyncDayKey);
@@ -807,6 +823,7 @@ class AppUpdateService extends ChangeNotifier {
     _receivedBytes = 0;
     _speedBytesPerSec = 0;
     _etaSeconds = -1;
+    _errorCode = '';
     _message = 'Checking for latest update...';
     notifyListeners();
 
@@ -1008,6 +1025,7 @@ class AppUpdateService extends ChangeNotifier {
     _speedBytesPerSec = 0;
     _etaSeconds = -1;
     _message = '';
+    _errorCode = '';
     _apkPath = '';
     _currentVersionName = '';
     _currentVersionCode = 0;
