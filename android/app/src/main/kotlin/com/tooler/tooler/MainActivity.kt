@@ -266,13 +266,7 @@ open class MainActivity : FlutterActivity() {
             val cb = pendingStepPermResult
             pendingStepPermResult = null
             if (activityGranted) {
-                ToolerStepSyncJobService.schedule(this)
-                try {
-                    val intent = Intent(this, ToolerStepService::class.java).apply {
-                        action = ToolerStepService.ACTION_START_TRACKING
-                    }
-                    startService(intent)
-                } catch (_: Throwable) {}
+                ToolerStepService.startBackgroundTrackingSafely(this, uiActive = true)
                 ToolerStepService.syncHardwareSnapshotOnce(this) {
                     ToolerStepService.pushLiveTelemetry(force = true)
                 }
@@ -1676,6 +1670,9 @@ open class MainActivity : FlutterActivity() {
                         call.argument<Boolean>("clockShowSteps")?.let {
                             editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_STEPS, it)
                         }
+                        call.argument<Boolean>("clockShowCurrency")?.let {
+                            editor.putBoolean(ToolerWidgetRenderer.KEY_CLOCK_SHOW_CURRENCY, it)
+                        }
                         call.argument<String>("clockDialMarkers")?.let {
                             editor.putString(ToolerWidgetRenderer.KEY_CLOCK_DIAL_MARKERS, it)
                         }
@@ -1867,6 +1864,7 @@ open class MainActivity : FlutterActivity() {
                         val hasCounter = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_STEP_COUNTER) != null
                         val hasDetector = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_STEP_DETECTOR) != null
                         val hasAccel = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) != null
+                        val hasGyro = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null
                         val hasPerm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
                         } else true
@@ -1875,8 +1873,10 @@ open class MainActivity : FlutterActivity() {
                                 "hasStepSensor" to (hasCounter || hasDetector || hasAccel),
                                 "hasStepCounter" to hasCounter,
                                 "hasStepDetector" to hasDetector,
+                                "hasGyroscope" to hasGyro,
                                 "hasPermission" to hasPerm,
                                 "isServiceRunning" to ToolerStepService.isServiceRunning,
+                                "sensorMode" to ToolerStepService.activeSensorMode,
                                 "hasNavicFix" to false,
                                 "satellites" to 0
                             )
@@ -1913,13 +1913,7 @@ open class MainActivity : FlutterActivity() {
                             pendingStepPermResult = result
                             requestPermissions(permsToRequest.toTypedArray(), 9030)
                         } else {
-                            ToolerStepSyncJobService.schedule(this)
-                            try {
-                                val intent = Intent(this, ToolerStepService::class.java).apply {
-                                    action = ToolerStepService.ACTION_START_TRACKING
-                                }
-                                startService(intent)
-                            } catch (_: Throwable) {}
+                            ToolerStepService.startBackgroundTrackingSafely(this, uiActive = true)
                             ToolerStepService.syncHardwareSnapshotOnce(this) {
                                 ToolerStepService.pushLiveTelemetry(force = true)
                             }
@@ -1931,16 +1925,13 @@ open class MainActivity : FlutterActivity() {
                 }
                 "startTracking" -> {
                     try {
-                        val intent = Intent(this, ToolerStepService::class.java).apply {
-                            action = ToolerStepService.ACTION_START_TRACKING
-                        }
-                        startService(intent)
+                        val started = ToolerStepService.startBackgroundTrackingSafely(this, uiActive = true)
                         if (ToolerStepService.hasActivityPermission(this)) {
                             ToolerStepService.syncHardwareSnapshotOnce(this) {
                                 ToolerStepService.pushLiveTelemetry(force = true)
                             }
                         }
-                        result.success(true)
+                        result.success(started)
                     } catch (_: Throwable) {
                         result.success(false)
                     }
@@ -1987,8 +1978,14 @@ open class MainActivity : FlutterActivity() {
                                 "distanceKm" to distKm,
                                 "avgSpeedKmh" to ToolerStepService.liveSpeedKmh,
                                 "isHardwareSynced" to (ToolerStepService.isHardwareSynced || ToolerStepService.hasActivityPermission(this)),
+                                "isBackgroundTracking" to ToolerStepService.isServiceRunning,
                                 "isWalking" to ToolerStepService.isWalkingNow,
                                 "isVehicle" to ToolerStepService.isVehicleMode,
+                                "isShakeFiltered" to ToolerStepService.isShakeFilteredNow,
+                                "hasGyroscope" to ToolerStepService.hasGyroscopeSensor,
+                                "sensorMode" to ToolerStepService.activeSensorMode,
+                                "bufferedSteps" to ToolerStepService.bufferedStepsPreview,
+                                "cadenceSpm" to ToolerStepService.liveCadenceSpm,
                                 "activity" to ToolerStepService.currentActivity,
                                 "hasNavicFix" to false,
                                 "satellites" to 0,
@@ -2238,12 +2235,7 @@ open class MainActivity : FlutterActivity() {
                     if (ToolerStepService.hasActivityPermission(this@MainActivity) ||
                         !ToolerStepService.hasHardwareStepSensors(this@MainActivity)
                     ) {
-                        try {
-                            val stepIntent = Intent(this@MainActivity, ToolerStepService::class.java).apply {
-                                action = ToolerStepService.ACTION_START_TRACKING
-                            }
-                            startService(stepIntent)
-                        } catch (_: Throwable) {}
+                        ToolerStepService.startBackgroundTrackingSafely(this@MainActivity, uiActive = true)
                         if (ToolerStepService.hasActivityPermission(this@MainActivity)) {
                             ToolerStepService.syncHardwareSnapshotOnce(this@MainActivity) {
                                 ToolerStepService.pushLiveTelemetry(force = true)
@@ -2254,6 +2246,7 @@ open class MainActivity : FlutterActivity() {
 
                 override fun onCancel(arguments: Any?) {
                     ToolerStepService.eventSink = null
+                    ToolerStepService.updateUiForegroundModeSafely(this@MainActivity, false)
                 }
             }
         )
@@ -3217,6 +3210,38 @@ open class MainActivity : FlutterActivity() {
                         } catch (_: Exception) {
                             result.success(false)
                         }
+                    }
+                }
+                "openUrlInApp" -> {
+                    val urlStr = call.argument<String>("url")
+                    val pkg = call.argument<String>("packageName")
+                    if (urlStr.isNullOrBlank()) {
+                        result.success("failed")
+                    } else {
+                        val uri = Uri.parse(urlStr)
+                        var openedMode = "failed"
+                        if (!pkg.isNullOrBlank()) {
+                            try {
+                                val appIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    `package` = pkg
+                                }
+                                if (appIntent.resolveActivity(packageManager) != null) {
+                                    startActivity(appIntent)
+                                    openedMode = "app"
+                                }
+                            } catch (_: Exception) {}
+                        }
+                        if (openedMode == "failed") {
+                            try {
+                                val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(browserIntent)
+                                openedMode = "browser"
+                            } catch (_: Exception) {}
+                        }
+                        result.success(openedMode)
                     }
                 }
                 else -> result.notImplemented()

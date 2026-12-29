@@ -1092,4 +1092,165 @@ void main() {
       '',
     );
   });
+
+  testWidgets(
+      'HomeScreen auto-pops Update hover modal when an update is discovered while already on Home (e.g. v1.0.70 -> v1.0.77) and suppresses repeat popup after Later',
+      (WidgetTester tester) async {
+    bool remoteHasUpdate = false;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'getCurrentVersionInfo':
+          return {
+            'versionName': '1.0.70',
+            'versionCode': 43009,
+            'canInstallPackages': true,
+          };
+        case 'checkForUpdate':
+          return {
+            'ok': true,
+            'currentVersionName': '1.0.70',
+            'currentVersionCode': 43009,
+            'remoteVersionName': remoteHasUpdate ? '1.0.77' : '1.0.70',
+            'remoteVersionCode': remoteHasUpdate ? 43016 : 43009,
+            'totalBytes': 31234567,
+            'updateAvailable': remoteHasUpdate,
+          };
+        default:
+          return null;
+      }
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(theme: darkTheme, onThemeChanged: (_) {}),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Initially up to date -> no update modal shown
+    expect(
+      find.byKey(const ValueKey<String>('app_update_hover_page')),
+      findsNothing,
+    );
+
+    // Later while user is already sitting on Home screen, v1.0.77 becomes available
+    remoteHasUpdate = true;
+    await AppUpdateService().checkForUpdate(fetchRemote: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 460));
+
+    expect(
+      find.byKey(const ValueKey<String>('app_update_hover_page')),
+      findsOneWidget,
+    );
+    expect(find.text('v1.0.70 → v1.0.77'), findsOneWidget);
+
+    // Dismissing with Later keeps modal closed for the same version in this session
+    await tester.ensureVisible(
+      find.byKey(const ValueKey<String>('update_hover_close_btn')),
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('update_hover_close_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const ValueKey<String>('app_update_hover_page')),
+      findsNothing,
+    );
+
+    await AppUpdateService().checkForUpdate(fetchRemote: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const ValueKey<String>('app_update_hover_page')),
+      findsNothing,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    PedometerSensorService().dispose();
+    await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  testWidgets(
+      'Signature mismatch error displays full reinstall guidance and Downloads path without truncation',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(eventsMethodChannel, (_) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+      switch (call.method) {
+        case 'getCurrentVersionInfo':
+          return {
+            'versionName': '1.0.71',
+            'versionCode': 43010,
+            'canInstallPackages': true,
+          };
+        case 'checkForUpdate':
+          return {
+            'ok': true,
+            'currentVersionName': '1.0.71',
+            'currentVersionCode': 43010,
+            'remoteVersionName': '1.0.77',
+            'remoteVersionCode': 43016,
+            'totalBytes': 31234567,
+            'updateAvailable': true,
+          };
+        default:
+          return null;
+      }
+    });
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () =>
+                    AppUpdateHoverModal.show(ctx, theme: darkTheme),
+                child: const Text('OpenMismatch'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('OpenMismatch'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    await emitUpdaterEvent(tester, {
+      'status': 'error',
+      'errorCode': 'signature_mismatch',
+      'progress': 0.0,
+      'message':
+          'This older build uses a different signing key. Back up your data, uninstall Tooler, then install the new Tooler.apk from Downloads.',
+      'savedFilesLocation': 'Downloads/Tooler_v1.0.77.apk',
+    });
+
+    expect(AppUpdateService().isSignatureMismatch, isTrue);
+    expect(
+      find.text(
+        'This older build uses a different signing key. Back up your data, uninstall Tooler, then install the new Tooler.apk from Downloads.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Saved: Downloads/Tooler_v1.0.77.apk'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

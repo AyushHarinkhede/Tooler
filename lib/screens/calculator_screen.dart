@@ -1058,18 +1058,18 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       Stationery3DModal.show(
         context: context,
         title: "Floating Window",
-        subtitle: "Display over other apps permission required",
+        subtitle: "Display over other apps",
         theme: widget.theme,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              "Allow 'Display over other apps' so the mini Basic Calculator can float over any app. Drag the top bar to move it, pull either bottom corner to resize, drag onto the bottom X to close, or tap the top bar / pinch out to return here.",
+              "Allow Display over other apps so the mini calculator can float over other apps.",
               style: widget.theme.fontDisplay(
-                fontSize: 13.5,
+                fontSize: 13,
                 color: widget.theme.textSecondary,
-              ),
+              ).copyWith(height: 1.4),
             ),
             const SizedBox(height: 10),
             Align(
@@ -1077,7 +1077,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
               child: TextButton.icon(
                 key: const ValueKey<String>('calc_pip_unlock_guide_btn'),
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: () {
@@ -1085,12 +1085,12 @@ class _CalculatorScreenState extends State<CalculatorScreen>
                   _showRestrictedOverlayGuideModal();
                 },
                 icon: const Icon(
-                  Icons.lock_open_rounded,
+                  Icons.help_outline_rounded,
                   size: 16,
                   color: Color(0xFFF59E0B),
                 ),
                 label: Text(
-                  'Denied / disabled toggle? Unlock steps',
+                  'Switch greyed out or blocked?',
                   style: widget.theme.fontDisplay(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -1155,129 +1155,180 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   void _showRestrictedOverlayGuideModal() {
     const Color accent = Color(0xFFF59E0B);
-    const Color success = Color(0xFF10B981);
     final theme = widget.theme;
+    final onPrimary = ToolerTokens.onColor(theme.primary);
+
+    Widget buildStepRow({
+      required String number,
+      required String title,
+      required String note,
+      required Key buttonKey,
+      required String buttonLabel,
+      required Color buttonBg,
+      required Color buttonFg,
+      required Color stepTint,
+      Color? borderColor,
+      required VoidCallback onTap,
+    }) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+        decoration: BoxDecoration(
+          color: theme.bg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: borderColor ?? theme.border, width: 1.0),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: stepTint.withValues(alpha: 0.16),
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                number,
+                style: theme.fontMono(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: stepTint,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: theme.fontDisplay(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.text,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    note,
+                    style: theme.fontDisplay(
+                      fontSize: 11,
+                      color: theme.textSecondary,
+                    ).copyWith(height: 1.28),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 32,
+              child: ElevatedButton(
+                key: buttonKey,
+                onPressed: onTap,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: buttonBg,
+                  foregroundColor: buttonFg,
+                  elevation: 0,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                  minimumSize: const Size(0, 32),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                    side: borderColor != null && buttonBg == theme.cardBg
+                        ? BorderSide(color: theme.border)
+                        : BorderSide.none,
+                  ),
+                ),
+                child: Text(
+                  buttonLabel,
+                  style: theme.fontDisplay(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: buttonFg,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     Stationery3DModal.show(
       context: context,
       title: "Floating Window",
-      subtitle: "Android restricted settings unlock",
+      subtitle: "Allow in 3 quick steps",
       theme: theme,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: theme.bg,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: theme.border),
-            ),
-            child: Text(
-              'On Android 15+ APK installs, if Display over other apps shows "App was denied access", unlock it once using these 3 quick steps (after Step 1, tap Close if denied, then finish Steps 2 & 3):',
-              style: theme.fontDisplay(
-                fontSize: 11.8,
-                color: theme.text,
-              ).copyWith(height: 1.35),
-            ),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton(
-            key: const ValueKey<String>('calc_pip_allow_btn'),
-            onPressed: () async {
+          buildStepRow(
+            number: '1',
+            title: 'Open Overlay Settings',
+            note: 'If denied or blocked, close and go to Step 2.',
+            buttonKey: const ValueKey<String>('calc_pip_allow_btn'),
+            buttonLabel: 'Open',
+            buttonBg: theme.cardBg,
+            buttonFg: theme.text,
+            stepTint: theme.textSecondary,
+            onTap: () async {
               await FloatingCalcService().openOverlayPermissionSettings();
             },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.text,
-              side: BorderSide(color: theme.border, width: 1.3),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              minimumSize: const Size(0, 40),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
-              ),
-            ),
-            child: Text(
-              '1. Trigger Display over other apps',
-              textAlign: TextAlign.center,
-              style: theme.fontMono(
-                fontSize: 10.8,
-                fontWeight: FontWeight.w800,
-                color: theme.text,
-              ),
-            ),
           ),
-          const SizedBox(height: 7),
-          ElevatedButton(
-            key: const ValueKey<String>('calc_pip_app_info_btn'),
-            onPressed: () async {
+          const SizedBox(height: 8),
+          buildStepRow(
+            number: '2',
+            title: 'Unlock Restricted Setting',
+            note: 'Tap ⋮ (top-right) → Allow restricted settings.',
+            buttonKey: const ValueKey<String>('calc_pip_app_info_btn'),
+            buttonLabel: 'App Info',
+            buttonBg: accent,
+            buttonFg: const Color(0xFF1F1600),
+            stepTint: accent,
+            borderColor: accent.withValues(alpha: 0.45),
+            onTap: () async {
               await FloatingCalcService().openAppInfoSettings();
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: accent,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              minimumSize: const Size(0, 42),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
-              ),
-            ),
-            child: Text(
-              '2. App Info (⋮ → Allow restricted settings)',
-              textAlign: TextAlign.center,
-              style: theme.fontMono(
-                fontSize: 10.8,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
           ),
-          const SizedBox(height: 7),
-          OutlinedButton(
-            key: const ValueKey<String>('calc_pip_step3_overlay_btn'),
-            onPressed: () async {
+          const SizedBox(height: 8),
+          buildStepRow(
+            number: '3',
+            title: 'Turn Switch ON',
+            note: 'Enable Display over other apps for Tooler.',
+            buttonKey: const ValueKey<String>('calc_pip_step3_overlay_btn'),
+            buttonLabel: 'Enable',
+            buttonBg: theme.primary,
+            buttonFg: onPrimary,
+            stepTint: theme.primary,
+            borderColor: theme.primary.withValues(alpha: 0.45),
+            onTap: () async {
               Navigator.of(context).pop();
               await FloatingCalcService().openOverlayPermissionSettings();
             },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.primary,
-              side: BorderSide(
-                color: theme.primary.withValues(alpha: 0.55),
-                width: 1.3,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              minimumSize: const Size(0, 40),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
-              ),
-            ),
-            child: Text(
-              '3. Enable Display over other apps',
-              textAlign: TextAlign.center,
-              style: theme.fontMono(
-                fontSize: 10.8,
-                fontWeight: FontWeight.w800,
-                color: theme.primary,
-              ),
-            ),
           ),
-          const SizedBox(height: 9),
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: success.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: success.withValues(alpha: 0.35)),
-            ),
-            child: Text(
-              'No-permission option: Use Android Split Screen or Pop-up View from Recents.',
-              style: theme.fontDisplay(
-                fontSize: 11.2,
-                fontWeight: FontWeight.w600,
-                color: theme.text,
-              ).copyWith(height: 1.32),
-            ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                size: 14,
+                color: theme.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Alternative: Use Split Screen or Pop-up View from Recents.',
+                  style: theme.fontDisplay(
+                    fontSize: 11,
+                    color: theme.textSecondary,
+                  ).copyWith(height: 1.3),
+                ),
+              ),
+            ],
           ),
         ],
       ),

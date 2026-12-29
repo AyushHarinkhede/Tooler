@@ -382,6 +382,66 @@
                         android:textStyle="bold" />
                 </LinearLayout>
             </FrameLayout>
+
+            <!-- 5. Currency Converter Pill Row -->
+            <FrameLayout
+                android:id="@+id/widget_clock_currency_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:background="@drawable/widget_ripple_pill"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/widget_clock_currency_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill_fill"
+                    android:tint="@color/widget_pill_bg" />
+
+                <ImageView
+                    android:id="@+id/widget_clock_currency_border"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill_stroke"
+                    android:tint="@color/widget_pill_border" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="9dp"
+                    android:paddingTop="4.5dp"
+                    android:paddingEnd="9dp"
+                    android:paddingBottom="4.5dp">
+
+                    <ImageView
+                        android:id="@+id/widget_clock_currency_icon"
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:contentDescription="Currency Exchange Icon"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_currency" />
+
+                    <TextView
+                        android:id="@+id/widget_clock_currency_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4.5dp"
+                        android:fontFamily="monospace"
+                        android:singleLine="true"
+                        android:text="$1 = ₹84.38"
+                        android:textColor="@color/widget_ink"
+                        android:textSize="10.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
     </FrameLayout>
 

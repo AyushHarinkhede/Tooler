@@ -232,21 +232,45 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     // Tapping coffee tier opens styled QR popup with PAY button and no raw payee handle
+    expect(find.text('MOST LOVED'), findsNothing);
+    final loveTier = find.byKey(const ValueKey('donate_tier_love'));
     final coffeeTier = find.byKey(const ValueKey('donate_tier_coffee'));
+    expect(loveTier, findsOneWidget);
+    expect(coffeeTier, findsOneWidget);
+    expect(
+      tester.getTopLeft(loveTier).dy,
+      lessThan(tester.getTopLeft(coffeeTier).dy),
+    );
     await tester.ensureVisible(coffeeTier);
     await tester.tap(coffeeTier);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byKey(const ValueKey('donate_qr_card')), findsOneWidget);
+    final qrCardFinder = find.byKey(const ValueKey('donate_qr_card'));
+    expect(qrCardFinder, findsOneWidget);
+    final qrBox =
+        tester.widget<Container>(qrCardFinder).decoration as BoxDecoration;
+    expect(qrBox.color, isNot(Colors.white));
     expect(find.byKey(const ValueKey('donate_qr_pay_btn')), findsOneWidget);
     expect(find.textContaining('aayushharinkhede@sbi'), findsNothing);
     expect(find.textContaining('SBI'), findsNothing);
 
-    // Pop QR -> Donate -> About Developer back to Settings
+    // Pop QR back to Donate and verify GitHub Sponsor checkout link (minimum amount)
     final nav = tester.state<NavigatorState>(find.byType(Navigator));
     nav.pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    final sponsorBtn = find.byKey(const ValueKey('donate_github_sponsor_btn'));
+    await tester.ensureVisible(sponsorBtn);
+    await tester.tap(sponsorBtn);
+    await tester.pump();
+    expect(
+      launchedUrls,
+      contains(
+        'https://github.com/sponsors/AyushHarinkhede/sponsorships?preview=false&frequency=one-time&amount=1',
+      ),
+    );
+
+    // Pop Donate -> About Developer back to Settings
     nav.pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -271,6 +295,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const ValueKey('restart_half_circle_gauge')), findsOneWidget);
     expect(find.byKey(const ValueKey('restart_hold_target')), findsOneWidget);
+    expect(find.text('Hold 5 sec'), findsOneWidget);
     nav.pop(false);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));

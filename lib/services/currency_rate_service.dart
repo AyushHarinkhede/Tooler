@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'widget_service.dart';
 
 /// Shared singleton service for live currency exchange rates & offline cache.
 /// Uses the same SharedPreferences keys as [CurrencyScreen] so Home pull-to-refresh
@@ -96,6 +97,7 @@ class CurrencyRateService extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefFromCurrencyKey, from);
       await prefs.setString(_prefToCurrencyKey, to);
+      unawaited(WidgetService().syncClockToNative());
     } catch (e) {
       debugPrint('Error saving selected currency pair: $e');
     }
@@ -235,6 +237,7 @@ class CurrencyRateService extends ChangeNotifier {
         _rates.addAll(newRates);
         _lastSyncTime = now;
         _lastUpdatedText = formattedTime;
+        unawaited(WidgetService().syncClockToNative());
         return true;
       }
     } catch (e) {

@@ -47,6 +47,7 @@ import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /**
@@ -91,9 +92,45 @@ class ToolerAppUpdater(
         )
         private const val RELEASE_DIRECT_FALLBACK_URL =
             "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest/download/$APK_FILE_NAME"
+        internal const val ERROR_CODE_SIGNATURE_MISMATCH = "signature_mismatch"
 
         internal fun shouldUseMediaStoreDownloads(sdkInt: Int): Boolean =
             sdkInt >= Build.VERSION_CODES.Q
+
+        internal fun compareVersionNames(left: String, right: String): Int {
+            fun parse(raw: String): List<Int> =
+                raw.trim()
+                    .removePrefix("v")
+                    .removePrefix("V")
+                    .substringBefore('-')
+                    .substringBefore('+')
+                    .split('.')
+                    .mapNotNull { part -> part.filter { it.isDigit() }.toIntOrNull() }
+
+            val a = parse(left)
+            val b = parse(right)
+            if (a.isEmpty() && b.isEmpty()) return 0
+            val maxLen = maxOf(a.size, b.size)
+            for (i in 0 until maxLen) {
+                val av = a.getOrElse(i) { 0 }
+                val bv = b.getOrElse(i) { 0 }
+                if (av != bv) return av.compareTo(bv)
+            }
+            return 0
+        }
+
+        internal fun isRemoteVersionNewer(
+            remoteCode: Long,
+            currentCode: Long,
+            remoteName: String,
+            currentName: String
+        ): Boolean {
+            if (remoteCode > 0L) return remoteCode > currentCode
+            val cleanRemote = remoteName.trim()
+            if (cleanRemote.isEmpty()) return false
+            if (currentName.trim().isEmpty()) return true
+            return compareVersionNames(cleanRemote, currentName) > 0
+        }
 
         internal fun parseIsoEpochMs(iso: String): Long {
             val trimmed = iso.trim()
@@ -324,6 +361,12 @@ class ToolerAppUpdater(
         val publishedEpochMs: Long = -1L
     )
 
+    private class SignatureMismatchException(
+        message: String,
+        val versionName: String,
+        val versionCode: Long
+    ) : IllegalStateException(message)
+
     private var activityRef: WeakReference<Activity>? = activity?.let { WeakReference(it) }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val isBusy = AtomicBoolean(false)
@@ -421,10 +464,18 @@ class ToolerAppUpdater(
                 PackageInstaller.STATUS_FAILURE_CONFLICT -> {
                     val isDowngrade = legacyStatus == -25 ||
                         statusMsg.contains("DOWNGRADE", ignoreCase = true)
-                    val conflictPrefix = if (isDowngrade) {
-                        "Downgrade blocked: installed Tooler has a newer build code than this APK"
-                    } else {
-                        "Signature or version conflict with existing app. Uninstall old build first if certificates differ"
+                    val isSignatureConflict = !isDowngrade && (
+                        legacyStatus == -7 ||
+                            statusMsg.contains("INCOMPATIBLE", ignoreCase = true) ||
+                            statusMsg.contains("SIGNATURE", ignoreCase = true)
+                        )
+                    val conflictPrefix = when {
+                        isDowngrade ->
+                            "Downgrade blocked: installed Tooler has a newer build code than this APK"
+                        isSignatureConflict ->
+                            "This older build uses a different signing key. Back up your data, uninstall Tooler, then install the new Tooler.apk from Downloads"
+                        else ->
+                            "Signature or version conflict with existing app. Back up your data, uninstall old build first, then install Tooler.apk"
                     }
                     emitState(
                         status = "error",
@@ -432,7 +483,8 @@ class ToolerAppUpdater(
                         receivedBytes = sizeBytes,
                         totalBytes = sizeBytes,
                         message = formatInstallerFailure(conflictPrefix, statusMsg),
-                        apkPath = currentApkPath
+                        apkPath = currentApkPath,
+                        errorCode = if (isSignatureConflict) ERROR_CODE_SIGNATURE_MISMATCH else ""
                     )
                 }
                 PackageInstaller.STATUS_FAILURE_STORAGE -> {
@@ -577,7 +629,8 @@ class ToolerAppUpdater(
         message: String = "",
         apkPath: String = "",
         source: ApkSource? = cachedSource,
-        savedFilesLocation: String = lastSavedFilesLocation
+        savedFilesLocation: String = lastSavedFilesLocation,
+        errorCode: String = ""
     ) {
         val sink = progressSink ?: return
         val (curName, curCode) = currentPkgVersion()
@@ -599,7 +652,8 @@ class ToolerAppUpdater(
             "sourceLabel" to (source?.sourceLabel ?: "Official Build"),
             "savedFilesLocation" to savedFilesLocation,
             "message" to sanitizeUserError(message, message),
-            "apkPath" to apkPath
+            "apkPath" to apkPath,
+            "errorCode" to errorCode
         )
         mainHandler.post {
             try {
@@ -998,10 +1052,12 @@ class ToolerAppUpdater(
         val savedLoc = lastSavedFilesLocation.ifBlank {
             if (localSource.startsWith("Downloads")) localSource else ""
         }
-        val updateAvailable = src != null && when {
-            src.versionCode > 0 -> src.versionCode > curCode
-            else -> src.versionName.isNotBlank() && src.versionName != curName
-        }
+        val updateAvailable = src != null && isRemoteVersionNewer(
+            remoteCode = src.versionCode,
+            currentCode = curCode,
+            remoteName = src.versionName,
+            currentName = curName
+        )
         return hashMapOf(
             "ok" to ok,
             "currentVersionName" to curName,
@@ -1124,6 +1180,7 @@ class ToolerAppUpdater(
                 )
 
                 val updatesDir = getUpdatesDirectory()
+                deleteOldApkFiles(updatesDir, excludeFile = null)
                 tempFile = File(updatesDir, "Tooler.apk.part")
                 if (tempFile.exists()) tempFile.delete()
 
@@ -1217,6 +1274,23 @@ class ToolerAppUpdater(
                 mainHandler.post {
                     triggerSystemInstallInternal(finalApk, received, updatedSource)
                 }
+            } catch (sme: SignatureMismatchException) {
+                var savedLoc = ""
+                if (tempFile != null && tempFile.exists()) {
+                    savedLoc = try {
+                        ensureDownloadsMirror(tempFile, sme.versionName)
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    try { tempFile.delete() } catch (_: Exception) {}
+                }
+                emitState(
+                    status = "error",
+                    progress = 0.0,
+                    message = sme.message ?: "This older build uses a different signing key. Back up your data, uninstall Tooler, then install the new Tooler.apk from Downloads.",
+                    savedFilesLocation = savedLoc.ifBlank { lastSavedFilesLocation },
+                    errorCode = ERROR_CODE_SIGNATURE_MISMATCH
+                )
             } catch (_: InterruptedException) {
                 if (tempFile != null && tempFile.exists()) {
                     try { tempFile.delete() } catch (_: Exception) {}
@@ -1277,6 +1351,13 @@ class ToolerAppUpdater(
                     activeConnection = conn
 
                     val code = conn.responseCode
+                    if (tryResume && code == 416) {
+                        received = 0L
+                        lastEmitBytes = 0L
+                        if (tempFile.exists()) tempFile.delete()
+                        retriesOnUrl++
+                        continue
+                    }
                     if (code !in 200..299) {
                         throw IllegalStateException("Update download returned HTTP $code")
                     }
@@ -1708,71 +1789,75 @@ class ToolerAppUpdater(
 
     private fun resolveLatestApkSource(): ApkSource? {
         // Phase 1 (Parallel): Fetch main commit SHA + GitHub Releases API + release update.json manifest
-        var fullSha = ""
-        var shortShaFromMain = ""
-        var commitPublishedAt = ""
-        var apiReleaseCandidate: ApkSource? = null
-        var manifestCandidate: ApkSource? = null
+        val fullShaRef = AtomicReference("")
+        val shortShaFromMainRef = AtomicReference("")
+        val commitPublishedAtRef = AtomicReference("")
+        val apiReleaseRef = AtomicReference<ApkSource?>(null)
+        val manifestRef = AtomicReference<ApkSource?>(null)
         val phase1 = CountDownLatch(3)
 
         thread(name = "ToolerCheckCommit", isDaemon = true) {
             try {
                 val triple = fetchLatestMainCommitSha()
-                fullSha = triple.first
-                shortShaFromMain = triple.second
-                commitPublishedAt = triple.third
+                fullShaRef.set(triple.first)
+                shortShaFromMainRef.set(triple.second)
+                commitPublishedAtRef.set(triple.third)
             } finally {
                 phase1.countDown()
             }
         }
         thread(name = "ToolerCheckRelease", isDaemon = true) {
             try {
-                apiReleaseCandidate = fetchLatestReleaseApkSource()
+                apiReleaseRef.set(fetchLatestReleaseApkSource())
             } finally {
                 phase1.countDown()
             }
         }
         thread(name = "ToolerCheckManifest", isDaemon = true) {
             try {
-                manifestCandidate = fetchLatestManifestApkSource()
+                manifestRef.set(fetchLatestManifestApkSource())
             } finally {
                 phase1.countDown()
             }
         }
-        try { phase1.await(8, TimeUnit.SECONDS) } catch (_: Exception) {}
+        try { phase1.await(12, TimeUnit.SECONDS) } catch (_: Exception) {}
+
+        val fullSha = fullShaRef.get()
+        val shortShaFromMain = shortShaFromMainRef.get()
+        val commitPublishedAt = commitPublishedAtRef.get()
+        val apiReleaseCandidate = apiReleaseRef.get()
+        val manifestCandidate = manifestRef.get()
 
         val releaseCandidate: ApkSource? = when {
             apiReleaseCandidate != null && manifestCandidate != null -> {
-                val api = apiReleaseCandidate!!
-                val man = manifestCandidate!!
-                val sameVersion = (api.versionCode > 0L && api.versionCode == man.versionCode) ||
-                    (api.versionName.isNotBlank() && api.versionName == man.versionName)
+                val sameVersion = (apiReleaseCandidate.versionCode > 0L && apiReleaseCandidate.versionCode == manifestCandidate.versionCode) ||
+                    (apiReleaseCandidate.versionName.isNotBlank() && apiReleaseCandidate.versionName == manifestCandidate.versionName)
                 if (sameVersion) {
-                    api.copy(
-                        totalBytes = if (api.totalBytes > 65536L) api.totalBytes else man.totalBytes,
-                        versionCode = if (api.versionCode > 0L) api.versionCode else man.versionCode,
-                        releaseNotes = man.releaseNotes.ifBlank { api.releaseNotes },
-                        publishedAt = api.publishedAt.ifBlank { man.publishedAt },
-                        publishedEpochMs = if (api.publishedEpochMs > 0L) api.publishedEpochMs else man.publishedEpochMs
+                    apiReleaseCandidate.copy(
+                        totalBytes = if (apiReleaseCandidate.totalBytes > 65536L) apiReleaseCandidate.totalBytes else manifestCandidate.totalBytes,
+                        versionCode = if (apiReleaseCandidate.versionCode > 0L) apiReleaseCandidate.versionCode else manifestCandidate.versionCode,
+                        releaseNotes = manifestCandidate.releaseNotes.ifBlank { apiReleaseCandidate.releaseNotes },
+                        publishedAt = apiReleaseCandidate.publishedAt.ifBlank { manifestCandidate.publishedAt },
+                        publishedEpochMs = if (apiReleaseCandidate.publishedEpochMs > 0L) apiReleaseCandidate.publishedEpochMs else manifestCandidate.publishedEpochMs
                     )
-                } else if (man.versionCode > api.versionCode || man.publishedEpochMs > api.publishedEpochMs) {
-                    man
+                } else if (manifestCandidate.versionCode > apiReleaseCandidate.versionCode || manifestCandidate.publishedEpochMs > apiReleaseCandidate.publishedEpochMs) {
+                    manifestCandidate
                 } else {
-                    api
+                    apiReleaseCandidate
                 }
             }
             else -> apiReleaseCandidate ?: manifestCandidate
         }
 
         // Phase 2 (Parallel): Fetch commit-locked pubspec version + tree APK size + Tooler.apk commit freshness + probe raw main APK
-        var metadata = UpdateMetadata()
-        var treeBlobSize = -1L
-        var contentsSize = -1L
-        var apkShortSha = ""
-        var apkCommitEpochMs = -1L
-        var apkCommitPublishedAt = ""
-        var probedMainUrl: String? = null
-        var probedMainSize: Long? = null
+        val metadataRef = AtomicReference(UpdateMetadata())
+        val treeBlobSizeRef = AtomicReference(-1L)
+        val contentsSizeRef = AtomicReference(-1L)
+        val apkShortShaRef = AtomicReference("")
+        val apkCommitEpochMsRef = AtomicReference(-1L)
+        val apkCommitPublishedAtRef = AtomicReference("")
+        val probedMainUrlRef = AtomicReference<String?>(null)
+        val probedMainSizeRef = AtomicReference<Long?>(null)
 
         val commitRawUrl = if (fullSha.isNotBlank()) {
             "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$fullSha/$APK_FILE_NAME"
@@ -1787,16 +1872,17 @@ class ToolerAppUpdater(
         val phase2 = CountDownLatch(4)
         thread(name = "ToolerCheckPubspec", isDaemon = true) {
             try {
-                metadata = fetchRemotePubspecVersion(fullSha)
+                metadataRef.set(fetchRemotePubspecVersion(fullSha))
             } finally {
                 phase2.countDown()
             }
         }
         thread(name = "ToolerCheckTree", isDaemon = true) {
             try {
-                treeBlobSize = fetchTreeBlobSize(fullSha)
-                if (treeBlobSize <= 65536L) {
-                    contentsSize = fetchContentsApkSize(fullSha)
+                val treeSize = fetchTreeBlobSize(fullSha)
+                treeBlobSizeRef.set(treeSize)
+                if (treeSize <= 65536L) {
+                    contentsSizeRef.set(fetchContentsApkSize(fullSha))
                 }
             } finally {
                 phase2.countDown()
@@ -1805,9 +1891,9 @@ class ToolerAppUpdater(
         thread(name = "ToolerCheckApkCommit", isDaemon = true) {
             try {
                 val apkMeta = fetchLatestApkCommitMeta()
-                apkShortSha = apkMeta.first
-                apkCommitEpochMs = apkMeta.second
-                apkCommitPublishedAt = apkMeta.third
+                apkShortShaRef.set(apkMeta.first)
+                apkCommitEpochMsRef.set(apkMeta.second)
+                apkCommitPublishedAtRef.set(apkMeta.third)
             } finally {
                 phase2.countDown()
             }
@@ -1817,8 +1903,8 @@ class ToolerAppUpdater(
                 for (candidate in orderedMainCandidates) {
                     val sz = probeApkUrlSize(appendCacheBuster(candidate))
                     if (sz != null) {
-                        probedMainUrl = candidate
-                        probedMainSize = sz
+                        probedMainUrlRef.set(candidate)
+                        probedMainSizeRef.set(sz)
                         break
                     }
                 }
@@ -1826,9 +1912,16 @@ class ToolerAppUpdater(
                 phase2.countDown()
             }
         }
-        try { phase2.await(10, TimeUnit.SECONDS) } catch (_: Exception) {}
+        try { phase2.await(12, TimeUnit.SECONDS) } catch (_: Exception) {}
 
-        val (pubName, pubCode, notes, pubPublishedAt) = metadata
+        val (pubName, pubCode, notes, pubPublishedAt) = metadataRef.get()
+        val treeBlobSize = treeBlobSizeRef.get()
+        val contentsSize = contentsSizeRef.get()
+        val apkShortSha = apkShortShaRef.get()
+        val apkCommitEpochMs = apkCommitEpochMsRef.get()
+        val apkCommitPublishedAt = apkCommitPublishedAtRef.get()
+        val probedMainUrl = probedMainUrlRef.get()
+        val probedMainSize = probedMainSizeRef.get()
         val authoritativeSize = when {
             treeBlobSize > 65536L -> treeBlobSize
             contentsSize > 65536L -> contentsSize
@@ -2217,10 +2310,11 @@ class ToolerAppUpdater(
         timeoutMs: Int = 20000
     ): HttpURLConnection {
         var current = startUrl
+        var currentMethod = method
         var redirects = 0
         while (redirects < 8) {
             val conn = (URL(current).openConnection() as HttpURLConnection).apply {
-                requestMethod = method
+                requestMethod = currentMethod
                 instanceFollowRedirects = false
                 useCaches = false
                 connectTimeout = timeoutMs
@@ -2238,6 +2332,9 @@ class ToolerAppUpdater(
                 val loc = conn.getHeaderField("Location")
                 conn.disconnect()
                 if (loc.isNullOrBlank()) throw IllegalStateException("Redirect missing Location header")
+                if (code == 303 && currentMethod != "GET" && currentMethod != "HEAD") {
+                    currentMethod = "GET"
+                }
                 current = URI(current).resolve(loc).toString()
                 redirects++
             } else {
@@ -2367,8 +2464,10 @@ class ToolerAppUpdater(
             archiveCerts.isNotEmpty() &&
             installedCerts.intersect(archiveCerts).isEmpty()
         ) {
-            throw IllegalStateException(
-                "APK signature differs from currently installed Tooler. Uninstall old build first, then install Tooler.apk."
+            throw SignatureMismatchException(
+                message = "This older build uses a different signing key. Back up your data, uninstall Tooler, then install the new Tooler.apk from Downloads.",
+                versionName = archiveInfo.versionName ?: "",
+                versionCode = verCode
             )
         }
 

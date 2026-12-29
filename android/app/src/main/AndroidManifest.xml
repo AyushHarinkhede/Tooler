@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
@@ -222,12 +223,13 @@
             android:foregroundServiceType="microphone"
             android:stopWithTask="false" />
 
-        <!-- Foreground-only Hardware Pedometer Service (no 24/7 foreground lock) -->
+        <!-- 24/7 Health Foreground Service (Hardware Step Hub + IMU Anti-Shake Fusion) -->
         <service
             android:name=".ToolerStepService"
             android:enabled="true"
             android:exported="false"
-            android:stopWithTask="true" />
+            android:foregroundServiceType="health"
+            android:stopWithTask="false" />
 
         <!-- System JobScheduler Hardware Step Hub Sync (Zero Active-App FG Notice) -->
         <service
