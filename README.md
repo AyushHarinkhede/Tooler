@@ -14,7 +14,7 @@
   <br />
 
   [![Download APK](https://img.shields.io/badge/Download-Tooler.apk-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler/releases/latest/download/Tooler.apk)
-  [![Version](https://img.shields.io/badge/version-v1.0.77-8B5CF6?style=for-the-badge)](pubspec.yaml)
+  [![Version](https://img.shields.io/badge/version-v1.0.78-8B5CF6?style=for-the-badge)](pubspec.yaml)
   [![Build & Release](https://github.com/AyushHarinkhede/Tooler/actions/workflows/release-apk.yml/badge.svg)](https://github.com/AyushHarinkhede/Tooler/actions/workflows/release-apk.yml)
   [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
   [![Kotlin](https://img.shields.io/badge/Kotlin-Native%20Engines-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](android/app/src/main/kotlin/com/tooler/tooler)
@@ -73,7 +73,7 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
 
 | Property | Value |
 |:---|:---|
-| **Current version** | `v1.0.77` (`build 43016`) |
+| **Current version** | `v1.0.78` (`build 43017`) |
 | **Architecture** | Flutter UI (`41` screens, `40` 3D/custom widgets) + `27` Dart services + `46` native Kotlin modules |
 | **Automated tests** | `31` Flutter test suites + `3` Kotlin JVM unit test suites |
 | **Distribution** | Ready-to-install arm64 APK via GitHub Releases or build from source |
@@ -93,7 +93,7 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
    ```
 3. Open the downloaded `.apk`, allow **Install unknown apps** for your browser or file manager when prompted, tap **Install**, and launch **Tooler**.
 
-> **Upgrading from older builds (`v1.0.70` / `v1.0.71` / `v1.0.72`):** Releases prior to `v1.0.73+43012` were built before permanent CI release-keystore signing was enforced (fixed in `9e1f6c8`). Android strictly blocks in-place upgrades across different signing certificates, so deleting old `.apk` files will not resolve it. To move from those older builds to `v1.0.73+` / `v1.0.77+`, export an encrypted `.tooler` backup under **Security &amp; Data Shield**, uninstall the old app once, and install the latest `Tooler.apk` from **[GitHub Releases](https://github.com/AyushHarinkhede/Tooler/releases)** (or from `Downloads/`). Every build from `v1.0.73+` onward updates cleanly in-place!
+> **Upgrading from older builds (`v1.0.70` / `v1.0.71` / `v1.0.72`):** Releases prior to `v1.0.73+43012` were built before permanent CI release-keystore signing was enforced (fixed in `9e1f6c8`). Android strictly blocks in-place upgrades across different signing certificates, so deleting old `.apk` files will not resolve it. To move from those older builds to `v1.0.73+` / `v1.0.78+`, export an encrypted `.tooler` backup under **Security &amp; Data Shield**, uninstall the old app once, and install the latest `Tooler.apk` from **[GitHub Releases](https://github.com/AyushHarinkhede/Tooler/releases)** (or from `Downloads/`). Every build from `v1.0.73+` onward updates cleanly in-place!
 
 Once installed, Tooler automatically pops up the **Update App** hover sheet on the Home screen whenever a newer release is available, and also lets you check or export updates anytime via **Settings → Update App**.
 

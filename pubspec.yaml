@@ -1,8 +1,10 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.77+43016
+version: 1.0.78+43017
 # Use single plain-text lines keyed by build number for the in-app updater.
+tooler_published_43017: 29 Dec 2026, 12:05 PM IST
+tooler_release_notes_43017: "Fixed the Android Display over other apps permission guide for APK-installed apps: open Tooler App Info first to allow restricted settings, then return to Android's overlay permission page; clarified that Android controls this permission and alarms and timers work without it."
 tooler_published_43016: 29 Dec 2026, 11:45 AM IST
 tooler_release_notes_43016: Matched Restart hold gauge and Battery widget to the 260-degree tick-marked SmoothRadialGauge with live UI-themed temperature inner arc; fixed BATTERY header truncation by giving BATTERY its own top row and nesting the optional Charging badge cleanly inside the gauge; added the Currency Converter toggle (default ON) to the Number Clock widget editor, live preview, Android RemoteViews widget, and CurrencyRateService sync; simplified the Floating Window permission guide into a clear 3-step numbered setup card; themed the Donate QR code and PAY button with the active UI accent color on a subtly tinted white card, swapped Your love (₹70) to the top without the MOST LOVED badge, moved Buy me a cup of coffee (₹140) into the 2x2 grid, and linked GitHub Sponsors directly to the GitHub app (with browser fallback) at AyushHarinkhede's one-time $1 checkout; upgraded Step Counter to 24/7 background foreground-health tracking with multi-sensor accelerometer and gyroscope anti-shake filtering, autocorrelation periodicity check, and 8-step confirmation buffer; fixed in-app updater compatibility for older builds (v1.0.70/v1.0.71) with thread-safe parallel lookups, semver fallback, stale-cache purge, HTTP 416/303 handling, clear signing-key reinstall guidance with Downloads export, and automatic Update App popup on the Home screen; and updated README with transparent vector logos and crisp icons.
 tooler_published_43015: 28 Dec 2026, 03:50 PM IST

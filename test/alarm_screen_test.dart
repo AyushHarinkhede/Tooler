@@ -530,17 +530,12 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('overlay_unlock_step1_btn')));
     await _settleUi(tester, duration: const Duration(milliseconds: 120));
-    expect(invokedMethods, contains('requestOverlayPermission'));
-
-    await tester.tap(find.byKey(const ValueKey('overlay_unlock_step2_btn')));
-    await _settleUi(tester, duration: const Duration(milliseconds: 120));
     expect(invokedMethods, contains('openAppInfoSettings'));
 
     invokedMethods.clear();
-    await tester.tap(find.byKey(const ValueKey('overlay_unlock_step3_btn')));
-    await _settleUi(tester);
+    await tester.tap(find.byKey(const ValueKey('overlay_unlock_step2_btn')));
+    await _settleUi(tester, duration: const Duration(milliseconds: 120));
     expect(invokedMethods, contains('requestOverlayPermission'));
-    expect(find.text('UNLOCK DISPLAY OVER OTHER APPS'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('overlay_banner_dismiss_btn')));
     await _settleUi(tester);

@@ -353,10 +353,12 @@ class _AlertLockHomeReadinessCardState
                   border: Border.all(color: theme.border),
                 ),
                 child: Text(
-                  'Android 13-15 protects Display over other apps on APK-installed apps:\n'
-                  '1. Tap Step 1 below once (if Android shows "App was denied access", tap Close & return — this makes the hidden App Info unlock appear).\n'
-                  '2. Tap Step 2 -> tap top-right 3-dot menu (⋮) -> Allow restricted settings -> verify PIN/fingerprint.\n'
-                  '3. Tap Step 3 to turn Display over other apps ON.',
+                  'Android may disable this switch for apps installed from an APK. '
+                  'If the switch is greyed out:\n'
+                  '1. Open Tooler App Info below -> tap the top-right 3-dot menu (⋮) -> '
+                  'Allow restricted settings -> verify PIN/fingerprint.\n'
+                  '2. Return to Tooler and open Display over other apps below, then turn the switch ON.\n'
+                  'This permission cannot be granted by the app. Alarms and timers work without it.',
                   style: GoogleFonts.plusJakartaSans(
                     fontSize: 12,
                     height: 1.45,
@@ -369,7 +371,7 @@ class _AlertLockHomeReadinessCardState
               BouncyTap(
                 key: const ValueKey('overlay_unlock_step1_btn'),
                 onTap: () async {
-                  await NativeAlertService().requestOverlayPermission();
+                  await NativeAlertService().openAppInfoSettings();
                   widget.onRefresh();
                 },
                 child: Container(
@@ -381,9 +383,9 @@ class _AlertLockHomeReadinessCardState
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    '1. TRIGGER DISPLAY OVER OTHER APPS',
+                    '1. OPEN TOOLER APP INFO (⋮ -> ALLOW RESTRICTED SETTINGS)',
                     style: GoogleFonts.jetBrainsMono(
-                      fontSize: 10.8,
+                      fontSize: 9.2,
                       fontWeight: FontWeight.w800,
                       color: theme.text,
                     ),
@@ -394,7 +396,9 @@ class _AlertLockHomeReadinessCardState
               BouncyTap(
                 key: const ValueKey('overlay_unlock_step2_btn'),
                 onTap: () async {
-                  await NativeAlertService().openAppInfoSettings();
+                  Navigator.of(ctx).pop();
+                  await NativeAlertService().requestOverlayPermission();
+                  widget.onRefresh();
                 },
                 child: Container(
                   height: 46,
@@ -404,39 +408,11 @@ class _AlertLockHomeReadinessCardState
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    '2. OPEN TOOLER APP INFO (⋮ -> ALLOW)',
+                    '2. OPEN DISPLAY OVER OTHER APPS',
                     style: GoogleFonts.jetBrainsMono(
-                      fontSize: 11,
+                      fontSize: 10.2,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              BouncyTap(
-                key: const ValueKey('overlay_unlock_step3_btn'),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  await NativeAlertService().requestOverlayPermission();
-                  widget.onRefresh();
-                },
-                child: Container(
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: theme.primary.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: theme.primary.withValues(alpha: 0.45),
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    '3. ENABLE DISPLAY OVER OTHER APPS',
-                    style: GoogleFonts.jetBrainsMono(
-                      fontSize: 10.8,
-                      fontWeight: FontWeight.w800,
-                      color: theme.primary,
                     ),
                   ),
                 ),
