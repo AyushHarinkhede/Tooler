@@ -44,7 +44,7 @@ import 'browser_screen.dart';
 import 'compass_screen.dart';
 import 'password_generator_screen.dart';
 import 'sound_recorder_screen.dart';
-import 'character_illustrations_screen.dart';
+import 'finance_kit_screen.dart';
 import 'power_screen.dart';
 import 'security_screen.dart';
 import 'fm_radio_screen.dart';
@@ -151,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen>
     'browser',
     'recorder',
     'radio',
-    'illustrations',
+    'finance_kit',
   ];
 
   String _searchQuery = '';
@@ -442,7 +442,8 @@ class _HomeScreenState extends State<HomeScreen>
   List<String> _reconcileToolOrder(List<String> preferred) {
     final validIds = _tools.map((t) => t['id'] as String).toSet();
     final result = <String>[];
-    for (final id in preferred) {
+    for (final rawId in preferred) {
+      final id = rawId == 'illustrations' ? 'finance_kit' : rawId;
       if (validIds.contains(id) && !result.contains(id)) {
         result.add(id);
       }
@@ -2390,49 +2391,57 @@ class _HomeScreenState extends State<HomeScreen>
         'builder': (context) => FmRadioScreen(theme: widget.theme),
       },
       {
-        'id': 'illustrations',
-        'title': 'Character Studio',
-        'subtitle': '2D Flat vector characters & SVG code',
-        'category': 'Time & Tasks',
-        'tag': 'Vector SVG',
-        'iconType': 'illustrations',
+        'id': 'finance_kit',
+        'title': 'Finance Kit',
+        'subtitle': 'GST, EMI, SIP/FD, Discount & Split Bill calculator',
+        'category': 'Calculate',
+        'tag': 'Money',
+        'iconType': 'finance_kit',
         'isFeatured': true,
         'features': [
           {
-            'name': '2D Stationery Mascots',
+            'name': 'GST & Tax Breakdown',
             'desc':
-                'Interactive Pen, Pencil, Ruler, Compass & Paperclip mascot illustrations'
+                'Add or remove GST (5/12/18/28% or custom) with CGST, SGST & IGST split'
           },
           {
-            'name': 'Vector SVG Code Viewer',
+            'name': 'Loan EMI & Amortization',
             'desc':
-                'Inspect clean SVG source code for each stationery illustration'
+                'Monthly EMI, principal vs interest donut chart & yearly payoff schedule'
           },
           {
-            'name': 'Copy Vector Code',
-            'desc': 'One-tap SVG export to clipboard for web & graphic design'
+            'name': 'SIP, FD, RD, Discount & Split Bill',
+            'desc':
+                'Step-up SIP, compounding FD/RD, stacked discounts & group bill splitter'
           },
         ],
         'keywords': [
-          'character studio',
-          'character',
-          'illustrations',
-          'stationery 2d',
-          'stationery 3d',
-          'vector art',
-          'svg code',
-          'svg',
-          'pencil',
-          'pen',
-          'ruler',
-          'compass',
-          'paperclip',
-          'mascot',
-          'doodle',
-          'chitra',
+          'finance kit',
+          'finance',
+          'money',
+          'gst',
+          'tax',
+          'cgst',
+          'sgst',
+          'igst',
+          'emi',
+          'loan',
+          'interest',
+          'sip',
+          'fd',
+          'rd',
+          'mutual fund',
+          'discount',
+          'sale',
+          'coupon',
+          'split bill',
+          'bill split',
+          'tip',
+          'udhar',
+          'paisa',
+          'hisab',
         ],
-        'builder': (context) =>
-            CharacterIllustrationsScreen(theme: widget.theme),
+        'builder': (context) => FinanceKitScreen(theme: widget.theme),
       },
       {
         'id': 'steps',
@@ -3089,7 +3098,7 @@ class _HomeScreenState extends State<HomeScreen>
           },
           {
             'name': 'HEX / RGB / HSL & Harmonies',
-            'desc': 'Copy CSS variables, check WCAG contrast & open Character Studio'
+            'desc': 'Copy CSS variables, Dart tokens & check WCAG contrast'
           },
         ],
         'keywords': [

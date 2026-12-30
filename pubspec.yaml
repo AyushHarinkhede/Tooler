@@ -1,8 +1,10 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.78+43017
+version: 1.0.79+43018
 # Use single plain-text lines keyed by build number for the in-app updater.
+tooler_published_43018: 31 Dec 2026, 02:19 AM IST
+tooler_release_notes_43018: "Added a guided step-by-step Display over other apps setup screen (Android 13+ Restricted Settings walkthrough, English and Hindi strings, safe Settings intent fallbacks, live permission re-check, SharedPreferences resume, first-launch trigger, and Settings entry); removed Character Studio and replaced it with Finance Kit (offline GST, Loan EMI with yearly amortization, SIP/Step-Up SIP/FD/RD, Discount, and Split Bill calculators with Indian and international currency formatting, donut charts, and one-tap summary copy)."
 tooler_published_43017: 29 Dec 2026, 12:05 PM IST
 tooler_release_notes_43017: "Fixed the Android Display over other apps permission guide for APK-installed apps: open Tooler App Info first to allow restricted settings, then return to Android's overlay permission page; clarified that Android controls this permission and alarms and timers work without it."
 tooler_published_43016: 29 Dec 2026, 11:45 AM IST

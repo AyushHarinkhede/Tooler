@@ -11,6 +11,7 @@ import '../services/storage_service.dart';
 import '../services/notification_service.dart';
 import '../services/widget_service.dart';
 import '../services/app_update_service.dart';
+import '../services/floating_calc_service.dart';
 import '../widgets_3d/animated_color_palette_slider.dart';
 import '../widgets_3d/donate_support_sheet.dart';
 import '../widgets_3d/tooler_hover_sheet.dart';
@@ -1521,6 +1522,63 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
               ),
             ],
+
+            const SizedBox(height: 18),
+
+            // 2.6 Floating Window Permission Guide
+            _buildSectionCard(
+              title: 'Floating Window',
+              child: BouncyTap(
+                key: const ValueKey('settings_setup_floating_window_btn'),
+                onTap: () async {
+                  SoundService().playClick();
+                  await FloatingCalcService().openOverlayPermissionGuide();
+                },
+                scaleFraction: 0.97,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: theme.lavenderCard,
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Icon(
+                              Icons.picture_in_picture_alt_rounded,
+                              size: 21,
+                              color: theme.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Setup floating window',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: theme.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 16,
+                      color: theme.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
 
             const SizedBox(height: 18),
 

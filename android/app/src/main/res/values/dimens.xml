@@ -10,4 +10,14 @@
     <dimen name="widget_card_stroke">1.25dp</dimen>
     <dimen name="widget_pill_stroke">1dp</dimen>
     <dimen name="widget_content_padding">14dp</dimen>
+
+    <!-- Floating Window Permission Guide -->
+    <dimen name="overlay_guide_horizontal_padding">20dp</dimen>
+    <dimen name="overlay_guide_vertical_padding">16dp</dimen>
+    <dimen name="overlay_guide_card_padding">20dp</dimen>
+    <dimen name="overlay_guide_section_gap">16dp</dimen>
+    <dimen name="overlay_guide_hero_size">64dp</dimen>
+    <dimen name="overlay_guide_title_size">24sp</dimen>
+    <dimen name="overlay_guide_body_size">15.5sp</dimen>
+    <dimen name="overlay_guide_image_max_height">320dp</dimen>
 </resources>

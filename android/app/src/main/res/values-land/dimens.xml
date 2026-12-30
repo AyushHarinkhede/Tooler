@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="overlay_guide_horizontal_padding">48dp</dimen>
+    <dimen name="overlay_guide_vertical_padding">12dp</dimen>
+    <dimen name="overlay_guide_card_padding">18dp</dimen>
+    <dimen name="overlay_guide_section_gap">12dp</dimen>
+    <dimen name="overlay_guide_hero_size">52dp</dimen>
+    <dimen name="overlay_guide_title_size">21sp</dimen>
+    <dimen name="overlay_guide_body_size">15sp</dimen>
+    <dimen name="overlay_guide_image_max_height">240dp</dimen>
+</resources>

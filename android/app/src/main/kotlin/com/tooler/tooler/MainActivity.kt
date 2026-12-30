@@ -223,6 +223,16 @@ open class MainActivity : FlutterActivity() {
         registerThermalRefreshWatcher()
         enableHighRefreshRate()
         captureWidgetIntent(intent)
+        if (savedInstanceState == null &&
+            javaClass == MainActivity::class.java &&
+            pendingWidgetToolId == null &&
+            pendingNfcLaunchUri == null &&
+            OverlayPermissionGuide.shouldAutoShowOnLaunch(this)
+        ) {
+            try {
+                startActivity(OverlayPermissionGuideActivity.createIntent(this))
+            } catch (_: Throwable) {}
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -3077,6 +3087,14 @@ open class MainActivity : FlutterActivity() {
                 }
                 "openAppInfoSettings" -> {
                     result.success(ToolerAlertEngine.openAppInfoSettings(this))
+                }
+                "openOverlayPermissionGuide" -> {
+                    try {
+                        startActivity(OverlayPermissionGuideActivity.createIntent(this))
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
                 }
                 "startFloatingCalculator" -> {
                     if (!ToolerAlertEngine.canDrawOverlaysCompat(this)) {

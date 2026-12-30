@@ -20,7 +20,7 @@ import 'browser_screen.dart';
 import 'compass_screen.dart';
 import 'password_generator_screen.dart';
 import 'sound_recorder_screen.dart';
-import 'character_illustrations_screen.dart';
+import 'finance_kit_screen.dart';
 import 'power_screen.dart';
 import 'security_screen.dart';
 import 'fm_radio_screen.dart';
@@ -265,12 +265,12 @@ class _WidgetPopupScreenState extends State<WidgetPopupScreen>
           tag: 'Tuner',
           child: FmRadioScreen(theme: t),
         );
-      case 'illustrations':
+      case 'finance_kit':
         return _PopupToolMeta(
-          title: 'Character Studio',
-          subtitle: '2D Vector Studio Gallery',
-          tag: 'Art',
-          child: CharacterIllustrationsScreen(theme: t),
+          title: 'Finance Kit',
+          subtitle: 'GST, EMI, SIP/FD, Discount & Split Bill',
+          tag: 'Money',
+          child: FinanceKitScreen(theme: t),
         );
       case 'weather':
       case 'mausam':

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tooler</string>
+
+    <!-- Floating Window Permission Guide (Simple Hindi) -->
+    <string name="overlay_guide_screen_title">फ़्लोटिंग विंडो सेटअप</string>
+    <string name="overlay_guide_close_desc">सेटअप बंद करें</string>
+    <string name="overlay_guide_back_desc">पिछला चरण</string>
+    <string name="overlay_guide_step_progress">चरण %1$d / %2$d</string>
+    <string name="overlay_guide_permission_label">Display over other apps (दूसरे ऐप्स के ऊपर दिखाएँ)</string>
+    <string name="overlay_guide_brand_note">आपके फ़ोन पर नाम थोड़े अलग हो सकते हैं (Samsung, Xiaomi, Oppo, Realme).</string>
+    <string name="overlay_guide_image_desc">इस चरण की गाइड तस्वीर</string>
+
+    <string name="overlay_guide_intro_title">फ़्लोटिंग विंडो चालू करें</string>
+    <string name="overlay_guide_intro_body">फ़्लोटिंग विंडो के लिए एक अनुमति चाहिए: %1$s। बस %2$d छोटे चरण हैं।</string>
+    <string name="overlay_guide_intro_note">यह सेटिंग आपके हाथ में रहती है। Tooler केवल आपके बटन दबाने पर ही Settings खोलता है।</string>
+    <string name="overlay_guide_intro_cta">शुरू करें</string>
+    <string name="overlay_guide_not_now">अभी नहीं</string>
+
+    <string name="overlay_guide_step1_title">App info खोलें</string>
+    <string name="overlay_guide_step1_body_13plus">नीचे वाला बटन दबाकर Tooler का App info पेज खोलें। अगले चरण में आप वहाँ ऊपर दिए गए तीन बिंदुओं से यह सेटिंग खोलेंगे।</string>
+    <string name="overlay_guide_step1_body_legacy">नीचे वाला बटन दबाकर Tooler का App info पेज खोलें, देखें कि यह विकल्प चालू किया जा सकता है, फिर वापस आएँ।</string>
+    <string name="overlay_guide_step1_cta">App info खोलें</string>
+    <string name="overlay_guide_step1_next_13plus">आगे: तीन बिंदु दबाएँ</string>
+    <string name="overlay_guide_step1_next_legacy">आगे: स्विच चालू करें</string>
+
+    <string name="overlay_guide_step2_title">तीन बिंदु (⋮) दबाएँ</string>
+    <string name="overlay_guide_step2_body">App info में ऊपर दाईं ओर ⋮ दबाएँ, \"Allow restricted settings\" चुनें, और फ़ोन का PIN, पैटर्न या पासवर्ड डालें।</string>
+    <string name="overlay_guide_step2_done_cta">हो गया</string>
+    <string name="overlay_guide_step2_missing_cta">यह विकल्प नहीं दिख रहा</string>
+
+    <string name="overlay_guide_step3_title">Display over other apps चालू करें</string>
+    <string name="overlay_guide_step3_body">नीचे वाला बटन दबाएँ, Tooler को खोजें, और Display over other apps (दूसरे ऐप्स के ऊपर दिखाएँ) चालू करें। फिर यहाँ वापस आएँ।</string>
+    <string name="overlay_guide_step3_cta">Display over other apps खोलें</string>
+
+    <string name="overlay_guide_still_off_title">अनुमति अभी चालू नहीं हुई है</string>
+    <string name="overlay_guide_fallback_steps">Settings खोलें, ऊपर सर्च बार में \"Display over other apps\" खोजें (या Apps → Special app access → Display over other apps पर जाएँ), और Tooler को चालू करें।</string>
+    <string name="overlay_guide_oem_tip">Realme, Oppo, Xiaomi और Samsung फ़ोन पर अगर फ़्लोटिंग विंडो फिर भी बंद रहे, तो pop-up और battery सेटिंग भी देख लें।</string>
+    <string name="overlay_guide_fallback_restricted_missing">कोई बात नहीं — कुछ फ़ोन में यह विकल्प पहले से खुला होता है या अलग जगह दिखता है। नीचे बटन दबाकर सीधे Display over other apps खोलें।</string>
+    <string name="overlay_guide_fallback_app_info">आपके फ़ोन में Display over other apps सीधे नहीं खुला, इसलिए App info खोला गया है। वहाँ Display over other apps (दूसरे ऐप्स के ऊपर दिखाएँ) खोजें।</string>
+    <string name="overlay_guide_fallback_settings">आपके फ़ोन में वह पेज सीधे नहीं खुला, इसलिए Settings खोला गया है।</string>
+    <string name="overlay_guide_fallback_failed">इस फ़ोन पर Settings अपने आप नहीं खुल सकी। कृपया Settings ऐप खुद खोलें।</string>
+
+    <string name="overlay_guide_success_title">हो गया!</string>
+    <string name="overlay_guide_success_body">Display over other apps (दूसरे ऐप्स के ऊपर दिखाएँ) चालू है। फ़्लोटिंग विंडो अब शुरू हो सकती है।</string>
+    <string name="overlay_guide_success_cta">फ़्लोटिंग विंडो चालू करें</string>
+    <string name="overlay_guide_success_todo_toast">अनुमति मिल गई है! फ़्लोटिंग विंडो सेवा यहाँ से शुरू होगी।</string>
+</resources>
