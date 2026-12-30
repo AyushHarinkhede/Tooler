@@ -172,4 +172,18 @@ class ToolerAppUpdaterTest {
             )
         )
     }
+
+    @Test
+    fun rejectsStaleDownloadedApkBeforeReinstallLoop() {
+        // Older than installed -> stale
+        assertTrue(ToolerAppUpdater.isDownloadedBuildStaleForTarget(43016L, 43017L, 43018L))
+        // Matches installed (43017) when expecting upgrade (43018) -> stale (prevents repeat loop!)
+        assertTrue(ToolerAppUpdater.isDownloadedBuildStaleForTarget(43017L, 43017L, 43018L))
+        // Matches expected target (43018) -> valid
+        assertFalse(ToolerAppUpdater.isDownloadedBuildStaleForTarget(43018L, 43017L, 43018L))
+        // Newer than expected target -> valid
+        assertFalse(ToolerAppUpdater.isDownloadedBuildStaleForTarget(43019L, 43017L, 43018L))
+        // No target version specified and equals installed -> allowed for local verification
+        assertFalse(ToolerAppUpdater.isDownloadedBuildStaleForTarget(43017L, 43017L, 0L))
+    }
 }

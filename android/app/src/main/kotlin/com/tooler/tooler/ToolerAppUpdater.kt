@@ -132,6 +132,18 @@ class ToolerAppUpdater(
             return compareVersionNames(cleanRemote, currentName) > 0
         }
 
+        internal fun isDownloadedBuildStaleForTarget(
+            downloadedCode: Long,
+            installedCode: Long,
+            expectedRemoteCode: Long
+        ): Boolean {
+            if (downloadedCode in 1 until installedCode) return true
+            if (expectedRemoteCode > installedCode && downloadedCode in 1 until expectedRemoteCode) {
+                return true
+            }
+            return false
+        }
+
         internal fun parseIsoEpochMs(iso: String): Long {
             val trimmed = iso.trim()
             if (trimmed.isEmpty()) return -1L
@@ -1215,7 +1227,10 @@ class ToolerAppUpdater(
                     source = source
                 )
 
-                val verifiedMeta = verifyDownloadedApk(tempFile)
+                val verifiedMeta = verifyDownloadedApk(
+                    file = tempFile,
+                    expectedVersionCode = source.versionCode
+                )
                 val updatedSource = source.copy(
                     totalBytes = received,
                     versionName = verifiedMeta.first ?: source.versionName,
@@ -1988,17 +2003,17 @@ class ToolerAppUpdater(
             )
         }
 
-        // Final fallback release redirect URL
+        // Final fallback release redirect URL — do NOT label it with pubspec.yaml's
+        // version because the release asset may still be an older build when API lookup fails.
         val releaseSize = probeApkUrlSize(appendCacheBuster(RELEASE_DIRECT_FALLBACK_URL))
         if (releaseSize != null) {
-            val fallbackPublishedAt = pubPublishedAt.ifBlank { apkCommitPublishedAt }.ifBlank { commitPublishedAt }
             return ApkSource(
                 url = RELEASE_DIRECT_FALLBACK_URL,
                 totalBytes = releaseSize,
-                versionName = pubName,
-                versionCode = pubCode,
-                releaseNotes = notes,
-                publishedAt = fallbackPublishedAt,
+                versionName = "",
+                versionCode = 0L,
+                releaseNotes = "",
+                publishedAt = "",
                 commitSha = "",
                 sourceLabel = "Release Channel",
                 candidateUrls = listOf(RELEASE_DIRECT_FALLBACK_URL)
@@ -2418,7 +2433,10 @@ class ToolerAppUpdater(
      * certificate match, and version upgrade ordering before installation.
      */
     @Suppress("DEPRECATION")
-    private fun verifyDownloadedApk(file: File): Pair<String?, Long?> {
+    private fun verifyDownloadedApk(
+        file: File,
+        expectedVersionCode: Long = 0L
+    ): Pair<String?, Long?> {
         if (!isZipApkMagic(file)) {
             throw IllegalStateException("Downloaded file is not a valid Android APK archive")
         }
@@ -2455,6 +2473,11 @@ class ToolerAppUpdater(
         if (verCode in 1 until curCode) {
             throw IllegalStateException(
                 "APK versionCode ($verCode) is older than installed ($curCode); update aborted."
+            )
+        }
+        if (isDownloadedBuildStaleForTarget(verCode, curCode, expectedVersionCode)) {
+            throw IllegalStateException(
+                "Downloaded APK is still build $verCode (expected $expectedVersionCode). New release build is not published yet; please retry shortly."
             )
         }
 
