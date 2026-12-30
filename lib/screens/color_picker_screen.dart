@@ -12,7 +12,6 @@ import '../services/storage_service.dart';
 import '../theme/stationery_theme.dart';
 import '../utils/color_palette_utils.dart';
 import '../widgets_3d/bouncy_tap.dart';
-import 'character_illustrations_screen.dart';
 
 enum _ColorTabMode { formats, sliders, harmony }
 
@@ -827,42 +826,6 @@ class _ColorPickerScreenState extends State<ColorPickerScreen>
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
                             color: theme.text,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: BouncyTap(
-                      key: const ValueKey('cp_open_studio_btn'),
-                      onTap: () {
-                        SoundService().playClick();
-                        final customTheme = StationeryTheme.custom(
-                          isDark: theme.isDark,
-                          accent: theme.accentPalette,
-                        );
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => CharacterIllustrationsScreen(
-                              theme: customTheme,
-                            ),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: theme.primary,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          'Studio',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: ToolerTokens.onColor(theme.primary),
                           ),
                         ),
                       ),

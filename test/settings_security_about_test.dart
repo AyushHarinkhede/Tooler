@@ -322,4 +322,47 @@ void main() {
     expect(find.byKey(const ValueKey('backup_mode_merge')), findsOneWidget);
     expect(find.byKey(const ValueKey('backup_preview_btn')), findsOneWidget);
   });
+
+  testWidgets(
+      'SettingsScreen exposes Setup floating window entry that opens the native guide',
+      (WidgetTester tester) async {
+    int guideCalls = 0;
+    const pipChannel = MethodChannel('com.tooler.tooler/floating_calc');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(pipChannel, (call) async {
+      if (call.method == 'openOverlayPermissionGuide') {
+        guideCalls++;
+        return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(pipChannel, null));
+
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+          onOpenCustomizeHome: () {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final scrollable = find.byType(Scrollable).first;
+    final setupBtn =
+        find.byKey(const ValueKey('settings_setup_floating_window_btn'));
+    await tester.scrollUntilVisible(setupBtn, 240, scrollable: scrollable);
+    await tester.ensureVisible(setupBtn);
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(find.text('Setup floating window'), findsOneWidget);
+    await tester.tap(setupBtn);
+    await tester.pump();
+    expect(guideCalls, equals(1));
+  });
 }

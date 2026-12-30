@@ -47,6 +47,17 @@ class FloatingCalcService {
     }
   }
 
+  /// Launches the native step-by-step "Display over other apps" permission guide.
+  Future<bool> openOverlayPermissionGuide() async {
+    try {
+      final ok =
+          await _channel.invokeMethod<bool>('openOverlayPermissionGuide');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> startFloatingCalculator({
     required StationeryTheme theme,
     required String expression,

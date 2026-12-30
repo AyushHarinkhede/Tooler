@@ -907,18 +907,17 @@ object ToolerWidgetRenderer {
                 canvas.drawLine(s * 0.50f, s * 0.36f, s * 0.50f, s * 0.48f, stroke)
                 canvas.drawCircle(s * 0.50f, s * 0.30f, s * 0.052f, accentFill)
             }
-            "illustrations" -> {
-                // Spark star / studio badge
-                val star = Path()
-                for (i in 0 until 8) {
-                    val angle = (i * 45.0) * Math.PI / 180.0
-                    val rad = if (i % 2 == 0) s * 0.28f else s * 0.11f
-                    val px = s * 0.50f + (rad * cos(angle)).toFloat()
-                    val py = s * 0.50f + (rad * sin(angle)).toFloat()
-                    if (i == 0) star.moveTo(px, py) else star.lineTo(px, py)
-                }
-                star.close()
-                canvas.drawPath(star, accentFill)
+            "finance_kit" -> {
+                // Minimal wallet card with rising bars
+                canvas.drawRoundRect(
+                    RectF(s * 0.19f, s * 0.27f, s * 0.81f, s * 0.74f),
+                    s * 0.10f,
+                    s * 0.10f,
+                    stroke
+                )
+                canvas.drawLine(s * 0.35f, s * 0.63f, s * 0.35f, s * 0.52f, accentStroke)
+                canvas.drawLine(s * 0.50f, s * 0.63f, s * 0.50f, s * 0.44f, accentStroke)
+                canvas.drawLine(s * 0.65f, s * 0.63f, s * 0.65f, s * 0.37f, accentStroke)
             }
             "number" -> {
                 canvas.drawLine(s * 0.40f, s * 0.25f, s * 0.34f, s * 0.75f, stroke)

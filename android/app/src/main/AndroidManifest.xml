@@ -98,6 +98,13 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Guided Setup Screen for "Display over other apps" permission -->
+        <activity
+            android:name=".OverlayPermissionGuideActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/OverlayGuideTheme" />
+
         <!-- Transparent Direct Home Screen Hover Overlay Activity for Widgets -->
         <activity
             android:name=".WidgetPopupActivity"

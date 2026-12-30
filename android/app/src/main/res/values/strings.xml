@@ -32,4 +32,48 @@
     <string name="shortcut_qr_short">QR Scan</string>
     <string name="shortcut_tasks_short">Tasks</string>
     <string name="shortcut_steps_short">Steps</string>
+
+    <!-- Floating Window Permission Guide -->
+    <string name="overlay_guide_screen_title">Floating window setup</string>
+    <string name="overlay_guide_close_desc">Close setup</string>
+    <string name="overlay_guide_back_desc">Previous step</string>
+    <string name="overlay_guide_step_progress">Step %1$d of %2$d</string>
+    <string name="overlay_guide_permission_label">Display over other apps (show on top of other apps)</string>
+    <string name="overlay_guide_brand_note">Names may look slightly different on your phone (Samsung, Xiaomi, Oppo, Realme).</string>
+    <string name="overlay_guide_image_desc">Guide illustration for this step</string>
+
+    <string name="overlay_guide_intro_title">Set up floating window</string>
+    <string name="overlay_guide_intro_body">Floating window needs one permission: %1$s. It takes %2$d quick steps.</string>
+    <string name="overlay_guide_intro_note">Android keeps this setting under your control. Tooler only opens Settings when you tap a button.</string>
+    <string name="overlay_guide_intro_cta">Get started</string>
+    <string name="overlay_guide_not_now">Not now</string>
+
+    <string name="overlay_guide_step1_title">Open App info</string>
+    <string name="overlay_guide_step1_body_13plus">Tap the button below to open Tooler\'s App info page. Next, you\'ll unlock the setting from the three-dot menu there.</string>
+    <string name="overlay_guide_step1_body_legacy">Tap the button below to open Tooler\'s App info page. Check that Tooler is allowed to open over other apps, then come back.</string>
+    <string name="overlay_guide_step1_cta">Open App info</string>
+    <string name="overlay_guide_step1_next_13plus">Next: Tap three dots</string>
+    <string name="overlay_guide_step1_next_legacy">Next: Turn switch ON</string>
+
+    <string name="overlay_guide_step2_title">Tap the three dots</string>
+    <string name="overlay_guide_step2_body">In App info, tap ⋮ in the top-right corner, choose \"Allow restricted settings\", and confirm with your phone PIN, pattern, or password.</string>
+    <string name="overlay_guide_step2_done_cta">Done</string>
+    <string name="overlay_guide_step2_missing_cta">I don\'t see this option</string>
+
+    <string name="overlay_guide_step3_title">Turn Display over other apps ON</string>
+    <string name="overlay_guide_step3_body">Tap the button below, find Tooler, and turn Display over other apps (show on top of other apps) ON. Then come back here.</string>
+    <string name="overlay_guide_step3_cta">Open Display over other apps</string>
+
+    <string name="overlay_guide_still_off_title">Permission is still off</string>
+    <string name="overlay_guide_fallback_steps">Open Settings, search \"Display over other apps\" in the Settings search bar (or go to Apps → Special app access → Display over other apps), and turn Tooler ON.</string>
+    <string name="overlay_guide_oem_tip">On Realme, Oppo, Xiaomi, and Samsung phones, also check pop-up window and battery settings if the floating window stays blocked.</string>
+    <string name="overlay_guide_fallback_restricted_missing">No problem — on some phones this menu is hidden or already unlocked. Tap the button below to open Display over other apps directly.</string>
+    <string name="overlay_guide_fallback_app_info">Your phone could not open Display over other apps directly, so we opened App info instead. Look for Display over other apps (show on top of other apps) there.</string>
+    <string name="overlay_guide_fallback_settings">Your phone could not open that page directly, so we opened Settings instead.</string>
+    <string name="overlay_guide_fallback_failed">Could not open Settings automatically on this device. Please open the Settings app yourself.</string>
+
+    <string name="overlay_guide_success_title">All set!</string>
+    <string name="overlay_guide_success_body">Display over other apps (show on top of other apps) is ON. Your floating window can turn on now.</string>
+    <string name="overlay_guide_success_cta">Start floating window</string>
+    <string name="overlay_guide_success_todo_toast">Permission is ready! Floating window service hook will launch here.</string>
 </resources>

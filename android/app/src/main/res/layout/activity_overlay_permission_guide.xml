@@ -1,0 +1,335 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/overlay_guide_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/overlay_guide_bg"
+    android:orientation="vertical">
+
+    <!-- Top App Bar -->
+    <LinearLayout
+        android:id="@+id/overlay_guide_top_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp">
+
+        <ImageButton
+            android:id="@+id/overlay_guide_back_btn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/overlay_guide_back_desc"
+            android:src="@drawable/ic_overlay_guide_back"
+            android:visibility="invisible" />
+
+        <TextView
+            android:id="@+id/overlay_guide_header_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="@string/overlay_guide_screen_title"
+            android:textColor="@color/overlay_guide_ink"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/overlay_guide_close_btn"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/overlay_guide_close_desc"
+            android:src="@drawable/ic_overlay_guide_close" />
+    </LinearLayout>
+
+    <!-- Step Progress Section ("Step X of 3" + progress bar) -->
+    <LinearLayout
+        android:id="@+id/overlay_guide_progress_section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/overlay_guide_horizontal_padding"
+        android:paddingEnd="@dimen/overlay_guide_horizontal_padding"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/overlay_guide_progress_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:textColor="@color/overlay_guide_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <ProgressBar
+            android:id="@+id/overlay_guide_progress_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="8dp"
+            android:max="3"
+            android:progress="1"
+            android:progressDrawable="@drawable/bg_overlay_guide_progress" />
+    </LinearLayout>
+
+    <!-- Scrollable Main Content (works cleanly in portrait and landscape) -->
+    <ScrollView
+        android:id="@+id/overlay_guide_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/overlay_guide_horizontal_padding"
+            android:paddingTop="@dimen/overlay_guide_vertical_padding"
+            android:paddingEnd="@dimen/overlay_guide_horizontal_padding"
+            android:paddingBottom="24dp">
+
+            <!-- Main Step Card -->
+            <LinearLayout
+                android:id="@+id/overlay_guide_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_overlay_guide_card"
+                android:orientation="vertical"
+                android:padding="@dimen/overlay_guide_card_padding">
+
+                <!-- Hero Icon Badge (shown on Intro & Success) -->
+                <FrameLayout
+                    android:id="@+id/overlay_guide_hero_badge"
+                    android:layout_width="@dimen/overlay_guide_hero_size"
+                    android:layout_height="@dimen/overlay_guide_hero_size"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginBottom="@dimen/overlay_guide_section_gap"
+                    android:background="@drawable/bg_overlay_guide_badge">
+
+                    <ImageView
+                        android:id="@+id/overlay_guide_hero_icon"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_overlay_guide_window" />
+                </FrameLayout>
+
+                <!-- Title -->
+                <TextView
+                    android:id="@+id/overlay_guide_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="start"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="@color/overlay_guide_ink"
+                    android:textSize="@dimen/overlay_guide_title_size"
+                    android:textStyle="bold" />
+
+                <!-- Permission Name Chip (Intro only) -->
+                <TextView
+                    android:id="@+id/overlay_guide_permission_chip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_overlay_guide_chip"
+                    android:paddingStart="14dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="10dp"
+                    android:text="@string/overlay_guide_permission_label"
+                    android:textColor="@color/overlay_guide_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <!-- Body Copy -->
+                <TextView
+                    android:id="@+id/overlay_guide_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:lineSpacingMultiplier="1.32"
+                    android:textColor="@color/overlay_guide_ink_secondary"
+                    android:textSize="@dimen/overlay_guide_body_size" />
+
+                <!-- Optional Step Screenshot Container (hidden cleanly if image missing) -->
+                <LinearLayout
+                    android:id="@+id/overlay_guide_image_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/overlay_guide_section_gap"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_overlay_guide_image_frame"
+                        android:padding="6dp">
+
+                        <ImageView
+                            android:id="@+id/overlay_guide_step_image"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:adjustViewBounds="true"
+                            android:contentDescription="@string/overlay_guide_image_desc"
+                            android:maxHeight="@dimen/overlay_guide_image_max_height"
+                            android:scaleType="fitCenter" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/overlay_guide_image_caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:lineSpacingMultiplier="1.25"
+                        android:text="@string/overlay_guide_brand_note"
+                        android:textColor="@color/overlay_guide_ink_secondary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+
+                <!-- Subtle brand note shown on steps even when screenshot asset is not bundled yet -->
+                <TextView
+                    android:id="@+id/overlay_guide_brand_note_inline"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_overlay_guide_chip"
+                    android:lineSpacingMultiplier="1.28"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp"
+                    android:text="@string/overlay_guide_brand_note"
+                    android:textColor="@color/overlay_guide_ink_secondary"
+                    android:textSize="12.5sp"
+                    android:visibility="gone" />
+
+                <!-- Fallback / Still-Off Warning Card -->
+                <LinearLayout
+                    android:id="@+id/overlay_guide_fallback_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/overlay_guide_section_gap"
+                    android:background="@drawable/bg_overlay_guide_alert"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_overlay_guide_warning" />
+
+                        <TextView
+                            android:id="@+id/overlay_guide_fallback_title"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="@string/overlay_guide_still_off_title"
+                            android:textColor="@color/overlay_guide_warning_ink"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/overlay_guide_fallback_body"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:lineSpacingMultiplier="1.32"
+                        android:textColor="@color/overlay_guide_warning_ink"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/overlay_guide_oem_tip"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingMultiplier="1.3"
+                        android:text="@string/overlay_guide_oem_tip"
+                        android:textColor="@color/overlay_guide_warning_ink"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Intro reassurance note -->
+                <TextView
+                    android:id="@+id/overlay_guide_intro_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:lineSpacingMultiplier="1.3"
+                    android:text="@string/overlay_guide_intro_note"
+                    android:textColor="@color/overlay_guide_ink_secondary"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Action Buttons (big touch targets, one main action per step) -->
+            <LinearLayout
+                android:id="@+id/overlay_guide_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/overlay_guide_section_gap"
+                android:orientation="vertical">
+
+                <Button
+                    android:id="@+id/overlay_guide_primary_btn"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_overlay_guide_btn_primary"
+                    android:minHeight="56dp"
+                    android:paddingStart="20dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="20dp"
+                    android:paddingBottom="14dp"
+                    android:stateListAnimator="@null"
+                    android:textAllCaps="false"
+                    android:textColor="@color/overlay_guide_on_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/overlay_guide_secondary_btn"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_overlay_guide_btn_secondary"
+                    android:minHeight="52dp"
+                    android:paddingStart="20dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="20dp"
+                    android:paddingBottom="12dp"
+                    android:stateListAnimator="@null"
+                    android:textAllCaps="false"
+                    android:textColor="@color/overlay_guide_ink"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

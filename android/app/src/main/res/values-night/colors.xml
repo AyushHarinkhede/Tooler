@@ -20,4 +20,22 @@
     <color name="widget_flame_orange">#FB923C</color>
     <color name="widget_aqi_amber">#FBBF24</color>
     <color name="widget_dial_minor">#40F5F6FA</color>
+
+    <!-- Floating Window Permission Guide (Dark) -->
+    <color name="overlay_guide_bg">#11131A</color>
+    <color name="overlay_guide_surface">#1B1D24</color>
+    <color name="overlay_guide_border">#323645</color>
+    <color name="overlay_guide_primary">#8F6BFF</color>
+    <color name="overlay_guide_primary_pressed">#7C56F6</color>
+    <color name="overlay_guide_primary_soft">#338F6BFF</color>
+    <color name="overlay_guide_on_primary">#FFFFFF</color>
+    <color name="overlay_guide_ink">#F5F6FA</color>
+    <color name="overlay_guide_ink_secondary">#A6ADBF</color>
+    <color name="overlay_guide_track">#2A2E3D</color>
+    <color name="overlay_guide_warning_bg">#2A2112</color>
+    <color name="overlay_guide_warning_border">#7A5618</color>
+    <color name="overlay_guide_warning_ink">#FCD385</color>
+    <color name="overlay_guide_success_bg">#122921</color>
+    <color name="overlay_guide_success_border">#1E6A4F</color>
+    <color name="overlay_guide_success_ink">#6EE7B7</color>
 </resources>
