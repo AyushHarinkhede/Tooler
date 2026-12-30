@@ -365,4 +365,73 @@ void main() {
     await tester.pump();
     expect(guideCalls, equals(1));
   });
+
+  testWidgets(
+      'SettingsScreen always shows app version (v1.0.79 fallback and live OS override)',
+      (WidgetTester tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater'),
+      (_) async => null,
+    );
+
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+          onOpenCustomizeHome: () {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final scrollable = find.byType(Scrollable).first;
+    final footerFinder =
+        find.byKey(const ValueKey('settings_footer_version_text'));
+    await tester.scrollUntilVisible(footerFinder, 280, scrollable: scrollable);
+    await tester.ensureVisible(footerFinder);
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(find.text('Version 1.0.79 (Build 43018)'), findsOneWidget);
+    expect(find.text('v1.0.79'), findsOneWidget);
+
+    final aboutBtn = find.byKey(const ValueKey('settings_about_developer_btn'));
+    await tester.scrollUntilVisible(aboutBtn, -220, scrollable: scrollable);
+    await tester.ensureVisible(aboutBtn);
+    await tester.tap(aboutBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.text('v1.0.79 (43018) • Tooler Master Edition'),
+      findsOneWidget,
+    );
+
+    // Pop About Developer and verify live OS version overrides fallback reactively
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.tooler.tooler/app_updater'),
+      (call) async {
+        if (call.method == 'getCurrentVersionInfo') {
+          return {
+            'versionName': '1.0.79',
+            'versionCode': 43018,
+            'canInstallPackages': true,
+          };
+        }
+        return {'ok': true, 'currentVersionName': '1.0.80', 'currentVersionCode': 43019};
+      },
+    );
+    await AppUpdateService().checkForUpdate();
+    await tester.pump();
+    expect(find.text('Version 1.0.80 (Build 43019)'), findsOneWidget);
+    expect(find.text('v1.0.80'), findsOneWidget);
+  });
 }

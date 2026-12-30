@@ -70,7 +70,17 @@ class AppUpdateService extends ChangeNotifier {
   static const String _prefAutoDownloadWifiOnlyKey =
       'tooler_auto_download_wifi_only_v1';
 
+  /// Bundled display fallback matching pubspec.yaml (used strictly for UI
+  /// display before PackageManager responds or in offline/headless contexts;
+  /// update comparison logic always uses the live OS version fields).
+  static const String fallbackVersionName = '1.0.79';
+  static const int fallbackVersionCode = 43018;
+
   static const Map<int, String> _bundledReleaseNotes = {
+    43018:
+        'Added guided step-by-step Display over other apps setup (Android 13+ Restricted Settings walkthrough, English & Hindi copy, safe Settings intent fallbacks, live permission check, resume support, and Settings entry); removed Character Studio and added Finance Kit (offline GST, Loan EMI with yearly amortization, SIP/Step-Up SIP/FD/RD, Discount, and Split Bill calculators); and fixed app version display across Settings, About Developer, and Update App.',
+    43017:
+        'Fixed the Android Display over other apps permission guide for APK-installed apps: open Tooler App Info first to allow restricted settings, then return to Android\'s overlay permission page; clarified that Android controls this permission and alarms and timers work without it.',
     43016:
         'Matched Restart hold gauge and Battery widget to the 260-degree tick-marked SmoothRadialGauge with live UI-themed temperature inner arc; fixed BATTERY header truncation; added Currency Converter toggle to Number Clock widget; simplified 3-step Floating Window guide; themed Donate QR & PAY button, swapped ₹70/₹140 tiers without MOST LOVED badge, and linked GitHub Sponsors checkout; upgraded Step Counter to 24/7 background tracking with multi-sensor accelerometer/gyroscope anti-shake filtering; fixed updater compatibility for older builds (v1.0.70/v1.0.71) with clear signing-key reinstall guidance and automatic Update popup on Home; and refreshed README with transparent vector logos.',
     43015:
@@ -92,6 +102,8 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const Map<int, String> _bundledPublishedAt = {
+    43018: '31 Dec 2026, 02:19 AM IST',
+    43017: '29 Dec 2026, 12:05 PM IST',
     43016: '29 Dec 2026, 11:45 AM IST',
     43015: '28 Dec 2026, 03:50 PM IST',
     43014: '28 Dec 2026, 06:05 AM IST',
@@ -161,6 +173,12 @@ class AppUpdateService extends ChangeNotifier {
 
   String get currentVersionName => _currentVersionName;
   int get currentVersionCode => _currentVersionCode;
+  String get displayVersionName =>
+      _currentVersionName.isNotEmpty ? _currentVersionName : fallbackVersionName;
+  int get displayVersionCode =>
+      _currentVersionCode > 0 ? _currentVersionCode : fallbackVersionCode;
+  String get displayVersionLabel =>
+      'v$displayVersionName ($displayVersionCode)';
   String get remoteVersionName => _remoteVersionName;
   int get remoteVersionCode => _remoteVersionCode;
   String get releaseNotes =>

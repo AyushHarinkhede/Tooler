@@ -837,14 +837,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ),
                     ),
                     const SizedBox(height: 5),
-                    Text(
-                      _updateService.currentVersionName.isEmpty
-                          ? 'Tooler Master Edition'
-                          : 'v${_updateService.currentVersionName} • Tooler Master Edition',
-                      style: GoogleFonts.robotoMono(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: theme.primary,
+                    ListenableBuilder(
+                      listenable: _updateService,
+                      builder: (context, _) => Text(
+                        '${_updateService.displayVersionLabel} • Tooler Master Edition',
+                        key: const ValueKey('about_dev_version_text'),
+                        style: GoogleFonts.robotoMono(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.primary,
+                        ),
                       ),
                     ),
                   ],
@@ -962,6 +964,26 @@ class _SettingsScreenState extends State<SettingsScreen>
   Widget _buildUpdateAppCard(StationeryTheme theme) {
     return _buildSectionCard(
       title: 'Update App',
+      trailing: ListenableBuilder(
+        listenable: _updateService,
+        builder: (context, _) => Container(
+          key: const ValueKey('settings_update_version_badge'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: theme.lavenderCard,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: theme.border, width: 1),
+          ),
+          child: Text(
+            'v${_updateService.displayVersionName}',
+            style: GoogleFonts.jetBrainsMono(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: theme.primary,
+            ),
+          ),
+        ),
+      ),
       child: _buildUpdateActionRow(theme),
     );
   }
@@ -2053,6 +2075,23 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ),
 
+            const SizedBox(height: 8),
+
+            Center(
+              child: ListenableBuilder(
+                listenable: _updateService,
+                builder: (context, _) => Text(
+                  'Version ${_updateService.displayVersionName} (Build ${_updateService.displayVersionCode})',
+                  key: const ValueKey('settings_footer_version_text'),
+                  style: GoogleFonts.jetBrainsMono(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: theme.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+
             const SizedBox(height: 36),
           ],
         ),
@@ -2060,7 +2099,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  Widget _buildSectionCard({required String title, required Widget child}) {
+  Widget _buildSectionCard({
+    required String title,
+    Widget? trailing,
+    required Widget child,
+  }) {
     final theme = _currentTheme;
     return Container(
       padding: const EdgeInsets.all(18),
@@ -2072,14 +2115,24 @@ class _SettingsScreenState extends State<SettingsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: theme.text,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                    color: theme.text,
+                  ),
+                ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing,
+              ],
+            ],
           ),
           const SizedBox(height: 14),
           child,
