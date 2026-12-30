@@ -36,8 +36,10 @@ Thanks for helping improve Tooler! This guide explains how to set up the project
 3. Check your work before you commit:
    ```bash
    dart format lib test
-   flutter analyze
+   dart analyze lib test
    flutter test
+   # And on Android (use an ASCII path / subst T: on Windows if needed):
+   ./android/gradlew -p android :app:testDebugUnitTest
    ```
 4. Add or update tests in `test/` when you change behaviour.
 
@@ -60,7 +62,7 @@ docs(readme): add usage examples
 For pair-programming credit, include a `Co-authored-by:` trailer at the end of the commit message:
 
 ```text
-Co-authored-by: aakanksha-hr <aakanksha-hr@users.noreply.github.com>
+Co-authored-by: aakanksha-hr <284811274+aakanksha-hr@users.noreply.github.com>
 ```
 
 ## Pull requests
@@ -76,12 +78,12 @@ The in-app updater prefers **GitHub Releases** (`releases/latest` API + `update.
 
 1. Bump `version:` in `pubspec.yaml` (both the name and the build number), and add `tooler_published_<code>:` / `tooler_release_notes_<code>:` lines.
 2. Push to `main` — the [Build & Release APK](.github/workflows/release-apk.yml) workflow runs analysis, tests, builds the arm64 APK with `Tooler.apk.sha256` and `update.json`, and publishes a GitHub Release automatically.
-3. To keep the root `Tooler.apk` on `main` in sync locally as well:
+3. Only sync the root `Tooler.apk` on `main` from the **GitHub Release** artifact (so its signing certificate matches existing installs — never commit an APK signed with a different local keystore!):
    ```bash
-   flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons
-   cp build/app/outputs/flutter-apk/app-release.apk Tooler.apk
+   gh release download v1.0.79 --pattern "Tooler.apk*" --dir .
+   sha256sum -c Tooler.apk.sha256
    ```
-   Commit `pubspec.yaml` and `Tooler.apk` together, e.g. `chore(release): v1.0.74+43013`.
+   Commit with a Conventional Commit message, e.g. `chore(release): sync root Tooler.apk with v1.0.79+43018 GitHub Release`.
 
 > **Windows tip:** If your local folder path contains spaces or emoji characters (such as `Tooler✂️📏📎`), map an ASCII drive letter before running `flutter analyze` or `flutter build`:
 > ```powershell

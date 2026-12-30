@@ -14,7 +14,7 @@
   <br />
 
   [![Download APK](https://img.shields.io/badge/Download-Tooler.apk-10B981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/AyushHarinkhede/Tooler/releases/latest/download/Tooler.apk)
-  [![Version](https://img.shields.io/badge/version-v1.0.78-8B5CF6?style=for-the-badge)](pubspec.yaml)
+  [![Version](https://img.shields.io/badge/version-v1.0.79-8B5CF6?style=for-the-badge)](pubspec.yaml)
   [![Build & Release](https://github.com/AyushHarinkhede/Tooler/actions/workflows/release-apk.yml/badge.svg)](https://github.com/AyushHarinkhede/Tooler/actions/workflows/release-apk.yml)
   [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
   [![Kotlin](https://img.shields.io/badge/Kotlin-Native%20Engines-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](android/app/src/main/kotlin/com/tooler/tooler)
@@ -47,7 +47,7 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
 
 - **Zero Ads &amp; Zero Trackers:** Ships without advertising SDKs or behavioral analytics.
 - **Local-First &amp; Private:** Notes, counters, calculation history, tasks, and encrypted vault items stay strictly on-device, with local AES-256-GCM `.tooler` encrypted backup &amp; restore and per-install HMAC-SHA256 tamper protection.
-- **46 Native Kotlin Hardware Engines:** Power ConsumerIR &amp; USB OTG IR blasters, Wi-Fi/Bluetooth appliance control, NFC memory inspection, on-device OCR, Camera2 color sampling, PowerProfile/sysfs battery telemetry, 5G radio metrics, 24/7 anti-shake Step Counter fusion, MediaStore Downloads export, Quick Settings tiles, and 8 Android home screen widgets.
+- **48 Native Kotlin Hardware Engines:** Power ConsumerIR &amp; USB OTG IR blasters, Wi-Fi/Bluetooth appliance control, NFC memory inspection, on-device OCR, Camera2 color sampling, PowerProfile/sysfs battery telemetry, 5G radio metrics, 24/7 anti-shake Step Counter fusion, guided Android 13+ overlay permission setup, MediaStore Downloads export, Quick Settings tiles, and 8 Android home screen widgets.
 - **Resilient Background Engine:** Timers, stopwatches, alarms, reminders, and continuous Step Counter tracking stay synchronized across app kills via wall-clock epochs, foreground health services, and local notifications.
 - **Tactile Stationery Experience:** Unified 5-step welcome onboarding, spring tap bounce, subtle click audio &amp; haptics, 260° radial gauges (`SmoothRadialGauge`), UI-matched hardware mouse pointers, and an auto-popup in-app updater backed by GitHub Releases.
 
@@ -57,9 +57,9 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
 
 | Category | Tools &amp; Capabilities |
 |:---|:---|
-| **Math, Numbers &amp; Reference** | **Calculator** (Basic, Scientific, Programmer `BIN`/`OCT`/`DEC`/`HEX` + bitwise ops, interactive floating PiP window w/ simplified 3-step Android 15+ Restricted Settings setup guide, hold `C` for live digital clock, physical keyboard shortcuts) • **Age Calculator** (exact breakdown, direct age stepper, generation &amp; legal milestones) • **Number** (Indian &amp; International words, Roman w/ vinculum, Binary/Oct/Hex/Base36, prime factors, Hindi Devanagari, Morse, tally marks) • **Table** (Multiplication 1–1,00,000, Interactive 118-element Periodic Table w/ s/p/d/f blocks &amp; Bohr shells, Roman, Binary, Greek, Logic Gates &amp; Science constants) |
+| **Math, Numbers &amp; Reference** | **Calculator** (Basic, Scientific, Programmer `BIN`/`OCT`/`DEC`/`HEX` + bitwise ops, interactive floating PiP window w/ guided Android 13+ Restricted Settings setup screen in English &amp; Hindi, hold `C` for live digital clock, physical keyboard shortcuts) • **Finance Kit** (offline GST w/ CGST/SGST/IGST, Loan EMI + yearly amortization schedule, SIP/Step-Up SIP/FD/RD w/ donut charts, stacked Discount &amp; Split Bill w/ tip &amp; round-up, `₹`/`$`/`€`/`£` formatting) • **Age Calculator** (exact breakdown, direct age stepper, generation &amp; legal milestones) • **Number** (Indian &amp; International words, Roman w/ vinculum, Binary/Oct/Hex/Base36, prime factors, Hindi Devanagari, Morse, tally marks) • **Table** (Multiplication 1–1,00,000, Interactive 118-element Periodic Table w/ s/p/d/f blocks &amp; Bohr shells, Roman, Binary, Greek, Logic Gates &amp; Science constants) |
 | **Measure &amp; Convert** | **Sizer &amp; Caliper** (1:1 Ring Sizer, Bangle Sizer, Watch Strap Caliper, fullscreen scrollable Edge Ruler w/ pin markers, Screen DPI &amp; Aspect Ratio checker) • **Unit Converters** (Length, Mass, Temperature, Area, Volume, Speed, Digital Storage &amp; more) • **Currency Converter** (30+ currencies w/ live forex sync, remembered pair synced to Home &amp; Clock widget, SVG symbols) • **Compass** (magnetic azimuth dial + dual-axis pitch/roll Spirit Level) |
-| **Time &amp; Productivity** | **Clock** (World Clock carousel, adaptive horology sweep/quartz hand, Alarms w/ Math/Shake/Memory/Slide wake missions, Sleep Cycle &amp; Power Naps) • **Stopwatch** (millisecond precision &amp; split lap analytics) • **Timer** (presets, custom duration &amp; continuous repeating ring across restarts) • **Calendar** (month swipe, red Sundays, international days, synced reminders) • **Tasks &amp; Notes** (w/ Text Diff &amp; Line Deduplicator) • **Tally Counters** • **Password Generator** (CSPRNG entropy meter) • **Character Studio** (2D stationery vector mascots + copyable SVG) |
+| **Time &amp; Productivity** | **Clock** (World Clock carousel, adaptive horology sweep/quartz hand, Alarms w/ Math/Shake/Memory/Slide wake missions, Sleep Cycle &amp; Power Naps) • **Stopwatch** (millisecond precision &amp; split lap analytics) • **Timer** (presets, custom duration &amp; continuous repeating ring across restarts) • **Calendar** (month swipe, red Sundays, international days, synced reminders) • **Tasks &amp; Notes** (w/ Text Diff &amp; Line Deduplicator) • **Tally Counters** • **Password Generator** (CSPRNG entropy meter) |
 | **8 Home Screen Widgets** | **Quick Bar** (4×1) • **Tool Shortcut** (1×1) • **Tally Counter** (2×2) • **Step Counter** (3×2) • **Weather** (3×2) • **Clock** (edge-to-edge resizable Circular Dial w/ Ticks/Dots/123/Roman I–XII, Day/Date windows &amp; Sun/Moon phase, plus Number Clock w/ toggleable Currency Converter bar) • **Tasks &amp; Notes** • **Battery** (2×2, 260° tick-marked dual-arc gauge: Battery % outer arc + UI-themed Temperature inner arc, unshared `BATTERY` header, optional Charging badge) — rendered as sharp high-res lossless PNGs with per-widget App/Device theme toggles and locked ratios or Free Size |
 | **Hardware &amp; Connectivity** | **IR Remote** (onboard `ConsumerIrManager`, USB OTG IR dongles, Wi-Fi LAN SSDP/mDNS/HTTP &amp; Bluetooth HID/SPP/BLE control, 55+ brands w/ SVG brand logos, Cloud IRDB &amp; Flipper-IRDB sync, `.ir`/Pronto/Hex importer) • **NFC Reader** (ISO 14443-A/B, NDEF write/clone, raw memory HEX, APDU, automations) • **QR Scan &amp; Studio** (Camera2 + ZXing scanner, API lookup, generator &amp; custom 4K PNG studio) • **Speed Test** (180° gauge, multi-CDN Ping/Jitter/DL/UL, Wi-Fi band/channel, 5G NR SA/NSA telemetry, Force 5G shortcut, Subnet/CIDR &amp; IPv4/IPv6 Calculator) • **Power** (hardware-arbitrated battery capacity across PowerProfile/sysfs/ChargeCounter/2S packs, live wattage/amperes/voltage, VBUS cable segments, thermal ring) • **Device Test** (Speaker/Earpiece, Screen/Dead-pixel/Touch/Refresh Hz, Flash/Camera/Biometrics, DPI/Aspect, Wi-Fi/BT Signal Meter &amp; Full Sensor Audit) |
 | **Privacy, Safety &amp; Utility** | **Secure Folder** (Hardware Keystore AES-256-GCM vault for photos, videos, audio, docs, secret notes &amp; APKs; Scramble/Ultra-Scramble PIN + BiometricPrompt; `FLAG_SECURE` shield; Exif stripper; shake/auto-lock) • **Security &amp; Data Shield** (kernel/SELinux/root/permission audit, phantom zero-byte &amp; cache purge, active RAM optimizer, per-install HMAC-SHA256 tamper protection across 10 stores, encrypted `.tooler` backup/restore w/ background isolate crypto, passphrase strength meter &amp; Replace/Merge mode) • **Browser** (AdBlock filter lists, Incognito purge, WebView `ProxyController` relay, DOM/HLS media downloader) • **SOS** (260° hold-to-siren gauge, Morse/torch flash, local emergency &amp; Cyber Cell directory, auto `.txt` location export) • **Clone** (scheduled Fake Call &amp; Fake Message notifications) |
@@ -73,9 +73,9 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
 
 | Property | Value |
 |:---|:---|
-| **Current version** | `v1.0.78` (`build 43017`) |
-| **Architecture** | Flutter UI (`41` screens, `40` 3D/custom widgets) + `27` Dart services + `46` native Kotlin modules |
-| **Automated tests** | `31` Flutter test suites + `3` Kotlin JVM unit test suites |
+| **Current version** | `v1.0.79` (`build 43018`) |
+| **Architecture** | Flutter UI (`41` screens, `40` 3D/custom widgets) + `27` Dart services + `48` native Kotlin modules |
+| **Automated tests** | `32` Flutter test suites + `4` Kotlin JVM unit test suites (`30` tests) |
 | **Distribution** | Ready-to-install arm64 APK via GitHub Releases or build from source |
 | **Privacy** | No ads, analytics SDKs, forced sign-in, or cloud vault sync |
 | **License** | MIT licensed with issue/PR templates and contribution guide |
@@ -93,7 +93,7 @@ Most phones end up cluttered with a dozen single-purpose utility apps filled wit
    ```
 3. Open the downloaded `.apk`, allow **Install unknown apps** for your browser or file manager when prompted, tap **Install**, and launch **Tooler**.
 
-> **Upgrading from older builds (`v1.0.70` / `v1.0.71` / `v1.0.72`):** Releases prior to `v1.0.73+43012` were built before permanent CI release-keystore signing was enforced (fixed in `9e1f6c8`). Android strictly blocks in-place upgrades across different signing certificates, so deleting old `.apk` files will not resolve it. To move from those older builds to `v1.0.73+` / `v1.0.78+`, export an encrypted `.tooler` backup under **Security &amp; Data Shield**, uninstall the old app once, and install the latest `Tooler.apk` from **[GitHub Releases](https://github.com/AyushHarinkhede/Tooler/releases)** (or from `Downloads/`). Every build from `v1.0.73+` onward updates cleanly in-place!
+> **Upgrading from older builds (`v1.0.70` / `v1.0.71` / `v1.0.72`):** Releases prior to `v1.0.73+43012` were built before permanent CI release-keystore signing was enforced (fixed in `9e1f6c8`). Android strictly blocks in-place upgrades across different signing certificates, so deleting old `.apk` files will not resolve it. To move from those older builds to `v1.0.73+` / `v1.0.79+`, export an encrypted `.tooler` backup under **Security &amp; Data Shield**, uninstall the old app once, and install the latest `Tooler.apk` from **[GitHub Releases](https://github.com/AyushHarinkhede/Tooler/releases)** (or from `Downloads/`). Every build from `v1.0.73+` onward updates cleanly in-place!
 
 Once installed, Tooler automatically pops up the **Update App** hover sheet on the Home screen whenever a newer release is available, and also lets you check or export updates anytime via **Settings → Update App**.
 
@@ -166,12 +166,13 @@ lib/
 ├── screens/                 # 41 tool, viewer, onboarding & widget popup screens
 ├── services/                # 27 platform channel bridges, storage, sensors, notifications, updater
 ├── theme/                   # 2 theme modules (3 modes, 19 accents, Material You)
-├── utils/                   # 8 pure-Dart math, layout & keyboard helpers
+├── utils/                   # 9 pure-Dart math, finance, layout & keyboard helpers
 └── widgets_3d/              # 40 custom widgets: ToolerHoverSheet, SmoothRadialGauge, QR, vault art & SVGs
 android/
-└── app/src/main/kotlin/com/tooler/tooler/   # 46 native Kotlin modules
-    ├── MainActivity.kt               # Channel wiring, sponsor app routing & permission dispatch
-    ├── ToolerAppUpdater.kt           # GitHub self-updater, cert check, semver compare & MediaStore export
+└── app/src/main/kotlin/com/tooler/tooler/   # 48 native Kotlin modules
+    ├── MainActivity.kt               # Channel wiring, sponsor app routing, overlay guide & permissions
+    ├── OverlayPermissionGuideActivity.kt # Native guided Display over other apps setup (EN & HI XML)
+    ├── ToolerAppUpdater.kt           # GitHub self-updater, stale-APK guard, cert check & MediaStore export
     ├── ToolerStepFilterEngine.kt     # Multi-sensor accelerometer + gyroscope anti-shake step fusion
     ├── ToolerStepService.kt          # 24/7 foreground health step tracker & power-adaptive sensor loop
     ├── ToolerSecureVaultEngine.kt    # Hardware Keystore AES-256-GCM vault & biometrics
@@ -182,7 +183,7 @@ docs/
 ├── ARCHITECTURE.md
 ├── FAQ.md
 └── assets/                  # Transparent vector Tooler logos & README icons (excluded from APK bundle)
-test/                        # 31 Flutter test suites (+ 3 Kotlin JVM unit test suites in android/)
+test/                        # 32 Flutter test suites (+ 4 Kotlin JVM unit test suites in android/)
 ```
 
 ---
@@ -229,8 +230,8 @@ Explore **[CONTRIBUTING.md](CONTRIBUTING.md)**, **[Architecture](docs/ARCHITECTU
 
 ## <img src="docs/assets/icons/users.svg" width="20" height="20" align="absmiddle" alt="" /> Author &amp; Credits
 
-- **Primary Author &amp; Maintainer:** **Aayush Harinkhede** ([@AyushHarinkhede](https://github.com/AyushHarinkhede))
-- **Co-Author / Collaborator:** [@aakanksha-hr](https://github.com/aakanksha-hr) (attributed via `Co-authored-by: aakanksha-hr <aakanshaharinkhede6@gmail.com>`)
+- **Primary Author &amp; Maintainer:** **Ayush Harinkhede** ([@AyushHarinkhede](https://github.com/AyushHarinkhede))
+- **Co-Author / Collaborator:** [@aakanksha-hr](https://github.com/aakanksha-hr) (attributed via `Co-authored-by: aakanksha-hr <284811274+aakanksha-hr@users.noreply.github.com>`)
 - **Support &amp; Sponsorship:** [Sponsor on GitHub](https://github.com/sponsors/AyushHarinkhede/sponsorships?preview=false&frequency=one-time&amount=1) or donate directly inside **Settings → Donate**.
 - **In-App Feedback:** Available under **Settings → Developer &amp; Support → Send Feedback**.
 
