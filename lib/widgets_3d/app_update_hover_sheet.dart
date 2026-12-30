@@ -186,9 +186,7 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                     : 0.0;
 
         final int displayPercent = (rawProgress * 100.0).round().clamp(0, 100);
-        final String versionLabel = _service.currentVersionName.isNotEmpty
-            ? 'v${_service.currentVersionName}'
-            : 'Installed';
+        final String versionLabel = 'v${_service.displayVersionName}';
         final String bytesProgress = _service.formatBytesProgress();
         final String totalApkSize = _service.formatTotalApkSize();
         final bool showingVersionFallback = bytesProgress.isEmpty &&
@@ -339,13 +337,38 @@ class _AppUpdateHoverModalState extends State<AppUpdateHoverModal>
                                   border: Border.all(color: theme.border),
                                 ),
                                 child: Text(
-                                  'v${_service.currentVersionName} → v${_service.remoteVersionName}',
+                                  'v${_service.displayVersionName} → v${_service.remoteVersionName}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.jetBrainsMono(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w700,
                                     color: accentColor,
+                                  ),
+                                ),
+                              ),
+                            ] else ...[
+                              const SizedBox(height: 5),
+                              Container(
+                                key: const ValueKey<String>(
+                                    'update_gauge_installed_version'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.cardBg,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: theme.border),
+                                ),
+                                child: Text(
+                                  'v${_service.displayVersionName} (${_service.displayVersionCode})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.jetBrainsMono(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: theme.textSecondary,
                                   ),
                                 ),
                               ),
