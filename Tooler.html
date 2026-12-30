@@ -1,10 +1,10 @@
-<!DOCTYPE html> 
+<!DOCTYPE html>
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tooler v1.0.40 • All-in-One 21-Tool Utility Kit, FM Radio, Private Browser & 11-Game Arcade</title>
-  <meta name="description" content="Download Tooler v1.0.40 for Android (.apk) and Apple (.iml / PWA). Complete 21-tool stationery utility suite with Retro FM & 3D Globe Radio, 3-API AdBlock + Live Proxy VPN Browser, 3D Hardware Security Scanner, Step Counter & Live Trajectory Map, Noise Meter & 11-game Arcade.">
+  <title>Tooler v1.0.79 • 34 Everyday Tools, 8 Home Widgets &amp; 14-Game Arcade</title>
+  <meta name="description" content="Download Tooler v1.0.79 (Build 43018) for Android 7.0+ (arm64-v8a). Ad-free, offline-first utility suite with 34 tools, 14 arcade &amp; board games, 8 Android home screen widgets, Finance Kit, AES-256 Secure Folder, IR Remote, NFC, QR Studio, OCR Scanner, Camera2 Color Picker, 24/7 Step Counter, FM Radio &amp; 3D Globe, and AdBlock Browser.">
   <link rel="icon" type="image/png" href="assets/images/app_logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,14 +21,14 @@
       --primary-bubble: #DDD6FE;
       --primary-glow: rgba(148, 104, 232, 0.22);
 
-      --mint: #2ED573;
-      --mint-light: rgba(46, 213, 115, 0.15);
-      --rose: #FF4757;
-      --rose-light: rgba(255, 71, 87, 0.15);
-      --sky: #1E90FF;
-      --sky-light: rgba(30, 144, 255, 0.15);
-      --amber: #FFA502;
-      --amber-light: rgba(255, 165, 2, 0.15);
+      --mint: #16A34A;
+      --mint-light: rgba(22, 163, 74, 0.13);
+      --rose: #EF4444;
+      --rose-light: rgba(239, 68, 68, 0.13);
+      --sky: #0EA5E9;
+      --sky-light: rgba(14, 165, 233, 0.14);
+      --amber: #F59E0B;
+      --amber-light: rgba(245, 158, 11, 0.14);
 
       --bg: #F8F7FC;
       --card-bg: #FFFFFF;
@@ -38,7 +38,7 @@
       --border-focus: #C4B5FD;
       --text: #1E2235;
       --text-muted: #71717A;
-      --text-subtle: #A1A1AA;
+      --text-subtle: #8C8C97;
 
       --phone-body: #1E2235;
       --phone-bezel: #2E334D;
@@ -61,10 +61,10 @@
       --primary-bubble: #3B2568;
       --primary-glow: rgba(168, 85, 247, 0.28);
 
-      --mint: #2ED573;
-      --mint-light: rgba(46, 213, 115, 0.20);
-      --rose: #FF4757;
-      --rose-light: rgba(255, 71, 87, 0.20);
+      --mint: #22C55E;
+      --mint-light: rgba(34, 197, 94, 0.18);
+      --rose: #F87171;
+      --rose-light: rgba(248, 113, 113, 0.18);
       --sky: #38BDF8;
       --sky-light: rgba(56, 189, 248, 0.20);
       --amber: #FBBF24;
@@ -78,7 +78,7 @@
       --border-focus: #581C87;
       --text: #F4F4F5;
       --text-muted: #A1A1AA;
-      --text-subtle: #71717A;
+      --text-subtle: #7A7A86;
 
       --phone-body: #09090B;
       --phone-bezel: #1F1F24;
@@ -115,7 +115,7 @@
     }
 
     /* =========================================================================
-       1. CLEAN TOP NAVBAR: ONLY TOOLER LOGO + THEME TOGGLE
+       1. CLEAN TOP NAVBAR: TOOLER LOGO + QUICK LINKS + THEME TOGGLE
        ========================================================================= */
     header.clean-navbar {
       position: sticky;
@@ -137,6 +137,7 @@
       align-items: center;
       justify-content: space-between;
       height: 68px;
+      gap: 12px;
     }
 
     .brand-btn {
@@ -156,6 +157,30 @@
       height: 38px;
       width: auto;
       display: block;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-ver-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-light);
+      border: 1px solid var(--primary-bubble);
+      padding: 5px 10px;
+      border-radius: 999px;
+      text-decoration: none;
+      transition: var(--transition);
+    }
+
+    .nav-ver-pill:hover {
+      border-color: var(--primary);
+      transform: translateY(-1px);
     }
 
     .theme-toggle-btn {
@@ -245,25 +270,29 @@
       font-weight: 800;
       color: var(--mint);
       background: var(--mint-light);
-      padding: 3px 9px;
+      padding: 3px 10px;
       border-radius: 999px;
-      margin-top: 4px;
+      margin-top: 5px;
     }
 
     .hero-desc {
-      font-size: 15px;
+      font-size: 14.5px;
       color: var(--text-muted);
-      line-height: 1.55;
+      line-height: 1.6;
       margin-bottom: 20px;
-      max-width: 580px;
+      max-width: 610px;
+    }
+
+    .hero-desc strong {
+      color: var(--text);
     }
 
     /* Meta stats bar */
     .meta-metrics-row {
       display: flex;
       align-items: center;
-      gap: 18px;
-      margin-bottom: 22px;
+      gap: 16px;
+      margin-bottom: 20px;
       flex-wrap: wrap;
     }
 
@@ -273,18 +302,18 @@
     }
 
     .metric-val {
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 800;
       color: var(--text);
       font-family: 'JetBrains Mono', monospace;
     }
 
     .metric-lbl {
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--text-subtle);
-      font-weight: 600;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.45px;
     }
 
     .metric-sep {
@@ -297,16 +326,17 @@
     .version-selector-wrap {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 6px;
       background: var(--card-subtle);
       padding: 4px;
       border-radius: 999px;
       border: 1.2px solid var(--border);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
 
     .version-pill-btn {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       padding: 6px 14px;
       border-radius: 999px;
@@ -327,8 +357,8 @@
     .download-btns-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
-      margin-bottom: 16px;
+      gap: 12px;
+      margin-bottom: 14px;
     }
 
     .btn-action-primary {
@@ -338,7 +368,7 @@
       background: var(--primary);
       color: #FFFFFF;
       text-decoration: none;
-      padding: 14px 22px;
+      padding: 13px 21px;
       border-radius: var(--radius-md);
       font-weight: 800;
       cursor: pointer;
@@ -364,7 +394,7 @@
       background: var(--card-subtle);
       color: var(--text);
       text-decoration: none;
-      padding: 14px 22px;
+      padding: 13px 20px;
       border-radius: var(--radius-md);
       font-weight: 700;
       cursor: pointer;
@@ -396,7 +426,7 @@
     }
 
     .btn-sub-lbl {
-      font-size: 10px;
+      font-size: 9.5px;
       text-transform: uppercase;
       letter-spacing: 0.6px;
       opacity: 0.85;
@@ -404,16 +434,16 @@
     }
 
     .btn-main-lbl {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
     }
 
-    /* Live Quota & Attempt Trackers (1/25, 7/10) */
+    /* Live Quota & Attempt Trackers */
     .quota-trackers-row {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .quota-chip {
@@ -423,8 +453,8 @@
       background: var(--card-subtle);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 6px 12px;
-      font-size: 12px;
+      padding: 6px 11px;
+      font-size: 11.5px;
       font-family: 'JetBrains Mono', monospace;
       color: var(--text);
       font-weight: 600;
@@ -457,6 +487,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
       margin-bottom: 8px;
       font-size: 12px;
     }
@@ -475,7 +507,7 @@
     }
 
     .status-text-live {
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--text-muted);
       font-weight: 600;
     }
@@ -504,6 +536,40 @@
       font-size: 11px;
       font-family: 'JetBrains Mono', monospace;
       color: var(--text-subtle);
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sha-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 10.5px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-muted);
+      flex-wrap: wrap;
+    }
+
+    .sha-copy-btn {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--primary);
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .sha-copy-btn:hover {
+      border-color: var(--primary);
+      background: var(--primary-light);
     }
 
     /* Installation Safety & Compatibility Tip */
@@ -512,27 +578,27 @@
       align-items: flex-start;
       gap: 10px;
       background: var(--amber-light);
-      border: 1px solid rgba(255, 165, 2, 0.35);
+      border: 1px solid rgba(245, 158, 11, 0.35);
       border-radius: var(--radius-sm);
       padding: 10px 14px;
       margin-top: 10px;
-      font-size: 12px;
-      line-height: 1.5;
+      font-size: 11.8px;
+      line-height: 1.55;
       color: var(--text);
     }
 
     .install-tip-icon {
-      color: #E67E22;
+      color: #D97706;
       flex-shrink: 0;
-      margin-top: 1px;
+      margin-top: 2px;
     }
 
     .install-tip-content strong {
-      color: #D35400;
+      color: #B45309;
     }
 
     [data-theme="dark"] .install-tip-content strong {
-      color: #F39C12;
+      color: #FBBF24;
     }
 
     /* Hero Mascot Display Box */
@@ -576,10 +642,24 @@
       font-weight: 700;
     }
 
+    .mascot-pub-chip {
+      margin-top: 10px;
+      font-size: 10.5px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-muted);
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
     /* =========================================================================
-       3. LIVE APP APPEARANCE MOCKUPS (Exact match to real Tooler screens)
+       3. LIVE APP APPEARANCE MOCKUPS (Exact match to real Tooler v1.0.79)
        ========================================================================= */
-    .mockups-section {
+    .mockups-section,
+    .release-section,
+    .characters-section,
+    .tools-section {
       padding: 30px 0;
     }
 
@@ -611,7 +691,7 @@
     .section-desc {
       font-size: 14px;
       color: var(--text-muted);
-      max-width: 540px;
+      max-width: 600px;
       margin: 4px auto 0;
     }
 
@@ -619,7 +699,7 @@
     .screen-tabs-bar {
       display: flex;
       justify-content: center;
-      gap: 10px;
+      gap: 9px;
       flex-wrap: wrap;
       margin-bottom: 24px;
     }
@@ -627,12 +707,12 @@
     .screen-tab-btn {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       background: var(--card-bg);
       border: 1.4px solid var(--border);
       border-radius: 999px;
-      padding: 8px 18px;
-      font-size: 13px;
+      padding: 8px 15px;
+      font-size: 12.5px;
       font-weight: 700;
       color: var(--text-muted);
       cursor: pointer;
@@ -656,6 +736,7 @@
 
     .smartphone-bezel {
       width: 360px;
+      max-width: 100%;
       height: 720px;
       background: var(--phone-body);
       border-radius: 46px;
@@ -679,7 +760,6 @@
       display: none;
     }
 
-    /* Notch */
     .screen-notch {
       width: 120px;
       height: 22px;
@@ -704,7 +784,6 @@
       border: 1.5px solid #23283E;
     }
 
-    /* Real Screen 1: Home Screen Contents */
     .phone-inner-content {
       padding: 10px 14px 24px;
     }
@@ -720,8 +799,34 @@
       background: var(--card-subtle);
       border: 1.2px solid var(--border);
       border-radius: 20px;
-      padding: 14px;
+      padding: 13px;
       margin-bottom: 12px;
+    }
+
+    .home-clock-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: var(--card-bg);
+      border: 1.2px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 10px;
+    }
+
+    .home-clock-chip {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: var(--card-subtle);
+      padding: 3px 6px;
+      border-radius: 7px;
+      font-size: 9.5px;
     }
 
     .phone-search-input {
@@ -737,12 +842,11 @@
       margin-top: 10px;
     }
 
-    /* Real 2x2 Grid in Mockup */
     .mock-2x2-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
     .mock-quick-card {
@@ -753,49 +857,22 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
       color: var(--text);
     }
 
-    .mock-quick-card.all-tools {
+    .mock-quick-card.accent-card {
       background: var(--primary-light);
       border-color: var(--primary-bubble);
       color: var(--primary);
     }
 
-    /* Slide Categories in Mockup */
-    .mock-cats-row {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-      margin-bottom: 12px;
-    }
-
-    .mock-cat-pill {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: var(--card-bg);
-      border: 1.2px solid var(--border);
-      color: var(--text-muted);
-      white-space: nowrap;
-    }
-
-    .mock-cat-pill.active {
-      background: var(--primary-light);
-      border-color: var(--primary);
-      color: var(--primary);
-    }
-
-    /* Tool item row in mockup */
     .mock-tool-item {
       background: var(--card-bg);
       border: 1.2px solid var(--border);
       border-radius: 16px;
-      padding: 10px 12px;
+      padding: 9px 11px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -809,35 +886,36 @@
     }
 
     .mock-tool-text h5 {
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 700;
       color: var(--text);
     }
 
     .mock-tool-text p {
-      font-size: 10px;
+      font-size: 9.8px;
       color: var(--text-muted);
     }
 
     .mock-fav-icon {
-      width: 28px;
-      height: 28px;
+      width: 26px;
+      height: 26px;
       border-radius: 50%;
       background: var(--primary-light);
-      border: 1px solid var(--primary);
+      border: 1px solid var(--primary-bubble);
       display: flex;
       align-items: center;
       justify-content: center;
       color: var(--primary);
+      font-size: 10px;
+      font-weight: 800;
     }
 
-    /* Screen 2: Calendar Specifics */
     .calendar-mock-grid {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
       gap: 4px;
       text-align: center;
-      margin-top: 10px;
+      margin-top: 8px;
     }
 
     .cal-cell {
@@ -864,7 +942,6 @@
       color: #FFFFFF !important;
     }
 
-    /* Screen 3: Focus Timer Specifics */
     .timer-ring-mock {
       width: 170px;
       height: 170px;
@@ -875,7 +952,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 4px 20px rgba(46, 213, 115, 0.25);
+      box-shadow: 0 4px 20px rgba(22, 163, 74, 0.25);
     }
 
     .timer-digits {
@@ -886,12 +963,127 @@
     }
 
     /* =========================================================================
-       4. SWIPEABLE 2D VECTOR CHARACTER GALLERY (Side-by-side Horizontal Swipe)
+       4. WHAT'S NEW (v1.0.79) & ARCHITECTURE AT A GLANCE
        ========================================================================= */
-    .characters-section {
-      padding: 30px 0;
+    .release-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 18px;
     }
 
+    @media (max-width: 860px) {
+      .release-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .info-card {
+      background: var(--card-bg);
+      border: 1.4px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px 24px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .info-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .info-card-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--text);
+    }
+
+    .info-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--primary);
+      background: var(--primary-light);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .release-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .release-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .release-list li strong {
+      color: var(--text);
+    }
+
+    .release-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+
+    .arch-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .arch-stat-box {
+      background: var(--card-subtle);
+      border: 1.2px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .arch-stat-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--primary);
+      line-height: 1.2;
+    }
+
+    .arch-stat-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .release-note-history {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .release-note-history span {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* =========================================================================
+       5. SWIPEABLE 2D VECTOR CHARACTER GALLERY (19 Authentic SVGs)
+       ========================================================================= */
     .swipe-gallery-wrap {
       display: flex;
       gap: 16px;
@@ -912,12 +1104,12 @@
     }
 
     .vector-card-swipe {
-      flex: 0 0 280px;
+      flex: 0 0 265px;
       scroll-snap-align: start;
       background: var(--card-bg);
       border: 1.4px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 16px;
+      padding: 15px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -933,7 +1125,7 @@
 
     .vector-artwork-stage {
       width: 100%;
-      height: 200px;
+      height: 190px;
       background: var(--card-subtle);
       border-radius: var(--radius-md);
       display: flex;
@@ -950,15 +1142,15 @@
     }
 
     .vector-title {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
       color: var(--text);
-      margin-top: 12px;
+      margin-top: 11px;
       text-align: center;
     }
 
     .vector-tag {
-      font-size: 11px;
+      font-size: 10.5px;
       color: var(--primary);
       font-weight: 700;
       background: var(--primary-light);
@@ -968,15 +1160,43 @@
     }
 
     /* =========================================================================
-       5. COMPACT 16 TOOLS FEATURE GRID (SVG Icons Only, Zero Emojis)
+       6. ALL 34 BUILT-IN TOOLS GRID (Pure Vector SVGs + Category Filter)
        ========================================================================= */
-    .tools-section {
-      padding: 30px 0;
+    .tool-filter-bar {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .tool-filter-btn {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1.3px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .tool-filter-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .tool-filter-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #FFFFFF;
+      box-shadow: 0 3px 10px var(--primary-glow);
     }
 
     .tools-compact-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
       gap: 12px;
     }
 
@@ -1013,15 +1233,35 @@
 
     .tool-info-text {
       overflow: hidden;
+      flex: 1;
+    }
+
+    .tool-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
     }
 
     .tool-name-clean {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .tool-new-pill {
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--mint-light);
+      color: var(--mint);
+      flex-shrink: 0;
     }
 
     .tool-sub-clean {
@@ -1030,10 +1270,11 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      margin-top: 1px;
     }
 
     /* =========================================================================
-       6. APPLE / IOS MODAL
+       7. MODAL & FOOTER
        ========================================================================= */
     .modal-overlay {
       position: fixed;
@@ -1075,21 +1316,39 @@
       font-size: 16px;
     }
 
-    /* Footer */
     footer.app-footer {
       border-top: 1px solid var(--border);
-      padding: 28px 0;
+      padding: 28px 0 34px;
       margin-top: 40px;
       text-align: center;
       font-size: 13px;
       color: var(--text-muted);
+    }
+
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .footer-links a {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      text-decoration: underline;
     }
   </style>
 </head>
 <body>
 
   <!-- =========================================================================
-       CLEAN NAVBAR: ONLY TOOLER WORD/LOGO + DARK/LIGHT THEME TOGGLE
+       CLEAN NAVBAR: TOOLER WORD/LOGO + VERSION PILL + THEME TOGGLE
        ========================================================================= -->
   <header class="clean-navbar">
     <div class="container nav-inner">
@@ -1116,12 +1375,14 @@
         </svg>
       </a>
 
-      <!-- Theme Switcher Button -->
-      <button class="theme-toggle-btn" id="theme-btn" title="Toggle Dark/Light Mode" aria-label="Toggle Theme">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>
-        </svg>
-      </button>
+      <div class="nav-right">
+        <a href="#whats-new" class="nav-ver-pill">v1.0.79 · 43018</a>
+        <button class="theme-toggle-btn" id="theme-btn" title="Toggle Dark/Light Mode" aria-label="Toggle Theme">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -1131,7 +1392,7 @@
   <main class="container hero-wrap" id="top">
     <div class="hero-card">
       <div class="hero-grid">
-        
+
         <!-- Left: App Details, Version Selector & Download Buttons -->
         <div>
           <div class="app-brand-row">
@@ -1140,45 +1401,50 @@
               <h1>Tooler</h1>
               <div class="verified-pill">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-                Verified • Google Play Protect & Apple PWA Safe
+                Ad-Free • Offline-First • MIT Open Source
               </div>
             </div>
           </div>
 
           <p class="hero-desc">
-            The flagship tactile utility suite &amp; arcade — now with <strong>20 built-in tools</strong>, full edge-to-edge display, elastic hover sheets, live animated mascot logo, <strong>Retro FM &amp; 3D Globe Radio</strong>, <strong>3-API AdBlock + Live Proxy VPN + Real Incognito Browser</strong>, <strong>3D Holographic Hardware Security Scanner</strong>, <strong>Noise Meter &amp; Multi-App Call Recorder</strong>, and an <strong>11-Game Arcade + 3-in-1 Brain Lab</strong>.
+            <strong>34 everyday tools &amp; 14 arcade/board games</strong> in one ad-free, local-first Android utility suite — powered by <strong>48 native Kotlin hardware engines</strong> and <strong>8 high-res home screen widgets</strong>. Now featuring <strong>Finance Kit</strong> (GST, EMI, SIP/FD/RD, Discount &amp; Split Bill), guided <strong>Android 13+ Floating Calculator</strong> setup, <strong>AES-256-GCM Secure Folder</strong>, <strong>OCR Scanner</strong>, <strong>Camera2 Color Picker</strong>, <strong>IR Remote</strong>, <strong>NFC Reader</strong>, <strong>QR Studio</strong>, <strong>24/7 anti-shake Step Counter</strong>, and <strong>FM Radio &amp; 3D Globe</strong>.
           </p>
 
           <!-- Metrics Row -->
           <div class="meta-metrics-row">
-            <div class="metric-pill">
-              <span class="metric-val">48.1 MB</span>
-              <span class="metric-lbl">Release Size</span>
+            <div class="metric-pill" title="30,861,839 bytes (29.4 MiB)">
+              <span class="metric-val">30.9 MB</span>
+              <span class="metric-lbl">arm64 APK Size</span>
             </div>
             <div class="metric-sep"></div>
             <div class="metric-pill">
-              <span class="metric-val">v1.0.40</span>
-              <span class="metric-lbl">Latest Build</span>
+              <span class="metric-val">v1.0.79</span>
+              <span class="metric-lbl">Build 43018</span>
             </div>
             <div class="metric-sep"></div>
             <div class="metric-pill">
-              <span class="metric-val">21 Tools · 11 Games</span>
+              <span class="metric-val">34 Tools · 14 Games</span>
               <span class="metric-lbl">All-in-One</span>
             </div>
             <div class="metric-sep"></div>
             <div class="metric-pill">
-              <span class="metric-val">arm64-v8a</span>
-              <span class="metric-lbl">Android 7–15</span>
+              <span class="metric-val">8 Widgets</span>
+              <span class="metric-lbl">Home Screen</span>
+            </div>
+            <div class="metric-sep"></div>
+            <div class="metric-pill">
+              <span class="metric-val">API 24–34</span>
+              <span class="metric-lbl">Android 7.0+</span>
             </div>
           </div>
 
-          <!-- Version Toggle Selector -->
+          <!-- Source Selector Toggle -->
           <div class="version-selector-wrap">
-            <button class="version-pill-btn active" id="ver-new" onclick="selectVersion('new')">Latest Release (v1.0.40 · 48.1 MB)</button>
-            <button class="version-pill-btn" id="ver-old" onclick="selectVersion('old')">Universal APK (All ABIs)</button>
+            <button class="version-pill-btn active" id="ver-local" onclick="selectSource('local')">Local Root APK (v1.0.79 · 30.9 MB)</button>
+            <button class="version-pill-btn" id="ver-release" onclick="selectSource('release')">GitHub Release (Verified · SHA-256)</button>
           </div>
 
-          <!-- Live Download Quota / Attempt Trackers (1/25, 7/10) -->
+          <!-- Live Download Quota / Attempt Trackers -->
           <div class="quota-trackers-row">
             <div class="quota-chip">
               <span class="chip-tag">Android (.apk)</span>
@@ -1186,49 +1452,61 @@
               <span>• Quota: <strong class="chip-val" id="apk-quota-val">0 / 10</strong></span>
             </div>
             <div class="quota-chip">
-              <span class="chip-tag">Apple (.iml)</span>
-              <span>Downloads: <strong class="chip-val" id="iml-attempts-val">0 / 25</strong></span>
+              <span class="chip-tag">Source / PWA</span>
+              <span>Exports: <strong class="chip-val" id="iml-attempts-val">0 / 25</strong></span>
               <span>• Quota: <strong class="chip-val" id="iml-quota-val">0 / 10</strong></span>
             </div>
           </div>
 
           <!-- Download Action Buttons -->
           <div class="download-btns-row">
-            <!-- Android APK Download Trigger -->
             <button class="btn-action-primary" id="btn-download-apk" onclick="startDownload('apk')">
               <svg class="btn-icon-svg" viewBox="0 0 24 24">
                 <path d="M17.523 15.3414c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.551 0 .9993.4482.9993.9993.0001.5511-.4483.9997-.9993.9997m-11.046 0c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993 0 .5511-.4482.9997-.9993.9997m11.4045-6.02l1.996-3.4572c.1126-.1951.0456-.4445-.1496-.5571-.1951-.1127-.4446-.0457-.5572.1494l-2.022 3.5024C15.656 8.4418 13.882 8.163 12 8.163c-1.882 0-3.656.2788-5.1487.7966L4.8293 5.4572c-.1126-.1951-.3621-.2621-.5572-.1494-.1952.1126-.2622.362-.1496.5571l1.996 3.4572C2.688 11.2863.3435 15.1143 0 19.578h24c-.3435-4.4637-2.688-8.2917-6.1185-10.2566"/>
               </svg>
               <div class="btn-text-col">
-                <span class="btn-sub-lbl">Fast Universal Binary</span>
-                <span class="btn-main-lbl">Download Android (.apk)</span>
+                <span class="btn-sub-lbl">arm64-v8a · v1.0.79 (43018)</span>
+                <span class="btn-main-lbl">Download Tooler.apk</span>
               </div>
             </button>
 
-            <!-- Apple IML / PWA Download Trigger -->
-            <button class="btn-action-secondary" id="btn-download-iml" onclick="startDownload('iml')">
+            <button class="btn-action-secondary" id="btn-download-info" onclick="openIosModal()">
               <svg class="btn-icon-svg" viewBox="0 0 24 24">
                 <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.61-.75 1.04-1.8 0.92-2.87-.93.04-2.02.63-2.65 1.38-.56.65-1.05 1.73-.92 2.76 1.05.08 2.05-.53 2.65-1.27z"/>
               </svg>
               <div class="btn-text-col">
-                <span class="btn-sub-lbl">iOS Configuration & PWA</span>
-                <span class="btn-main-lbl">Install Apple (.iml)</span>
+                <span class="btn-sub-lbl">iOS Web / Project Config</span>
+                <span class="btn-main-lbl">PWA &amp; Module (.iml)</span>
               </div>
             </button>
+
+            <a class="btn-action-secondary" href="https://github.com/AyushHarinkhede/Tooler/releases" target="_blank" rel="noopener">
+              <svg class="btn-icon-svg" viewBox="0 0 24 24">
+                <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/>
+              </svg>
+              <div class="btn-text-col">
+                <span class="btn-sub-lbl">Source &amp; Changelog</span>
+                <span class="btn-main-lbl">GitHub Releases</span>
+              </div>
+            </a>
           </div>
 
           <!-- Live Download Process & Status Bar -->
           <div class="download-status-card">
             <div class="download-status-header">
-              <span class="format-badge" id="live-format-badge">[Ready] .APK / .IML</span>
-              <span class="status-text-live" id="live-status-desc">Click download above to fetch binary</span>
+              <span class="format-badge" id="live-format-badge">[Ready] Tooler.apk · v1.0.79</span>
+              <span class="status-text-live" id="live-status-desc">Click download above to fetch verified arm64 binary</span>
             </div>
             <div class="progress-bar-track">
               <div class="progress-bar-fill" id="progress-bar-fill"></div>
             </div>
             <div class="progress-stats-row">
-              <span id="processed-bytes-lbl">Processed: 0 MB / 48.1 MB</span>
+              <span id="processed-bytes-lbl">Processed: 0 MB / 30.9 MB</span>
               <span id="pending-bytes-lbl">Pending: 0%</span>
+            </div>
+            <div class="sha-row">
+              <span id="sha-display" title="2F661E9DA4067E21F060E43D537D02289AF6CA085EFF7C6C290C93670BBE1EF5">SHA-256: 2F661E9DA406...70BBE1EF5</span>
+              <button class="sha-copy-btn" type="button" onclick="copySha256(this)">Copy Checksum</button>
             </div>
           </div>
 
@@ -1242,7 +1520,7 @@
               </svg>
             </div>
             <div class="install-tip-content">
-              <strong>Installation Tip:</strong> Agar phone me purana ya debug version pehle se install hai, to use pehle <strong>Uninstall</strong> karein, fir new APK install karein. Android security alag signatures wale apps ko direct update nahi karne deta. Dual-signed (v1 JAR + v2 + v3 scheme) certified.
+              <strong>Update &amp; Install Tip:</strong> <strong>v1.0.73+</strong> se sabhi releases in-place update hoti hain (auto-popup <strong>Update App</strong> ke through). Agar aap purana build (<strong>v1.0.70–v1.0.72</strong> ya debug build) chala rahe hain, to pehle <strong>Security &amp; Data Shield</strong> se encrypted <code>.tooler</code> backup export karein, purana app ek baar <strong>Uninstall</strong> karein, fir <strong>Tooler.apk v1.0.79</strong> install karein. Floating Calculator ke liye Android 13+ Restricted Settings ka guided EN/HI setup ab <strong>Settings → Floating Window</strong> me available hai.
             </div>
           </div>
         </div>
@@ -1253,7 +1531,8 @@
             <img src="assets/illustrations/character_working_laptop.svg" alt="Tooler Mascot at Work" id="hero-mascot-img">
           </div>
           <div class="mascot-name-tag">Tooler Mascot Companion</div>
-          <div class="mascot-sub-tag">Working at Desk with Laptop • 100% Vector</div>
+          <div class="mascot-sub-tag">19 Vector Illustrations · 12 Poses + 7 Weather/AQI</div>
+          <div class="mascot-pub-chip">Published: 31 Dec 2026, 02:19 AM IST</div>
         </div>
 
       </div>
@@ -1261,40 +1540,130 @@
   </main>
 
   <!-- =========================================================================
+       WHAT'S NEW IN v1.0.79 & ARCHITECTURE AT A GLANCE
+       ========================================================================= -->
+  <section class="container release-section" id="whats-new">
+    <div class="section-head">
+      <span class="section-tag">Release Notes · Build 43018</span>
+      <h2 class="section-title">What's New in Tooler v1.0.79</h2>
+      <p class="section-desc">Synced directly with <code>pubspec.yaml</code>, <code>README.md</code>, and <code>docs/ARCHITECTURE.md</code>.</p>
+    </div>
+
+    <div class="release-grid">
+      <div class="info-card">
+        <div class="info-card-head">
+          <div class="info-card-title">Highlights (v1.0.79 + 43018)</div>
+          <span class="info-badge">31 Dec 2026</span>
+        </div>
+        <ul class="release-list">
+          <li>
+            <span class="release-dot"></span>
+            <span><strong>Guided Display Over Other Apps Setup:</strong> Native Android 13+ Restricted Settings walkthrough in English &amp; Hindi with live permission re-check, safe Settings intent fallbacks, SharedPreferences resume, first-launch trigger, and Settings entry.</span>
+          </li>
+          <li>
+            <span class="release-dot"></span>
+            <span><strong>Finance Kit (Replaced Character Studio):</strong> Offline GST (CGST/SGST/IGST), Loan EMI with yearly amortization schedule, SIP / Step-Up SIP / FD / RD with donut charts, stacked Discount &amp; Split Bill calculators with ₹/$/€/£ formatting &amp; summary copy.</span>
+          </li>
+          <li>
+            <span class="release-dot"></span>
+            <span><strong>Consistent Version Display &amp; Stale-APK Guard:</strong> Fixed <code>v1.0.79 (43018)</code> across Settings footer, Update App card, About Developer popup, and Update hover sheet; blocks stale root APKs from reinstalling under newer version labels.</span>
+          </li>
+          <li>
+            <span class="release-dot"></span>
+            <span><strong>Recent Upgrades (43016–43017):</strong> 260° tick-marked <code>SmoothRadialGauge</code> on Restart &amp; Battery widget, Currency Converter toggle on Number Clock widget, 24/7 anti-shake Step Counter fusion, and location-synced Donate QR &amp; GitHub Sponsors checkout.</span>
+          </li>
+        </ul>
+        <div class="release-note-history">
+          Recent builds: <span>43018</span> (31 Dec 2026) · <span>43017</span> (29 Dec 2026) · <span>43016</span> (29 Dec 2026) · <span>43015</span> (28 Dec 2026) · <span>43014</span> (28 Dec 2026) · <span>43013</span> (27 Dec 2026)
+        </div>
+      </div>
+
+      <div class="info-card">
+        <div class="info-card-head">
+          <div class="info-card-title">Architecture at a Glance</div>
+          <span class="info-badge">Flutter + Kotlin</span>
+        </div>
+        <div class="arch-stats-grid">
+          <div class="arch-stat-box">
+            <div class="arch-stat-num">34</div>
+            <div class="arch-stat-lbl">Everyday Tools</div>
+          </div>
+          <div class="arch-stat-box">
+            <div class="arch-stat-num">14</div>
+            <div class="arch-stat-lbl">Arcade &amp; Board Games</div>
+          </div>
+          <div class="arch-stat-box">
+            <div class="arch-stat-num">48</div>
+            <div class="arch-stat-lbl">Native Kotlin Modules</div>
+          </div>
+          <div class="arch-stat-box">
+            <div class="arch-stat-num">41</div>
+            <div class="arch-stat-lbl">Flutter Screens</div>
+          </div>
+          <div class="arch-stat-box">
+            <div class="arch-stat-num">27 / 40</div>
+            <div class="arch-stat-lbl">Services / 3D Widgets</div>
+          </div>
+          <div class="arch-stat-box">
+            <div class="arch-stat-num">8</div>
+            <div class="arch-stat-lbl">Home Screen Widgets</div>
+          </div>
+          <div class="arch-stat-box">
+            <div class="arch-stat-num">32 + 4</div>
+            <div class="arch-stat-lbl">Flutter + Kotlin Suites (30 tests)</div>
+          </div>
+          <div class="arch-stat-box">
+            <div class="arch-stat-num">3 · 19</div>
+            <div class="arch-stat-lbl">Themes · Accents + Material You</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================================
        MULTIPLE LIVE REAL APP APPEARANCE MOCKUPS
        ========================================================================= -->
-  <section class="container mockups-section">
+  <section class="container mockups-section" id="mockups">
     <div class="section-head">
-      <span class="section-tag">App Appearance</span>
+      <span class="section-tag">App Appearance · v1.0.79</span>
       <h2 class="section-title">Experience Tooler's Real App Interface</h2>
-      <p class="section-desc">Real interactive device mockups matching the exact Flutter app architecture, palettes, and tactile stationery components.</p>
+      <p class="section-desc">Interactive device mockups matching the exact v1.0.79 Home layout, Finance Kit, 8 Home Widgets, January 2027 Calendar, and 14-Game Arcade.</p>
     </div>
 
     <!-- Screen Selector Tabs -->
     <div class="screen-tabs-bar">
-      <button class="screen-tab-btn active" onclick="switchMockScreen('home')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-        Home Screen (2x2 & Favorites)
+      <button class="screen-tab-btn active" data-screen="home" onclick="switchMockScreen('home')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        Home (v1.0.79)
       </button>
-      <button class="screen-tab-btn" onclick="switchMockScreen('calendar')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        Calendar (Pure Red Sundays)
+      <button class="screen-tab-btn" data-screen="finance" onclick="switchMockScreen('finance')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        Finance Kit (New)
       </button>
-      <button class="screen-tab-btn" onclick="switchMockScreen('timer')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-        Focus Timer & Ring
+      <button class="screen-tab-btn" data-screen="widgets" onclick="switchMockScreen('widgets')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/></svg>
+        8 Home Widgets
       </button>
-      <button class="screen-tab-btn" onclick="switchMockScreen('games')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="8" cy="12" r="2"/><line x1="15" y1="11" x2="17" y2="11"/><line x1="16" y1="10" x2="16" y2="12"/></svg>
-        11-Game Arcade &amp; Brain Lab
+      <button class="screen-tab-btn" data-screen="calendar" onclick="switchMockScreen('calendar')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Calendar (Jan 2027)
       </button>
-      <button class="screen-tab-btn" onclick="switchMockScreen('radio')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M7 8l10-5"/><circle cx="8.5" cy="14.5" r="2.5"/><line x1="14" y1="13" x2="18" y2="13"/><line x1="14" y1="16" x2="18" y2="16"/></svg>
+      <button class="screen-tab-btn" data-screen="timer" onclick="switchMockScreen('timer')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Focus Timer
+      </button>
+      <button class="screen-tab-btn" data-screen="games" onclick="switchMockScreen('games')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="8" cy="12" r="2"/><line x1="15" y1="11" x2="17" y2="11"/><line x1="16" y1="10" x2="16" y2="12"/></svg>
+        14-Game Arcade
+      </button>
+      <button class="screen-tab-btn" data-screen="radio" onclick="switchMockScreen('radio')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M7 8l10-5"/><circle cx="8.5" cy="14.5" r="2.5"/><line x1="14" y1="13" x2="18" y2="13"/><line x1="14" y1="16" x2="18" y2="16"/></svg>
         FM Radio &amp; 3D Globe
       </button>
-      <button class="screen-tab-btn" onclick="switchMockScreen('browser')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-        Private Browser (AdBlock + VPN)
+      <button class="screen-tab-btn" data-screen="browser" onclick="switchMockScreen('browser')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        Browser (AdBlock)
       </button>
     </div>
 
@@ -1302,533 +1671,155 @@
     <div class="mockup-stage">
       <div class="smartphone-bezel">
         <div class="smartphone-screen" id="mock-screen-surface">
-          <!-- Notch -->
           <div class="screen-notch">
             <div class="notch-camera"></div>
           </div>
-
-          <!-- Dynamic Screen Inner Body (Default: Home) -->
-          <div id="mock-screen-content">
-            <!-- Screen 1: Home Screen View -->
-            <div class="phone-inner-content">
-              <!-- Top bar -->
-              <div class="app-screen-header">
-                <div style="font-weight: 900; font-size: 16px; color: var(--text);">Tooler</div>
-                <div style="width: 28px; height: 28px; border-radius: 50%; background: var(--card-bg); border: 1.2px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--text-muted);">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </div>
-              </div>
-
-              <!-- Hero banner -->
-              <div class="phone-hero-card">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
-                  <div>
-                    <div style="font-size: 16px; font-weight: 900; color: var(--text); line-height: 1.2;">What are you<br>looking for?</div>
-                    <div style="font-size: 10px; color: var(--text-muted); margin-top: 3px;">Fast smart utility kit</div>
-                  </div>
-                  <img src="assets/illustrations/character_working_laptop.svg" style="width: 60px; height: 50px;" alt="Mascot">
-                </div>
-                <div class="phone-search-input">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  <span>Search tools</span>
-                </div>
-              </div>
-
-              <!-- 2x2 Main Grid (Calculator, Calendar, Games, All Tools) -->
-              <div class="mock-2x2-grid">
-                <div class="mock-quick-card">
-                  <div style="width: 28px; height: 28px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
-                  </div>
-                  <span>Calculator</span>
-                </div>
-                <div class="mock-quick-card">
-                  <div style="width: 28px; height: 28px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                  </div>
-                  <span>Calendar</span>
-                </div>
-                <div class="mock-quick-card">
-                  <div style="width: 28px; height: 28px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="2"/></svg>
-                  </div>
-                  <span>Games</span>
-                </div>
-                <div class="mock-quick-card all-tools">
-                  <div style="width: 28px; height: 28px; border-radius: 8px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                  </div>
-                  <span>All Tools</span>
-                </div>
-              </div>
-
-              <!-- Sliding Category Pills (No Categories label) -->
-              <div class="mock-cats-row">
-                <span class="mock-cat-pill active">All</span>
-                <span class="mock-cat-pill">Calculate</span>
-                <span class="mock-cat-pill">Convert</span>
-                <span class="mock-cat-pill">Time & Tasks</span>
-                <span class="mock-cat-pill">Utilities</span>
-              </div>
-
-              <!-- Tool List Rows with Favorite Heart Morphing -->
-              <div class="mock-tool-item">
-                <div class="mock-tool-left">
-                  <div style="width: 34px; height: 34px; border-radius: 10px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="2" x2="12" y2="5"/></svg>
-                  </div>
-                  <div class="mock-tool-text">
-                    <h5>Precision Stopwatch</h5>
-                    <p>Millisecond split records & delta</p>
-                  </div>
-                </div>
-                <div class="mock-fav-icon">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#FF4757" stroke="#FF4757" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-                </div>
-              </div>
-
-              <div class="mock-tool-item">
-                <div class="mock-tool-left">
-                  <div style="width: 34px; height: 34px; border-radius: 10px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                  </div>
-                  <div class="mock-tool-text">
-                    <h5>Focus Timer</h5>
-                    <p>Deep work sprints & bell alarms</p>
-                  </div>
-                </div>
-                <div class="mock-fav-icon">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="#FF4757" stroke="#FF4757" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-                </div>
-              </div>
-
-              <div class="mock-tool-item">
-                <div class="mock-tool-left">
-                  <div style="width: 34px; height: 34px; border-radius: 10px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                  </div>
-                  <div class="mock-tool-text">
-                    <h5>Age Calculator</h5>
-                    <p>Live precision clock & milestones</p>
-                  </div>
-                </div>
-                <div style="font-size: 14px; color: var(--text-muted);">&rsaquo;</div>
-              </div>
-
-            </div>
-          </div>
+          <div id="mock-screen-content"></div>
         </div>
       </div>
     </div>
   </section>
 
   <!-- =========================================================================
-       SWIPEABLE 2D VECTOR CHARACTER GALLERY (Horizontal Side-by-side)
+       SWIPEABLE 2D VECTOR CHARACTER GALLERY (19 Authentic SVGs)
        ========================================================================= -->
-  <section class="container characters-section">
+  <section class="container characters-section" id="gallery">
     <div class="section-head">
-      <span class="section-tag">Vector Artwork Studio</span>
-      <h2 class="section-title">2D Vector Characters & Mascot Poses</h2>
-      <p class="section-desc">Swipe horizontally to explore all 12 authentic, mathematically crafted vector poses.</p>
+      <span class="section-tag">Vector Artwork Studio · 19 SVGs</span>
+      <h2 class="section-title">2D Vector Characters &amp; Weather/AQI Mascots</h2>
+      <p class="section-desc">Swipe horizontally to explore all 19 vector SVG illustrations bundled in <code>assets/illustrations/</code> — 12 workstation poses + 7 Weather &amp; AQI poses.</p>
     </div>
 
-    <!-- Swipeable side-to-side container -->
     <div class="swipe-gallery-wrap">
-      
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_working_laptop.svg" alt="Laptop Workstation">
-        </div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_working_laptop.svg" alt="Working at Desk with Laptop"></div>
         <div class="vector-title">Working at Desk with Laptop</div>
-        <div class="vector-tag">Focus & Coding</div>
+        <div class="vector-tag">Focus &amp; Coding</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_whiteboard_planning.svg" alt="Whiteboard Strategy">
-        </div>
-        <div class="vector-title">Whiteboard Strategy & Planning</div>
-        <div class="vector-tag">Flowchart & Notes</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_whiteboard_planning.svg" alt="Whiteboard Strategy & Planning"></div>
+        <div class="vector-title">Whiteboard Strategy &amp; Planning</div>
+        <div class="vector-tag">Flowchart &amp; Notes</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_tablet_thinking.svg" alt="Thinking in Chair">
-        </div>
-        <div class="vector-title">Ergonomic Chair & Tablet</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_tablet_thinking.svg" alt="Ergonomic Chair & Tablet"></div>
+        <div class="vector-title">Ergonomic Chair &amp; Tablet</div>
         <div class="vector-tag">Deep Thought</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_presentation_chart.svg" alt="Presentation Chart">
-        </div>
-        <div class="vector-title">Presentation Growth Chart</div>
-        <div class="vector-tag">Analytics & Curve</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_presentation_chart.svg" alt="Presentation Flipchart"></div>
+        <div class="vector-title">Presentation Flipchart &amp; Chart</div>
+        <div class="vector-tag">Analytics &amp; Curve</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_dual_monitor.svg" alt="Dual Monitors Power">
-        </div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_dual_monitor.svg" alt="Dual Monitors Workstation"></div>
         <div class="vector-title">Dual Monitors Workstation</div>
         <div class="vector-tag">Multitask Desk</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_celebrating_success.svg" alt="Victory Fist Pump">
-        </div>
-        <div class="vector-title">Celebrating Success & Victory</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_celebrating_success.svg" alt="Celebrating Success"></div>
+        <div class="vector-title">Celebrating Success &amp; Victory</div>
         <div class="vector-tag">Tasks Complete</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_brainstorm_sticky_wall.svg" alt="Sticky Notes Cluster">
-        </div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_brainstorm_sticky_wall.svg" alt="Brainstorming Sticky Wall"></div>
         <div class="vector-title">Brainstorming Sticky Wall</div>
         <div class="vector-tag">Mind Map Cluster</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_video_call.svg" alt="Virtual Meeting">
-        </div>
-        <div class="vector-title">Video Call & Virtual Meeting</div>
-        <div class="vector-tag">Waving & Webcam</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_video_call.svg" alt="Video Call"></div>
+        <div class="vector-title">Video Call &amp; Virtual Meeting</div>
+        <div class="vector-tag">Waving &amp; Webcam</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_study_writing.svg" alt="Notebook Journaling">
-        </div>
-        <div class="vector-title">Study & Journaling Desk</div>
-        <div class="vector-tag">Task Lamp & Notes</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_study_writing.svg" alt="Study & Journaling"></div>
+        <div class="vector-title">Study &amp; Journaling Desk</div>
+        <div class="vector-tag">Task Lamp &amp; Notes</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_creative_drawing.svg" alt="Stylus UI Wireframe">
-        </div>
-        <div class="vector-title">Creative UI Wireframe & Stylus</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_creative_drawing.svg" alt="Creative UI Wireframe"></div>
+        <div class="vector-title">Creative UI Wireframe &amp; Stylus</div>
         <div class="vector-tag">UI/UX Design</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_project_roadmap.svg" alt="Project Roadmap">
-        </div>
-        <div class="vector-title">Project Roadmap & Gantt</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_project_roadmap.svg" alt="Project Roadmap"></div>
+        <div class="vector-title">Project Roadmap &amp; Gantt</div>
         <div class="vector-tag">Timeline Schedule</div>
       </div>
-
       <div class="vector-card-swipe">
-        <div class="vector-artwork-stage">
-          <img src="assets/illustrations/character_phone_multitasking.svg" alt="Phone Call Contract">
-        </div>
-        <div class="vector-title">Phone Call & Multitasking</div>
-        <div class="vector-tag">Review & Smartphone</div>
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_phone_multitasking.svg" alt="Phone Call & Contract"></div>
+        <div class="vector-title">Phone Call &amp; Contract Review</div>
+        <div class="vector-tag">Review &amp; Smartphone</div>
       </div>
-
+      <div class="vector-card-swipe">
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_weather_clean.svg" alt="Weather & Clean Air Guardian"></div>
+        <div class="vector-title">Weather &amp; Clean Air Guardian</div>
+        <div class="vector-tag">Live Weather</div>
+      </div>
+      <div class="vector-card-swipe">
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_aqi_pose1_good.svg" alt="Clean Air Breathing Mascot"></div>
+        <div class="vector-title">Clean Air Breathing Mascot</div>
+        <div class="vector-tag">AQI Pose 1 · Good</div>
+      </div>
+      <div class="vector-card-swipe">
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_aqi_pose2_cough.svg" alt="Moderate Air Cough Mascot"></div>
+        <div class="vector-title">Moderate Air Cough Mascot</div>
+        <div class="vector-tag">AQI Pose 2 · Moderate</div>
+      </div>
+      <div class="vector-card-swipe">
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_aqi_pose3_mask.svg" alt="Protective Mask Air Mascot"></div>
+        <div class="vector-title">Protective Mask Air Mascot</div>
+        <div class="vector-tag">AQI Pose 3 · Sensitive</div>
+      </div>
+      <div class="vector-card-swipe">
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_aqi_pose4_sad.svg" alt="Heavy Pollution Sad Mascot"></div>
+        <div class="vector-title">Heavy Pollution Sad Mascot</div>
+        <div class="vector-tag">AQI Pose 4 · Unhealthy</div>
+      </div>
+      <div class="vector-card-swipe">
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_aqi_pose5_oxygen.svg" alt="Hazardous Air Oxygen Mascot"></div>
+        <div class="vector-title">Hazardous Air Oxygen Mascot</div>
+        <div class="vector-tag">AQI Pose 5 · Hazardous</div>
+      </div>
+      <div class="vector-card-swipe">
+        <div class="vector-artwork-stage"><img src="assets/illustrations/character_aqi_pose6_worst.svg" alt="Critical Toxic Weather Mascot"></div>
+        <div class="vector-title">Critical Toxic Weather Mascot</div>
+        <div class="vector-tag">AQI Pose 6 · Severe</div>
+      </div>
     </div>
   </section>
 
   <!-- =========================================================================
-       COMPACT 20 BUILT-IN TOOLS (Pure Vector SVGs Only • Zero Emojis)
+       ALL 34 BUILT-IN TOOLS (Pure Vector SVGs • Exact Match to home_screen.dart)
        ========================================================================= -->
-  <section class="container tools-section">
+  <section class="container tools-section" id="tools">
     <div class="section-head">
-      <span class="section-tag">Built-in Suite · v1.0.40</span>
-      <h2 class="section-title">20 Pure Vector Stationery &amp; Utility Tools</h2>
-      <p class="section-desc">Zero bloat. Hand-coded minimal vector artwork, native Android hardware engines, and adaptive theme tinting.</p>
+      <span class="section-tag">Complete Suite · v1.0.79</span>
+      <h2 class="section-title">All 34 Built-In Stationery &amp; Hardware Tools</h2>
+      <p class="section-desc">Zero bloat, zero ads, and pure vector icons. Character Studio was removed in v1.0.79 and replaced with Finance Kit.</p>
     </div>
 
-    <div class="tools-compact-grid">
-      
-      <!-- 1. Calculator -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4" y="2" width="16" height="20" rx="3"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="10" y2="11"/><line x1="14" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="10" y2="15"/><line x1="14" y1="15" x2="16" y2="15"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Calculator</div>
-          <div class="tool-sub-clean">Basic, scientific & tape history</div>
-        </div>
-      </div>
-
-      <!-- 2. Age Calculator -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/><path d="M12 2v2"/><path d="M12 20v2"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Age Calculator</div>
-          <div class="tool-sub-clean">Milestones & legal criteria</div>
-        </div>
-      </div>
-
-      <!-- 3. Calendar & Observances -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="8" cy="15" r="1" fill="currentColor"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Calendar & Observances</div>
-          <div class="tool-sub-clean">Pure red Sundays & holidays</div>
-        </div>
-      </div>
-
-      <!-- 4. Game Suite -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="7" cy="12" r="1.8" fill="currentColor"/><circle cx="17" cy="12" r="1.8" fill="currentColor"/><line x1="11" y1="12" x2="13" y2="12"/><line x1="12" y1="11" x2="12" y2="13"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Games Arcade (11 Games)</div>
-          <div class="tool-sub-clean">Turbo Race, Flappy, Shooter, Brain Lab, 2048 &amp; more</div>
-        </div>
-      </div>
-
-      <!-- 5. Focus Timer -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="13" r="8"/><path d="M5 3L2 6"/><path d="M22 6l-3-3"/><path d="M12 9v4l2 2"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Focus Timer</div>
-          <div class="tool-sub-clean">Pomodoro ring & bell chimes</div>
-        </div>
-      </div>
-
-      <!-- 6. Precision Stopwatch -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="14" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><polyline points="12 10 12 14 15 14"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Precision Stopwatch</div>
-          <div class="tool-sub-clean">Split laps & millisecond delta</div>
-        </div>
-      </div>
-
-      <!-- 7. Compass & Leveler -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/><polygon points="12 4 15 12 12 20 9 12 12 4" fill="currentColor"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Compass & Leveler</div>
-          <div class="tool-sub-clean">360° magnetic sensor & spirit bubble</div>
-        </div>
-      </div>
-
-      <!-- 8. Unit Converters -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Unit Converters</div>
-          <div class="tool-sub-clean">Length, mass, temp & speed</div>
-        </div>
-      </div>
-
-      <!-- 9. Sizer & Ruler -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="7" width="20" height="10" rx="2"/><line x1="6" y1="7" x2="6" y2="11"/><line x1="10" y1="7" x2="10" y2="13"/><line x1="14" y1="7" x2="14" y2="11"/><line x1="18" y1="7" x2="18" y2="13"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Sizer & Ruler</div>
-          <div class="tool-sub-clean">Metric (mm/cm) & imperial (in)</div>
-        </div>
-      </div>
-
-      <!-- 10. Multi Counter -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="6" width="18" height="12" rx="3"/><line x1="8" y1="6" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="18"/><circle cx="12" cy="12" r="2" fill="currentColor"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Multi Counter</div>
-          <div class="tool-sub-clean">Tally clicks & tactile steps</div>
-        </div>
-      </div>
-
-      <!-- 11. Tasks & Notes -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12l2 2 4-4"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Tasks & Notes</div>
-          <div class="tool-sub-clean">Checklists & due reminders</div>
-        </div>
-      </div>
-
-      <!-- 12. Currency Exchange -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M15 9.5a2.5 2.5 0 0 0-5 0c0 2 5 2 5 4a2.5 2.5 0 0 1-5 0"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Currency Exchange</div>
-          <div class="tool-sub-clean">Forex rates & conversions</div>
-        </div>
-      </div>
-
-      <!-- 13. Password Vault -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Password Vault</div>
-          <div class="tool-sub-clean">Cryptographic entropy meter</div>
-        </div>
-      </div>
-
-      <!-- 14. Noise Meter & Recorder -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Noise Meter &amp; Recorder</div>
-          <div class="tool-sub-clean">120fps dB gauge, Live Listen &amp; call recorder</div>
-        </div>
-      </div>
-
-      <!-- 15. Private Web Browser -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Private Web Browser</div>
-          <div class="tool-sub-clean">3-API AdBlock, Live Proxy VPN, Incognito &amp; Downloader</div>
-        </div>
-      </div>
-
-      <!-- 16. FM Radio & 3D Globe -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="8" width="18" height="13" rx="2"/><path d="M7 8l10-5"/><circle cx="8.5" cy="14.5" r="2.5"/><line x1="14" y1="13" x2="18" y2="13"/><line x1="14" y1="16" x2="18" y2="16"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">FM Radio &amp; 3D Globe</div>
-          <div class="tool-sub-clean">Retro tuner, area scan, live REC &amp; global 3D map</div>
-        </div>
-      </div>
-
-      <!-- 17. Security & 3D Scanner -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Security &amp; Storage Guard</div>
-          <div class="tool-sub-clean">3D hologram scan, malware audit &amp; unopened files</div>
-        </div>
-      </div>
-
-      <!-- 18. Power Telemetry -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Power &amp; Battery Monitor</div>
-          <div class="tool-sub-clean">Live voltage, temp, charging wattage &amp; health</div>
-        </div>
-      </div>
-
-      <!-- 19. Smart Alarm -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Smart Alarm Clock</div>
-          <div class="tool-sub-clean">Exact background alarms &amp; boot persistence</div>
-        </div>
-      </div>
-
-      <!-- 20. Character Studio -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Character Studio</div>
-          <div class="tool-sub-clean">12 flat vector mascot poses &amp; Home Widgets</div>
-        </div>
-      </div>
-
-      <!-- 21. Step Counter & Trajectory Map -->
-      <div class="compact-tool-card">
-        <div class="tool-icon-bubble">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 16v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="12" cy="6" r="3"/><path d="M7 21l3-5"/><path d="M17 21l-3-5"/>
-          </svg>
-        </div>
-        <div class="tool-info-text">
-          <div class="tool-name-clean">Step Counter &amp; Trajectory Map</div>
-          <div class="tool-sub-clean">Hardware pedometer, 7D-1Y graph &amp; live walk map</div>
-        </div>
-      </div>
-
+    <div class="tool-filter-bar" id="tool-filter-bar">
+      <button class="tool-filter-btn active" data-cat="All" onclick="filterTools('All')">All (34)</button>
+      <button class="tool-filter-btn" data-cat="Calculate" onclick="filterTools('Calculate')">Calculate (6)</button>
+      <button class="tool-filter-btn" data-cat="Convert" onclick="filterTools('Convert')">Convert (4)</button>
+      <button class="tool-filter-btn" data-cat="Time & Tasks" onclick="filterTools('Time & Tasks')">Time &amp; Tasks (16)</button>
+      <button class="tool-filter-btn" data-cat="Hardware" onclick="filterTools('Hardware')">Hardware (3)</button>
+      <button class="tool-filter-btn" data-cat="Safety" onclick="filterTools('Safety')">Safety (1)</button>
+      <button class="tool-filter-btn" data-cat="Utilities" onclick="filterTools('Utilities')">Utilities (2)</button>
+      <button class="tool-filter-btn" data-cat="Text & Media" onclick="filterTools('Text & Media')">Text &amp; Media (2)</button>
     </div>
+
+    <div class="tools-compact-grid" id="tools-grid"></div>
   </section>
 
   <!-- =========================================================================
-       APPLE / IOS INSTALLATION MODAL
+       IOS / PWA & PROJECT MODULE MODAL
        ========================================================================= -->
   <div class="modal-overlay" id="ios-modal" onclick="closeIosModal(event)">
     <div class="modal-card" onclick="event.stopPropagation()">
-      <button class="modal-close-btn" onclick="closeIosModal(event)">✕</button>
-      
+      <button class="modal-close-btn" onclick="closeIosModal(event)" aria-label="Close modal">✕</button>
+
       <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 14px;">
         <div style="width: 44px; height: 44px; border-radius: 12px; background: #000000; display: flex; align-items: center; justify-content: center; color: #fff;">
           <svg style="width: 24px; height: 24px; fill: currentColor;" viewBox="0 0 24 24">
@@ -1836,24 +1827,24 @@
           </svg>
         </div>
         <div>
-          <h3 style="font-weight: 800; font-size: 18px; margin: 0;">Install on iOS & macOS</h3>
-          <p style="font-size: 12px; color: var(--text-muted); margin: 2px 0 0 0;">Zero Apple Restrictions • Standalone PWA & .IML Profile</p>
+          <h3 style="font-weight: 800; font-size: 18px; margin: 0;">Web PWA &amp; Developer Module</h3>
+          <p style="font-size: 12px; color: var(--text-muted); margin: 2px 0 0 0;">Native hardware engines target Android; Web/PWA works anywhere</p>
         </div>
       </div>
 
       <div style="background: var(--card-subtle); border-radius: 14px; padding: 14px; margin-bottom: 16px; font-size: 13px; line-height: 1.6;">
-        <p style="margin: 0 0 8px 0; font-weight: 700; color: var(--primary);">Direct Safari PWA Installation:</p>
+        <p style="margin: 0 0 8px 0; font-weight: 700; color: var(--primary);">Safari Home Screen (PWA):</p>
         <ol style="margin: 0; padding-left: 20px;">
-          <li style="margin-bottom: 6px;">Open this web page in <strong>Safari</strong> on your iPhone or iPad.</li>
-          <li style="margin-bottom: 6px;">Tap the <strong>Share</strong> button (box with upward arrow).</li>
+          <li style="margin-bottom: 6px;">Open the hosted Tooler web build in <strong>Safari</strong> on iPhone or iPad.</li>
+          <li style="margin-bottom: 6px;">Tap the <strong>Share</strong> button (square with upward arrow).</li>
           <li style="margin-bottom: 6px;">Select <strong>"Add to Home Screen"</strong> (+).</li>
-          <li>Tap <strong>Add</strong>. Tooler runs full-screen as a standalone native app!</li>
+          <li>Note: Native Android features (IR Blaster, NFC, Camera2 Color Picker, 8 Home Widgets, Secure Vault Keystore &amp; Floating Calculator) require the Android <code>.apk</code>.</li>
         </ol>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 8px;">
         <button class="btn-action-primary" onclick="startDownload('iml')" style="justify-content: center; width: 100%;">
-          Download Apple Module Config (.iml)
+          Download Project Module File (tooler.iml)
         </button>
       </div>
     </div>
@@ -1862,17 +1853,30 @@
   <!-- Footer -->
   <footer class="app-footer">
     <div class="container">
-      <div style="font-weight: 800; font-size: 16px; color: var(--text);">Tooler v1.0.40 Master Edition</div>
-      <div style="margin-top: 4px;">Created by Ayush Harinkhede • Designed for Android &amp; Apple</div>
-      <div style="margin-top: 6px; font-size: 12px; color: var(--text-subtle);">v1.0.40 (Build 31300) • 21 Tools &amp; 11 Games • 100% On-Device Privacy</div>
+      <div style="font-weight: 800; font-size: 16px; color: var(--text);">Tooler v1.0.79 (Build 43018)</div>
+      <div style="margin-top: 4px;">Created by Ayush Harinkhede • Collaborator @aakanksha-hr • MIT License &copy; 2026</div>
+      <div style="margin-top: 6px; font-size: 12px; color: var(--text-subtle);">Published 31 Dec 2026, 02:19 AM IST • 34 Tools · 14 Games · 8 Home Widgets · 48 Native Kotlin Engines · 100% On-Device Privacy</div>
+      <div class="footer-links">
+        <a href="https://github.com/AyushHarinkhede/Tooler" target="_blank" rel="noopener">GitHub Repo</a>
+        <a href="https://github.com/AyushHarinkhede/Tooler/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="docs/ARCHITECTURE.md">Architecture</a>
+        <a href="docs/FAQ.md">FAQ</a>
+        <a href="https://github.com/sponsors/AyushHarinkhede/sponsorships?preview=false&frequency=one-time&amount=1" target="_blank" rel="noopener">Sponsor</a>
+      </div>
     </div>
   </footer>
 
   <!-- =========================================================================
-       SCRIPTS: FAST STREAMED DOWNLOADS, QUOTA TRACKER, THEME & MOCKUP ENGINE
+       SCRIPTS: DOWNLOADS, CHECKSUM, TOOL FILTER, THEME & MOCKUP ENGINE
        ========================================================================= -->
   <script>
-    // Theme Switcher for Webpage
+    const TOOLER_VERSION = '1.0.79';
+    const TOOLER_BUILD = '43018';
+    const APK_SIZE_MB = 30.9;
+    const APK_SHA256 = '2F661E9DA4067E21F060E43D537D02289AF6CA085EFF7C6C290C93670BBE1EF5';
+    const GITHUB_RELEASE_APK_URL = 'https://github.com/AyushHarinkhede/Tooler/releases/latest/download/Tooler.apk';
+
+    // Theme Switcher
     const themeBtn = document.getElementById('theme-btn');
     const savedTheme = localStorage.getItem('tooler_theme') || 'light';
     document.documentElement.setAttribute('data-theme', savedTheme);
@@ -1894,7 +1898,18 @@
       eyeR.setAttribute('cx', (72.0 + xRatio).toFixed(1));
     });
 
-    // Download Attempt Tracker (1/25, 7/10)
+    // Copy SHA-256 checksum
+    function copySha256(btn) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(APK_SHA256).then(() => {
+          const orig = btn.innerText;
+          btn.innerText = 'Copied!';
+          setTimeout(() => { btn.innerText = orig; }, 1600);
+        }).catch(() => {});
+      }
+    }
+
+    // Download Attempt Tracker
     function getStoredCount(key, fallback) {
       return parseInt(localStorage.getItem(key) || fallback, 10);
     }
@@ -1912,21 +1927,23 @@
     }
     updateQuotaDisplay();
 
-    // Version Selector Toggle
-    let currentVersion = 'new';
-    function selectVersion(v) {
-      currentVersion = v;
-      document.getElementById('ver-new').classList.toggle('active', v === 'new');
-      document.getElementById('ver-old').classList.toggle('active', v === 'old');
+    // Source Selector Toggle (Local root Tooler.apk vs GitHub Release)
+    let currentSource = 'local';
+    function selectSource(src) {
+      currentSource = src;
+      document.getElementById('ver-local').classList.toggle('active', src === 'local');
+      document.getElementById('ver-release').classList.toggle('active', src === 'release');
+      const badge = document.getElementById('live-format-badge');
       const procLbl = document.getElementById('processed-bytes-lbl');
-      if (procLbl && !isDownloading) {
-        procLbl.innerText = v === 'new'
-          ? 'Processed: 0 MB / 48.1 MB'
-          : 'Processed: 0 MB / 137.2 MB';
+      if (!isDownloading) {
+        badge.innerText = src === 'local'
+          ? `[Ready] Tooler.apk · v${TOOLER_VERSION}`
+          : `[Ready] GitHub Release · v${TOOLER_VERSION}`;
+        procLbl.innerText = `Processed: 0 MB / ${APK_SIZE_MB} MB`;
       }
     }
 
-    // Fast Streamed Download Simulator & Live Status Bar
+    // Download Launcher & Live Progress Status
     let isDownloading = false;
     function startDownload(format) {
       if (isDownloading) return;
@@ -1940,26 +1957,29 @@
 
       const isApk = format === 'apk';
       const fileTarget = isApk
-        ? (currentVersion === 'new' ? 'Tooler.apk' : 'Tooler-Universal.apk')
+        ? (currentSource === 'local' ? 'Tooler.apk' : GITHUB_RELEASE_APK_URL)
         : 'tooler.iml';
-      const totalMB = isApk ? (currentVersion === 'new' ? 48.1 : 137.2) : 0.05;
+      const totalMB = isApk ? APK_SIZE_MB : 0.01;
 
-      // Increment attempt counters
       const attemptsKey = isApk ? 'tooler_apk_attempts' : 'tooler_iml_attempts';
       const quotaKey = isApk ? 'tooler_apk_quota' : 'tooler_iml_quota';
-      let att = getStoredCount(attemptsKey, 0) + 1;
-      let q = getStoredCount(quotaKey, 0) + 1;
+      const att = getStoredCount(attemptsKey, 0) + 1;
+      const q = getStoredCount(quotaKey, 0) + 1;
       localStorage.setItem(attemptsKey, att);
       localStorage.setItem(quotaKey, Math.min(q, 10));
       updateQuotaDisplay();
 
-      badge.innerText = isApk ? `[Format: .APK (${currentVersion.toUpperCase()})]` : `[Format: .IML (APPLE PROFILE)]`;
-      statusDesc.innerText = 'Connecting & initiating fast streamed chunks...';
+      badge.innerText = isApk
+        ? `[Format: .APK (${currentSource === 'local' ? 'LOCAL' : 'RELEASE'})]`
+        : '[Format: .IML (MODULE)]';
+      statusDesc.innerText = isApk
+        ? `Preparing Tooler v${TOOLER_VERSION} (Build ${TOOLER_BUILD})...`
+        : 'Preparing tooler.iml project module file...';
       fill.style.width = '0%';
 
       let progress = 0;
       const interval = setInterval(() => {
-        progress += Math.floor(Math.random() * 20) + 15;
+        progress += Math.floor(Math.random() * 20) + 18;
         if (progress > 100) progress = 100;
 
         fill.style.width = `${progress}%`;
@@ -1967,30 +1987,35 @@
         procLbl.innerText = `Processed: ${processed} MB / ${totalMB} MB`;
         pendLbl.innerText = `Completed: ${progress}%`;
 
-        if (progress < 40) {
-          statusDesc.innerText = 'Streaming high-speed binary blocks...';
+        if (progress < 45) {
+          statusDesc.innerText = 'Preparing arm64-v8a release binary...';
         } else if (progress < 85) {
-          statusDesc.innerText = 'Verifying RSA-2048 Play Protect & integrity checksum...';
+          statusDesc.innerText = 'Verifying SHA-256 checksum & signing-certificate match...';
         } else if (progress >= 100) {
           clearInterval(interval);
-          statusDesc.innerText = `✓ Download complete! ${fileTarget} ready. (Tip: Uninstall older version first to avoid conflicts)`;
+          statusDesc.innerText = isApk
+            ? `✓ Ready! Downloading Tooler.apk v${TOOLER_VERSION} (Build ${TOOLER_BUILD}).`
+            : '✓ Ready! Downloading tooler.iml.';
 
-          // Trigger actual file download
           const link = document.createElement('a');
           link.href = fileTarget;
-          link.download = fileTarget;
+          if (currentSource === 'local' || !isApk) {
+            link.download = isApk ? 'Tooler.apk' : 'tooler.iml';
+          } else {
+            link.rel = 'noopener';
+          }
           document.body.appendChild(link);
           link.click();
           document.body.removeChild(link);
 
           setTimeout(() => {
             isDownloading = false;
-          }, 1000);
+          }, 900);
         }
-      }, 140);
+      }, 130);
     }
 
-    // Apple Modal Toggle
+    // Modal Toggle
     function openIosModal() {
       document.getElementById('ios-modal').style.display = 'flex';
     }
@@ -1999,249 +2024,424 @@
       document.getElementById('ios-modal').style.display = 'none';
     }
 
-    // Live App Appearance Mockup Switcher
+    // =========================================================================
+    // ALL 34 REAL TOOLER TOOLS (Synced verbatim with lib/screens/home_screen.dart)
+    // =========================================================================
+    const TOOLER_TOOLS = [
+      { name: 'Calculator', cat: 'Calculate', sub: 'Basic, Scientific, Programmer & Floating PiP window', icon: '<rect x="4" y="2" width="16" height="20" rx="3"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="10" y2="11"/><line x1="14" y1="11" x2="16" y2="11"/><line x1="8" y1="15" x2="10" y2="15"/><line x1="14" y1="15" x2="16" y2="15"/>' },
+      { name: 'Finance Kit', cat: 'Calculate', sub: 'Offline GST, EMI amortization, SIP/FD/RD, Discount & Split Bill', badge: 'New v1.0.79', icon: '<path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>' },
+      { name: 'Age Calculator', cat: 'Calculate', sub: 'Compact 2-line age clock, eligibility & generation status', icon: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/><path d="M12 2v2"/><path d="M12 20v2"/>' },
+      { name: 'Tally Counters', cat: 'Calculate', sub: 'Multi-counter tracking with custom steps & 2×2 widget', icon: '<rect x="3" y="6" width="18" height="12" rx="3"/><line x1="8" y1="6" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="18"/><circle cx="12" cy="12" r="2" fill="currentColor"/>' },
+      { name: 'Number', cat: 'Calculate', sub: 'Words (IN/Intl), Roman, Binary, Hindi, Morse & properties', icon: '<line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/>' },
+      { name: 'Table', cat: 'Calculate', sub: 'Multiply 1–1L, Periodic 118, Roman, Binary, Greek & Science', icon: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/>' },
+
+      { name: 'Unit Converters', cat: 'Convert', sub: 'Length, Mass, Speed, Data, Temp, Area & Volume', icon: '<path d="M7 16V4m0 0L3 8m4-4l4 4"/><path d="M17 8v12m0 0l4-4m-4 4l-4-4"/>' },
+      { name: 'Compass', cat: 'Convert', sub: 'Real-time gyro, magnetic heading & dual-axis spirit level', icon: '<circle cx="12" cy="12" r="10"/><polygon points="12 4 15 12 12 20 9 12 12 4" fill="currentColor"/>' },
+      { name: 'Sizer & Caliper', cat: 'Convert', sub: 'Ring, Bangle, Watch Strap, Edge Ruler & DPI checker', icon: '<rect x="2" y="7" width="20" height="10" rx="2"/><line x1="6" y1="7" x2="6" y2="11"/><line x1="10" y1="7" x2="10" y2="13"/><line x1="14" y1="7" x2="14" y2="11"/><line x1="18" y1="7" x2="18" y2="13"/>' },
+      { name: 'Currency Converter', cat: 'Convert', sub: '30+ currencies, live forex rates & synced Clock widget pair', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M15 9.5a2.5 2.5 0 0 0-5 0c0 2 5 2 5 4a2.5 2.5 0 0 1-5 0"/>' },
+
+      { name: 'Calendar', cat: 'Time & Tasks', sub: 'International days, red Sundays, swipe & synced reminders', icon: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="8" cy="15" r="1" fill="currentColor"/>' },
+      { name: 'Clock', cat: 'Time & Tasks', sub: 'World Time, Alarms w/ wake missions & Sleep Cycles', icon: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>' },
+      { name: 'Stopwatch', cat: 'Time & Tasks', sub: 'Millisecond precision timer & split lap analytics', icon: '<circle cx="12" cy="14" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><polyline points="12 10 12 14 15 14"/>' },
+      { name: 'Timer', cat: 'Time & Tasks', sub: 'Preset countdowns, circular ring & wall-clock persistence', icon: '<circle cx="12" cy="13" r="8"/><path d="M5 3L2 6"/><path d="M22 6l-3-3"/><path d="M12 9v4l2 2"/>' },
+      { name: 'Tasks & Notes', cat: 'Time & Tasks', sub: 'Checklists, memos, Text Diff & Line Deduplicator', icon: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12l2 2 4-4"/>' },
+      { name: 'Password Generator', cat: 'Time & Tasks', sub: 'CSPRNG entropy meter & custom character rules', icon: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>' },
+      { name: 'Games (14 Games)', cat: 'Time & Tasks', sub: 'Turbo Racing, 2048, Brain Games, Ludo, UNO, Tetris & more', icon: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="7" cy="12" r="1.6" fill="currentColor"/><circle cx="17" cy="12" r="1.6" fill="currentColor"/><line x1="11" y1="12" x2="13" y2="12"/><line x1="12" y1="11" x2="12" y2="13"/>' },
+      { name: 'Weather', cat: 'Time & Tasks', sub: '14-day trend, hover sheet, AQI mascot & 8-phase moon cycle', icon: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>' },
+      { name: 'Step Counter', cat: 'Time & Tasks', sub: '24/7 anti-shake sensor fusion, GPS trail & 3×2 widget', icon: '<path d="M4 16v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="12" cy="6" r="3"/><path d="M7 21l3-5"/><path d="M17 21l-3-5"/>' },
+      { name: 'Noise Capture', cat: 'Time & Tasks', sub: 'Live dB radial meter, recorder, Metronome & Pitch Tuner', icon: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>' },
+      { name: 'FM Radio', cat: 'Time & Tasks', sub: 'Retro FM tuner, area scan, live REC & 3D Global Globe', icon: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M7 8l10-5"/><circle cx="8.5" cy="14.5" r="2.5"/><line x1="14" y1="13" x2="18" y2="13"/><line x1="14" y1="16" x2="18" y2="16"/>' },
+      { name: 'Browser', cat: 'Time & Tasks', sub: '3-API AdBlock, WebView ProxyController, Incognito & HLS', icon: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>' },
+      { name: 'Speed Test', cat: 'Time & Tasks', sub: '180° gauge, Wi-Fi, 5G SA/NSA radio, Force 5G & CIDR/Subnet', icon: '<path d="M12 14l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>' },
+      { name: 'Power', cat: 'Time & Tasks', sub: 'Hardware-arbitrated mAh, live wattage, VBUS & 260° widget', icon: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>' },
+      { name: 'Security', cat: 'Time & Tasks', sub: 'Kernel/SELinux audit, RAM purge, HMAC & .tooler backup', icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>' },
+      { name: 'Secure Folder', cat: 'Time & Tasks', sub: 'AES-256-GCM vault, Scramble PIN, Biometrics & Exif stripper', icon: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5" fill="currentColor"/>' },
+
+      { name: 'NFC Reader', cat: 'Hardware', sub: 'ISO 14443-A/B, NDEF write/clone, raw HEX & APDU tasks', icon: '<path d="M6 8.32a7.43 7.43 0 0 1 0 7.36"/><path d="M9.46 6.21a11.76 11.76 0 0 1 0 11.58"/><path d="M12.91 4.1a15.91 15.91 0 0 1 .01 15.8"/><path d="M16.37 2a20.16 20.16 0 0 1 0 20"/>' },
+      { name: 'IR Remote', cat: 'Hardware', sub: 'Onboard IR, USB OTG, Wi-Fi/BT control & 55+ brand logos', icon: '<rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="2"/><line x1="10" y1="17" x2="14" y2="17"/>' },
+      { name: 'Device Test', cat: 'Hardware', sub: 'Speakers, screen/touch Hz, camera, biometrics & sensor audit', icon: '<rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/><path d="M9 10l2 2 4-4"/>' },
+
+      { name: 'SOS', cat: 'Safety', sub: '260° hold-to-siren gauge, Morse flash, Cyber Cell & .txt GPS', icon: '<path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>' },
+
+      { name: 'QR Scan', cat: 'Utilities', sub: 'Camera2 + ZXing scanner, API lookup & 4K PNG QR Studio', icon: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2"/>' },
+      { name: 'Clone', cat: 'Utilities', sub: 'Scheduled Fake Call dialer & direct Message notifications', icon: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>' },
+
+      { name: 'OCR Scanner', cat: 'Text & Media', sub: 'On-device ML Kit extractor, word chips & Formatted/Edit tabs', icon: '<path d="M4 7V4h3"/><path d="M20 7V4h-3"/><path d="M4 17v3h3"/><path d="M20 17v3h-3"/><line x1="7" y1="10" x2="17" y2="10"/><line x1="7" y1="14" x2="14" y2="14"/>' },
+      { name: 'Color Picker', cat: 'Text & Media', sub: 'Live Camera2 sampler, HEX/RGB/HSL/WCAG & palette extractor', icon: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>' }
+    ];
+
+    function renderTools(category = 'All') {
+      const grid = document.getElementById('tools-grid');
+      const filtered = category === 'All'
+        ? TOOLER_TOOLS
+        : TOOLER_TOOLS.filter(t => t.cat === category);
+
+      grid.innerHTML = filtered.map(t => `
+        <div class="compact-tool-card">
+          <div class="tool-icon-bubble">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              ${t.icon}
+            </svg>
+          </div>
+          <div class="tool-info-text">
+            <div class="tool-name-row">
+              <div class="tool-name-clean">${t.name}</div>
+              ${t.badge ? `<span class="tool-new-pill">${t.badge}</span>` : ''}
+            </div>
+            <div class="tool-sub-clean" title="${t.sub}">${t.sub}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function filterTools(category) {
+      document.querySelectorAll('.tool-filter-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cat === category);
+      });
+      renderTools(category);
+    }
+
+    renderTools('All');
+
+    // =========================================================================
+    // LIVE APP APPEARANCE MOCKUP SWITCHER (Real v1.0.79 screens & Jan 2027)
+    // =========================================================================
+    const MOCK_SCREENS = {
+      home: `
+        <div class="phone-inner-content">
+          <div class="app-screen-header">
+            <div style="font-weight: 900; font-size: 16px; color: var(--text);">Tooler</div>
+            <div title="Settings (Green = Online, Red = Offline, Blue = Update)" style="width: 30px; height: 30px; border-radius: 50%; background: var(--card-bg); border: 1.2px solid var(--border); display: flex; align-items: center; justify-content: center;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <line x1="2.5" y1="5.5" x2="4.7" y2="5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <line x1="12.3" y1="5.5" x2="21.5" y2="5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <line x1="2.5" y1="12" x2="11.7" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <line x1="19.3" y1="12" x2="21.5" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <line x1="2.5" y1="18.5" x2="6.7" y2="18.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <line x1="14.3" y1="18.5" x2="21.5" y2="18.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="8.5" cy="5.5" r="2.6" fill="#16A34A"/>
+                <circle cx="15.5" cy="12" r="2.6" fill="#16A34A"/>
+                <circle cx="10.5" cy="18.5" r="2.6" fill="#16A34A"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="home-clock-strip">
+            <div>
+              <div style="font-family:'JetBrains Mono',monospace; font-size:15px; font-weight:900; color:var(--text);">04:09</div>
+              <div style="font-size:9px; color:var(--text-muted); font-weight:700;">Sat, 2 Jan 2027</div>
+            </div>
+            <div style="display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
+              <span class="home-clock-chip">18°C</span>
+              <span class="home-clock-chip">4.2k</span>
+              <span class="home-clock-chip" style="color:var(--primary);">USD→INR</span>
+            </div>
+          </div>
+
+          <div class="phone-hero-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 15px; font-weight: 900; color: var(--text); line-height: 1.2;">34 tools.<br>Zero ads.</div>
+                <div style="font-size: 9.5px; color: var(--text-muted); margin-top: 3px;">v1.0.79 · Inline math &amp; unit search</div>
+              </div>
+              <img src="assets/illustrations/character_working_laptop.svg" style="width: 60px; height: 50px;" alt="Mascot">
+            </div>
+            <div class="phone-search-input">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>Search tools</span>
+            </div>
+          </div>
+
+          <div class="mock-2x2-grid">
+            <div class="mock-quick-card">
+              <div style="width: 26px; height: 26px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/></svg>
+              </div>
+              <span>Calculator</span>
+            </div>
+            <div class="mock-quick-card">
+              <div style="width: 26px; height: 26px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              </div>
+              <span>Calendar</span>
+            </div>
+            <div class="mock-quick-card accent-card">
+              <div style="width: 26px; height: 26px; border-radius: 8px; background: var(--card-bg); display: flex; align-items: center; justify-content: center; color: var(--primary);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              </div>
+              <span>Finance Kit</span>
+            </div>
+            <div class="mock-quick-card">
+              <div style="width: 26px; height: 26px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="8" cy="12" r="1.6"/></svg>
+              </div>
+              <span>Games (14)</span>
+            </div>
+          </div>
+
+          <div class="mock-tool-item">
+            <div class="mock-tool-left">
+              <div style="width: 32px; height: 32px; border-radius: 10px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              </div>
+              <div class="mock-tool-text">
+                <h5>Secure Folder</h5>
+                <p>AES-256-GCM vault &amp; Scramble PIN</p>
+              </div>
+            </div>
+            <div class="mock-fav-icon">256</div>
+          </div>
+
+          <div class="mock-tool-item">
+            <div class="mock-tool-left">
+              <div style="width: 32px; height: 32px; border-radius: 10px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="12" r="2"/></svg>
+              </div>
+              <div class="mock-tool-text">
+                <h5>IR Remote &amp; NFC</h5>
+                <p>55+ brands · USB OTG, Wi-Fi &amp; BT</p>
+              </div>
+            </div>
+            <div style="font-size: 14px; color: var(--text-muted);">&rsaquo;</div>
+          </div>
+
+          <div class="mock-tool-item">
+            <div class="mock-tool-left">
+              <div style="width: 32px; height: 32px; border-radius: 10px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+              </div>
+              <div class="mock-tool-text">
+                <h5>OCR &amp; Color Picker</h5>
+                <p>ML Kit words &amp; live Camera2</p>
+              </div>
+            </div>
+            <div style="font-size: 14px; color: var(--text-muted);">&rsaquo;</div>
+          </div>
+        </div>
+      `,
+
+      finance: `
+        <div class="phone-inner-content">
+          <div class="app-screen-header">
+            <div style="font-weight: 900; font-size: 15px;">Finance Kit</div>
+            <span style="font-size: 9.5px; font-weight: 800; color: var(--mint); background: var(--mint-light); padding: 3px 8px; border-radius: 999px;">OFFLINE</span>
+          </div>
+          <div style="display:flex; gap:5px; overflow-x:auto; margin-bottom:10px; padding-bottom:2px;">
+            <span style="font-size:10px; font-weight:800; padding:4px 9px; border-radius:999px; background:var(--primary); color:#fff;">GST</span>
+            <span style="font-size:10px; font-weight:700; padding:4px 9px; border-radius:999px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-muted);">EMI</span>
+            <span style="font-size:10px; font-weight:700; padding:4px 9px; border-radius:999px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-muted);">SIP/FD</span>
+            <span style="font-size:10px; font-weight:700; padding:4px 9px; border-radius:999px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-muted);">Discount</span>
+            <span style="font-size:10px; font-weight:700; padding:4px 9px; border-radius:999px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-muted);">Split</span>
+          </div>
+          <div style="background:var(--card-bg); border:1.3px solid var(--primary); border-radius:18px; padding:14px; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; font-size:10.5px; color:var(--text-muted); font-weight:700;">
+              <span>SIP Monthly Investment</span>
+              <span style="color:var(--primary);">12% p.a. · 10Y</span>
+            </div>
+            <div style="font-family:'JetBrains Mono',monospace; font-size:23px; font-weight:900; color:var(--text); margin:6px 0;">₹11,61,695</div>
+            <div style="display:flex; align-items:center; gap:14px; margin-top:10px;">
+              <div style="width:74px; height:74px; border-radius:50%; background:conic-gradient(var(--primary) 0% 52%, var(--mint) 52% 100%); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                <div style="width:48px; height:48px; border-radius:50%; background:var(--card-bg); display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:800; color:var(--text);">+93%</div>
+              </div>
+              <div style="font-size:10.5px; line-height:1.7; color:var(--text-muted);">
+                <div><strong style="color:var(--primary);">●</strong> Invested: <strong style="color:var(--text);">₹6,00,000</strong></div>
+                <div><strong style="color:var(--mint);">●</strong> Est. Returns: <strong style="color:var(--text);">₹5,61,695</strong></div>
+                <div>One-tap summary copy ✓</div>
+              </div>
+            </div>
+          </div>
+          <div style="background:var(--card-subtle); border:1.2px solid var(--border); border-radius:14px; padding:12px; font-size:11px; color:var(--text-muted); line-height:1.6;">
+            <div style="font-weight:800; color:var(--text); margin-bottom:4px;">Included Calculators (v1.0.79)</div>
+            • <strong>GST:</strong> CGST / SGST / IGST inclusive &amp; exclusive<br>
+            • <strong>Loan EMI:</strong> Yearly amortization schedule<br>
+            • <strong>SIP / Step-Up SIP / FD / RD:</strong> Donut chart<br>
+            • <strong>Discount &amp; Split Bill:</strong> Tip, round-up &amp; ₹/$/€/£
+          </div>
+        </div>
+      `,
+
+      widgets: `
+        <div class="phone-inner-content">
+          <div class="app-screen-header">
+            <div style="font-weight: 900; font-size: 15px;">8 Home Widgets</div>
+            <span style="font-size: 9.5px; font-weight: 800; color: var(--primary); background: var(--primary-light); padding: 3px 8px; border-radius: 999px;">LOSSLESS PNG</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+            <div style="background:var(--card-bg); border:1.2px solid var(--border); border-radius:16px; padding:10px; text-align:center;">
+              <div style="font-size:9px; font-weight:800; color:var(--text-muted); letter-spacing:0.6px;">BATTERY · 2×2</div>
+              <div style="width:68px; height:68px; border-radius:50%; border:6px solid var(--primary); border-bottom-color:transparent; margin:8px auto 4px; display:flex; align-items:center; justify-content:center; font-family:'JetBrains Mono',monospace; font-weight:900; font-size:15px;">84%</div>
+              <div style="font-size:9px; color:var(--text-muted);">31.2°C · 4.18V</div>
+            </div>
+            <div style="background:var(--card-bg); border:1.2px solid var(--border); border-radius:16px; padding:10px; text-align:center;">
+              <div style="font-size:9px; font-weight:800; color:var(--text-muted); letter-spacing:0.6px;">CLOCK · DIAL</div>
+              <div style="width:68px; height:68px; border-radius:50%; border:3px solid var(--text); margin:8px auto 4px; display:flex; align-items:center; justify-content:center; font-family:'JetBrains Mono',monospace; font-weight:900; font-size:11px; color:var(--primary);">I–XII</div>
+              <div style="font-size:9px; color:var(--text-muted);">Day/Date + FX</div>
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:6px; font-size:11px;">
+            <div style="background:var(--card-bg); border:1.2px solid var(--border); border-radius:12px; padding:8px 11px; display:flex; justify-content:space-between;"><strong>Quick Bar</strong><span style="font-family:'JetBrains Mono',monospace; color:var(--primary);">4×1</span></div>
+            <div style="background:var(--card-bg); border:1.2px solid var(--border); border-radius:12px; padding:8px 11px; display:flex; justify-content:space-between;"><strong>Tool Shortcut</strong><span style="font-family:'JetBrains Mono',monospace; color:var(--primary);">1×1</span></div>
+            <div style="background:var(--card-bg); border:1.2px solid var(--border); border-radius:12px; padding:8px 11px; display:flex; justify-content:space-between;"><strong>Tally Counter</strong><span style="font-family:'JetBrains Mono',monospace; color:var(--primary);">2×2</span></div>
+            <div style="background:var(--card-bg); border:1.2px solid var(--border); border-radius:12px; padding:8px 11px; display:flex; justify-content:space-between;"><strong>Step Counter</strong><span style="font-family:'JetBrains Mono',monospace; color:var(--primary);">3×2</span></div>
+            <div style="background:var(--card-bg); border:1.2px solid var(--border); border-radius:12px; padding:8px 11px; display:flex; justify-content:space-between;"><strong>Weather &amp; AQI</strong><span style="font-family:'JetBrains Mono',monospace; color:var(--primary);">3×2</span></div>
+            <div style="background:var(--card-bg); border:1.2px solid var(--border); border-radius:12px; padding:8px 11px; display:flex; justify-content:space-between;"><strong>Tasks &amp; Notes</strong><span style="font-family:'JetBrains Mono',monospace; color:var(--primary);">Free Size</span></div>
+          </div>
+          <div style="font-size:10px; color:var(--text-muted); text-align:center; margin-top:10px;">Per-widget App / Device theme toggle &amp; locked ratios</div>
+        </div>
+      `,
+
+      calendar: `
+        <div class="phone-inner-content">
+          <div class="app-screen-header">
+            <div style="font-weight: 800; font-size: 15px;">January 2027</div>
+            <div style="display: flex; gap: 10px; color: var(--text-muted); font-weight: 800;">
+              <span>‹</span><span>›</span>
+            </div>
+          </div>
+          <div style="background: var(--card-bg); border-radius: 18px; border: 1.2px solid var(--border); padding: 12px;">
+            <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11px; font-weight: 800; color: var(--text-muted); margin-bottom: 6px;">
+              <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span style="color:#E74C3C;">S</span>
+            </div>
+            <div class="calendar-mock-grid">
+              <div class="cal-cell" style="opacity:0.3;">28</div><div class="cal-cell" style="opacity:0.3;">29</div><div class="cal-cell" style="opacity:0.3;">30</div><div class="cal-cell" style="opacity:0.3;">31</div>
+              <div class="cal-cell special-day">1</div><div class="cal-cell today">2</div><div class="cal-cell sunday">3</div>
+              <div class="cal-cell">4</div><div class="cal-cell">5</div><div class="cal-cell">6</div><div class="cal-cell">7</div><div class="cal-cell">8</div><div class="cal-cell">9</div><div class="cal-cell sunday">10</div>
+              <div class="cal-cell">11</div><div class="cal-cell">12</div><div class="cal-cell">13</div><div class="cal-cell">14</div><div class="cal-cell">15</div><div class="cal-cell">16</div><div class="cal-cell sunday">17</div>
+              <div class="cal-cell">18</div><div class="cal-cell">19</div><div class="cal-cell">20</div><div class="cal-cell">21</div><div class="cal-cell">22</div><div class="cal-cell">23</div><div class="cal-cell sunday special-day">24</div>
+              <div class="cal-cell">25</div><div class="cal-cell special-day">26</div><div class="cal-cell special-day">27</div><div class="cal-cell">28</div><div class="cal-cell">29</div><div class="cal-cell">30</div><div class="cal-cell sunday">31</div>
+            </div>
+          </div>
+          <div style="background: var(--card-subtle); border-radius: 14px; border: 1.2px solid var(--border); padding: 11px; margin-top: 12px; font-size: 10.5px; line-height: 1.6;">
+            <div style="font-size: 11.5px; font-weight: 800; color: var(--primary); margin-bottom: 3px;">January Observances (In-App Data)</div>
+            <div>• 1 Jan: Global Family &amp; New Year's Day</div>
+            <div>• 24 Jan: International Day of Education</div>
+            <div>• 26 Jan: Republic Day &amp; Intl Customs Day</div>
+            <div>• 27 Jan: Intl Holocaust Remembrance Day</div>
+          </div>
+        </div>
+      `,
+
+      timer: `
+        <div class="phone-inner-content" style="text-align: center;">
+          <div class="app-screen-header">
+            <div style="font-weight: 800; font-size: 15px;">Focus Timer</div>
+            <div style="font-size: 11px; font-weight: 800; color: var(--mint);">RUNNING</div>
+          </div>
+          <div class="timer-ring-mock">
+            <div style="font-size: 11px; color: var(--text-muted); font-weight: 700;">POMODORO</div>
+            <div class="timer-digits">24:18</div>
+            <div style="font-size: 10.5px; color: var(--mint); font-weight: 800;">97% REMAINING</div>
+          </div>
+          <div style="display: flex; justify-content: center; gap: 8px; margin: 12px 0;">
+            <span style="font-size: 11px; font-weight: 700; background: var(--card-bg); border: 1px solid var(--border); padding: 5px 12px; border-radius: 999px;">+30s</span>
+            <span style="font-size: 11px; font-weight: 700; background: var(--card-bg); border: 1px solid var(--border); padding: 5px 12px; border-radius: 999px;">+1m</span>
+            <span style="font-size: 11px; font-weight: 700; background: var(--card-bg); border: 1px solid var(--border); padding: 5px 12px; border-radius: 999px;">+5m</span>
+          </div>
+          <div style="background: var(--card-subtle); border-radius: 14px; border: 1.2px solid var(--border); padding: 12px; text-align: left; display: flex; align-items: center; gap: 10px;">
+            <img src="assets/illustrations/character_working_laptop.svg" style="width: 50px; height: 42px;" alt="Work">
+            <div>
+              <div style="font-size: 12px; font-weight: 800; color: var(--text);">Wall-Clock Epoch Sync</div>
+              <div style="font-size: 10px; color: var(--text-muted);">Stays accurate &amp; rings even across app kills and restarts.</div>
+            </div>
+          </div>
+        </div>
+      `,
+
+      games: `
+        <div class="phone-inner-content">
+          <div class="app-screen-header">
+            <div style="font-weight: 800; font-size: 15px;">14-Game Arcade</div>
+            <div style="font-size: 10.5px; font-weight: 800; color: var(--primary);">OFFLINE</div>
+          </div>
+          <div style="background: var(--card-bg); border-radius: 18px; border: 1.2px solid var(--border); padding: 14px; margin-top: 6px;">
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 204px; height: 204px; margin: 0 auto;">
+              <div style="background: var(--card-subtle); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: var(--primary);">X</div>
+              <div style="background: var(--card-subtle); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: #E74C3C;">O</div>
+              <div style="background: var(--card-subtle); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: var(--primary);">X</div>
+              <div style="background: var(--card-subtle); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: #E74C3C;">O</div>
+              <div style="background: var(--primary-light); border: 2px solid var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: var(--primary);">X</div>
+              <div style="background: var(--card-subtle); border-radius: 10px;"></div>
+              <div style="background: var(--card-subtle); border-radius: 10px;"></div>
+              <div style="background: var(--card-subtle); border-radius: 10px;"></div>
+              <div style="background: var(--primary-light); border: 2px solid var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: var(--primary);">X</div>
+            </div>
+          </div>
+          <div style="background: var(--primary-light); border-radius: 14px; border: 1.2px solid var(--primary); padding: 11px; margin-top: 12px; display: flex; align-items: center; gap: 10px;">
+            <img src="assets/illustrations/character_celebrating_success.svg" style="width: 48px; height: 42px;" alt="Win">
+            <div>
+              <div style="font-size: 12.5px; font-weight: 800; color: var(--primary);">14-Game Arcade Unlocked!</div>
+              <div style="font-size: 9.5px; color: var(--text-muted); line-height: 1.45;">Turbo Racing · Flappy Bird · Space Shooter · Brick Breaker · Brain Games · 2048 · Minesweeper · Connect Four · Tic-Tac-Toe · Retro Snake · Ludo · Snakes &amp; Ladders · UNO · Tetris</div>
+            </div>
+          </div>
+        </div>
+      `,
+
+      radio: `
+        <div class="phone-inner-content">
+          <div class="app-screen-header">
+            <div style="font-weight: 800; font-size: 15px;">FM Radio &amp; 3D Globe</div>
+            <div style="font-size: 10px; font-weight: 800; color: var(--mint);">● ON AIR</div>
+          </div>
+          <div style="background: var(--card-bg); border-radius: 18px; border: 1.4px solid var(--primary); padding: 14px; margin-top: 8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-family:'JetBrains Mono',monospace; font-size:24px; font-weight:900; color:var(--text);">98.3 <span style="font-size:11px; color:var(--primary);">MHz</span></span>
+              <span style="font-size:10px; font-weight:800; background:var(--primary-light); color:var(--primary); padding:3px 8px; border-radius:999px;">MP3 128k</span>
+            </div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:4px; font-weight:700;">Retro FM Deck · Area Auto-Scan · Live ● REC</div>
+            <div style="height:4px; background:var(--border); border-radius:999px; margin:12px 0; position:relative;">
+              <div style="width:52%; height:100%; background:var(--primary); border-radius:999px;"></div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px; text-align:center; font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:800;">
+              <div style="padding:6px; border-radius:8px; background:var(--primary); color:#fff;">98.3</div>
+              <div style="padding:6px; border-radius:8px; background:var(--card-subtle); color:var(--text);">91.1</div>
+              <div style="padding:6px; border-radius:8px; background:var(--card-subtle); color:var(--text);">94.3</div>
+              <div style="padding:6px; border-radius:8px; background:var(--card-subtle); color:var(--text);">101.3</div>
+            </div>
+          </div>
+          <div style="background: var(--card-subtle); border-radius: 14px; border: 1.2px solid var(--border); padding: 12px; margin-top: 12px;">
+            <div style="font-size: 12px; font-weight: 800; color: var(--primary);">3D Global Earth Radio</div>
+            <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 4px; line-height: 1.55;">• Wired / Bluetooth antenna routing<br>• Spin 3D globe &amp; stream live global stations<br>• Built-in live stream recorder</div>
+          </div>
+        </div>
+      `,
+
+      browser: `
+        <div class="phone-inner-content" style="text-align:center;">
+          <div class="app-screen-header">
+            <div style="font-weight: 800; font-size: 15px;">Tooler Browser</div>
+            <div style="font-size: 10px; font-weight: 800; color: var(--rose);">ADBLOCK · PROXY</div>
+          </div>
+          <div style="margin-top: 16px; font-size: 24px; font-weight: 900; color: var(--text);">Tooler</div>
+          <div style="font-size: 11px; letter-spacing: 1.5px; color: var(--text-muted); margin-bottom: 14px;">Browser</div>
+          <div class="phone-search-input" style="justify-content:space-between; padding:8px 10px;">
+            <span>Search</span>
+            <span style="width:26px; height:26px; border-radius:9px; background:var(--primary); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:12px;">⌕</span>
+          </div>
+          <div style="display:flex; gap:5px; margin-top:10px; justify-content:center; flex-wrap:wrap;">
+            <span style="font-size:9px; font-weight:800; color:var(--rose); background:var(--rose-light); padding:3px 7px; border-radius:999px;">3-API AdBlock</span>
+            <span style="font-size:9px; font-weight:800; color:var(--mint); background:var(--mint-light); padding:3px 7px; border-radius:999px;">ProxyController</span>
+            <span style="font-size:9px; font-weight:800; color:var(--primary); background:var(--primary-light); padding:3px 7px; border-radius:999px;">Incognito</span>
+          </div>
+          <img src="assets/illustrations/character_tablet_thinking.svg" style="width:136px; height:116px; margin-top:14px;" alt="Thinking">
+          <div style="background: var(--card-subtle); border-radius: 12px; border: 1.2px solid var(--border); padding: 10px; margin-top: 10px; text-align:left; font-size:10px; color:var(--text-muted); line-height:1.55;">
+            • Peter Lowe + AdAway + HaGeZi Light filter lists<br>
+            • WebView <code>ProxyController</code> relay (not a system-wide VPN)<br>
+            • Incognito purge &amp; DOM / HLS media downloader
+          </div>
+        </div>
+      `
+    };
+
     function switchMockScreen(screenId) {
       const container = document.getElementById('mock-screen-content');
-      const tabs = document.querySelectorAll('.screen-tab-btn');
-      tabs.forEach(t => t.classList.remove('active'));
-
-      if (screenId === 'home') {
-        tabs[0].classList.add('active');
-        container.innerHTML = `
-          <div class="phone-inner-content">
-            <div class="app-screen-header">
-              <div style="font-weight: 900; font-size: 16px; color: var(--text);">Tooler</div>
-              <div style="width: 28px; height: 28px; border-radius: 50%; background: var(--card-bg); border: 1.2px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--text-muted);">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              </div>
-            </div>
-            <div class="phone-hero-card">
-              <div style="display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                  <div style="font-size: 16px; font-weight: 900; color: var(--text); line-height: 1.2;">What are you<br>looking for?</div>
-                  <div style="font-size: 10px; color: var(--text-muted); margin-top: 3px;">Fast smart utility kit</div>
-                </div>
-                <img src="assets/illustrations/character_working_laptop.svg" style="width: 60px; height: 50px;" alt="Mascot">
-              </div>
-              <div class="phone-search-input">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <span>Search tools</span>
-              </div>
-            </div>
-            <div class="mock-2x2-grid">
-              <div class="mock-quick-card">
-                <div style="width: 28px; height: 28px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>
-                </div>
-                <span>Calculator</span>
-              </div>
-              <div class="mock-quick-card">
-                <div style="width: 28px; height: 28px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                </div>
-                <span>Calendar</span>
-              </div>
-              <div class="mock-quick-card">
-                <div style="width: 28px; height: 28px; border-radius: 8px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="2"/></svg>
-                </div>
-                <span>Games</span>
-              </div>
-              <div class="mock-quick-card all-tools">
-                <div style="width: 28px; height: 28px; border-radius: 8px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                </div>
-                <span>All Tools</span>
-              </div>
-            </div>
-            <div class="mock-cats-row">
-              <span class="mock-cat-pill active">All</span>
-              <span class="mock-cat-pill">Calculate</span>
-              <span class="mock-cat-pill">Convert</span>
-              <span class="mock-cat-pill">Time & Tasks</span>
-              <span class="mock-cat-pill">Utilities</span>
-            </div>
-            <div class="mock-tool-item">
-              <div class="mock-tool-left">
-                <div style="width: 34px; height: 34px; border-radius: 10px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="2" x2="12" y2="5"/></svg>
-                </div>
-                <div class="mock-tool-text">
-                  <h5>Precision Stopwatch</h5>
-                  <p>Millisecond split records & delta</p>
-                </div>
-              </div>
-              <div class="mock-fav-icon">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="#FF4757" stroke="#FF4757" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-              </div>
-            </div>
-            <div class="mock-tool-item">
-              <div class="mock-tool-left">
-                <div style="width: 34px; height: 34px; border-radius: 10px; background: var(--primary-light); display: flex; align-items: center; justify-content: center; color: var(--primary);">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                </div>
-                <div class="mock-tool-text">
-                  <h5>Focus Timer</h5>
-                  <p>Deep work sprints & bell alarms</p>
-                </div>
-              </div>
-              <div class="mock-fav-icon">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="#FF4757" stroke="#FF4757" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-              </div>
-            </div>
-          </div>
-        `;
-      } else if (screenId === 'calendar') {
-        tabs[1].classList.add('active');
-        container.innerHTML = `
-          <div class="phone-inner-content">
-            <div class="app-screen-header">
-              <div style="font-weight: 800; font-size: 15px;">November 2026</div>
-              <div style="display: flex; gap: 8px;">
-                <span style="font-size: 13px;">‹</span>
-                <span style="font-size: 13px;">›</span>
-              </div>
-            </div>
-            <div style="background: var(--card-bg); border-radius: 18px; border: 1.2px solid var(--border); padding: 12px;">
-              <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11px; font-weight: 800; color: var(--text-muted); margin-bottom: 6px;">
-                <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span style="color:#E74C3C;">S</span>
-              </div>
-              <div class="calendar-mock-grid">
-                <div class="cal-cell" style="opacity:0.3;">26</div>
-                <div class="cal-cell" style="opacity:0.3;">27</div>
-                <div class="cal-cell" style="opacity:0.3;">28</div>
-                <div class="cal-cell" style="opacity:0.3;">29</div>
-                <div class="cal-cell" style="opacity:0.3;">30</div>
-                <div class="cal-cell" style="opacity:0.3;">31</div>
-                <div class="cal-cell sunday">1</div>
-                <div class="cal-cell">2</div><div class="cal-cell">3</div><div class="cal-cell">4</div><div class="cal-cell">5</div><div class="cal-cell">6</div><div class="cal-cell">7</div><div class="cal-cell sunday">8</div>
-                <div class="cal-cell">9</div><div class="cal-cell special-day">10</div><div class="cal-cell">11</div><div class="cal-cell today">12</div><div class="cal-cell">13</div><div class="cal-cell">14</div><div class="cal-cell sunday">15</div>
-                <div class="cal-cell">16</div><div class="cal-cell">17</div><div class="cal-cell">18</div><div class="cal-cell">19</div><div class="cal-cell special-day">20</div><div class="cal-cell">21</div><div class="cal-cell sunday">22</div>
-              </div>
-            </div>
-            <div style="background: var(--card-subtle); border-radius: 14px; border: 1.2px solid var(--border); padding: 12px; margin-top: 12px;">
-              <div style="font-size: 12px; font-weight: 800; color: var(--primary);">Special Observances & Notes</div>
-              <div style="font-size: 11px; color: var(--text); margin-top: 4px;">• 10 Nov: World Science Day for Peace</div>
-              <div style="font-size: 11px; color: var(--text); margin-top: 2px;">• 20 Nov: Universal Children's Day</div>
-              <div style="font-size: 11px; color: var(--mint); margin-top: 2px; font-weight: 700;">• 12 Nov: Scheduled Reminder Task Synced</div>
-            </div>
-          </div>
-        `;
-      } else if (screenId === 'timer') {
-        tabs[2].classList.add('active');
-        container.innerHTML = `
-          <div class="phone-inner-content" style="text-align: center;">
-            <div class="app-screen-header">
-              <div style="font-weight: 800; font-size: 15px;">Focus Timer</div>
-              <div style="font-size: 12px; font-weight: 700; color: var(--mint);">RUNNING</div>
-            </div>
-            <div class="timer-ring-mock">
-              <div style="font-size: 11px; color: var(--text-muted); font-weight: 700;">POMODORO</div>
-              <div class="timer-digits">24:18</div>
-              <div style="font-size: 11px; color: var(--mint); font-weight: 800;">97% REMAINING</div>
-            </div>
-            <div style="display: flex; justify-content: center; gap: 8px; margin: 12px 0;">
-              <span style="font-size: 11px; font-weight: 700; background: var(--card-bg); border: 1px solid var(--border); padding: 5px 12px; border-radius: 999px;">+30s</span>
-              <span style="font-size: 11px; font-weight: 700; background: var(--card-bg); border: 1px solid var(--border); padding: 5px 12px; border-radius: 999px;">+1m</span>
-              <span style="font-size: 11px; font-weight: 700; background: var(--card-bg); border: 1px solid var(--border); padding: 5px 12px; border-radius: 999px;">+5m</span>
-            </div>
-            <div style="background: var(--card-subtle); border-radius: 14px; border: 1.2px solid var(--border); padding: 12px; text-align: left; display: flex; align-items: center; gap: 10px;">
-              <img src="assets/illustrations/character_working_laptop.svg" style="width: 50px; height: 42px;" alt="Work">
-              <div>
-                <div style="font-size: 12px; font-weight: 800; color: var(--text);">Focus Session in Progress</div>
-                <div style="font-size: 10px; color: var(--text-muted);">Background notifications will ring when done.</div>
-              </div>
-            </div>
-          </div>
-        `;
-      } else if (screenId === 'games') {
-        tabs[3].classList.add('active');
-        container.innerHTML = `
-          <div class="phone-inner-content">
-            <div class="app-screen-header">
-              <div style="font-weight: 800; font-size: 15px;">Tic-Tac-Toe Arena</div>
-              <div style="font-size: 12px; font-weight: 700; color: var(--primary);">UNBEATABLE AI</div>
-            </div>
-            <div style="background: var(--card-bg); border-radius: 18px; border: 1.2px solid var(--border); padding: 16px; margin-top: 10px;">
-              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 220px; height: 220px; margin: 0 auto;">
-                <div style="background: var(--card-subtle); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: var(--primary);">X</div>
-                <div style="background: var(--card-subtle); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: #E74C3C;">O</div>
-                <div style="background: var(--card-subtle); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: var(--primary);">X</div>
-                <div style="background: var(--card-subtle); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: #E74C3C;">O</div>
-                <div style="background: var(--primary-light); border: 2px solid var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: var(--primary);">X</div>
-                <div style="background: var(--card-subtle); border-radius: 10px;"></div>
-                <div style="background: var(--card-subtle); border-radius: 10px;"></div>
-                <div style="background: var(--card-subtle); border-radius: 10px;"></div>
-                <div style="background: var(--primary-light); border: 2px solid var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 900; color: var(--primary);">X</div>
-              </div>
-            </div>
-            <div style="background: var(--primary-light); border-radius: 14px; border: 1.2px solid var(--primary); padding: 12px; margin-top: 12px; display: flex; align-items: center; gap: 10px;">
-              <img src="assets/illustrations/character_celebrating_success.svg" style="width: 50px; height: 44px;" alt="Win">
-              <div>
-                <div style="font-size: 13px; font-weight: 800; color: var(--primary);">11-Game Arcade Unlocked!</div>
-                <div style="font-size: 10px; color: var(--text-muted);">Turbo Race · Flappy Bird · Space Shooter · Brain Lab · 2048 · Ludo · UNO · Tetris</div>
-              </div>
-            </div>
-          </div>
-        `;
-      } else if (screenId === 'radio') {
-        tabs[4].classList.add('active');
-        container.innerHTML = `
-          <div class="phone-inner-content">
-            <div class="app-screen-header">
-              <div style="font-weight: 800; font-size: 15px;">FM Radio &amp; 3D Globe</div>
-              <div style="font-size: 10px; font-weight: 800; color: var(--mint);">● ON AIR</div>
-            </div>
-            <div style="background: var(--card-bg); border-radius: 18px; border: 1.4px solid var(--primary); padding: 14px; margin-top: 8px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-family:'JetBrains Mono',monospace; font-size:24px; font-weight:900; color:var(--text);">98.3 <span style="font-size:11px; color:var(--primary);">MHz</span></span>
-                <span style="font-size:10px; font-weight:800; background:var(--primary-light); color:var(--primary); padding:3px 8px; border-radius:999px;">MP3 128k</span>
-              </div>
-              <div style="font-size:11px; color:var(--text-muted); margin-top:4px; font-weight:700;">Retro FM Deck · Area Auto-Scan · Live ● REC</div>
-              <div style="height:4px; background:var(--border); border-radius:999px; margin:12px 0; position:relative;">
-                <div style="width:52%; height:100%; background:var(--primary); border-radius:999px;"></div>
-              </div>
-              <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px; text-align:center; font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:800;">
-                <div style="padding:6px; border-radius:8px; background:var(--primary); color:#fff;">98.3</div>
-                <div style="padding:6px; border-radius:8px; background:var(--card-subtle); color:var(--text);">91.1</div>
-                <div style="padding:6px; border-radius:8px; background:var(--card-subtle); color:var(--text);">94.3</div>
-                <div style="padding:6px; border-radius:8px; background:var(--card-subtle); color:var(--text);">101.3</div>
-              </div>
-            </div>
-            <div style="background: var(--card-subtle); border-radius: 14px; border: 1.2px solid var(--border); padding: 12px; margin-top: 12px;">
-              <div style="font-size: 12px; font-weight: 800; color: var(--primary);">Global 3D Rotating World Map</div>
-              <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">• Hardware FM receiver detection &amp; Wired/BT switch<br>• Spin 3D globe &amp; tap any country beacon to stream live worldwide stations</div>
-            </div>
-          </div>
-        `;
-      } else if (screenId === 'browser') {
-        tabs[5].classList.add('active');
-        container.innerHTML = `
-          <div class="phone-inner-content" style="text-align:center;">
-            <div class="app-screen-header">
-              <div style="font-weight: 800; font-size: 15px;">Tooler Browser</div>
-              <div style="font-size: 10px; font-weight: 800; color: #FF4757;">ADBLOCK · VPN</div>
-            </div>
-            <div style="margin-top: 18px; font-size: 24px; font-weight: 900; color: var(--text);">Tooler</div>
-            <div style="font-size: 11px; letter-spacing: 1.5px; color: var(--text-muted); margin-bottom: 14px;">Browser</div>
-            <div class="phone-search-input" style="justify-content:space-between; padding:8px 10px;">
-              <span>Search</span>
-              <span style="width:26px; height:26px; border-radius:9px; background:var(--primary); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:12px;">⌕</span>
-            </div>
-            <div style="display:flex; gap:6px; margin-top:8px; padding-left:4px;">
-              <span style="font-size:9.5px; font-weight:800; color:#FF4757; background:rgba(255,71,87,0.14); padding:3px 8px; border-radius:999px;">3-API AdBlock</span>
-              <span style="font-size:9.5px; font-weight:800; color:var(--mint); background:var(--mint-light); padding:3px 8px; border-radius:999px;">Live Proxy VPN</span>
-              <span style="font-size:9.5px; font-weight:800; color:var(--primary); background:var(--primary-light); padding:3px 8px; border-radius:999px;">Incognito</span>
-            </div>
-            <img src="assets/illustrations/character_tablet_thinking.svg" style="width:140px; height:120px; margin-top:16px;" alt="Thinking">
-            <div style="background: var(--card-subtle); border-radius: 12px; border: 1.2px solid var(--border); padding: 10px; margin-top: 10px; text-align:left; font-size:10.5px; color:var(--text-muted);">
-              • Peter Lowe + AdAway + HaGeZi Ad/Popup Shield<br>
-              • Native ProxyController VPN + Universal Media Downloader
-            </div>
-          </div>
-        `;
-      }
+      document.querySelectorAll('.screen-tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.screen === screenId);
+      });
+      container.innerHTML = MOCK_SCREENS[screenId] || MOCK_SCREENS.home;
     }
+
+    // Initialize default mockup screen
+    switchMockScreen('home');
   </script>
 </body>
 </html>
