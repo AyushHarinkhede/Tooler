@@ -542,12 +542,16 @@ class _SettingsScreenState extends State<SettingsScreen>
             children: [
               Icon(Icons.gavel_rounded, color: theme.primary, size: 22),
               const SizedBox(width: 10),
-              Text(
-                'Terms & Conditions',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: theme.text,
+              Expanded(
+                child: Text(
+                  'Terms & Conditions',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: theme.text,
+                  ),
                 ),
               ),
             ],
@@ -614,12 +618,16 @@ class _SettingsScreenState extends State<SettingsScreen>
             children: [
               Icon(Icons.privacy_tip_outlined, color: theme.primary, size: 22),
               const SizedBox(width: 10),
-              Text(
-                'Privacy Policy',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: theme.text,
+              Expanded(
+                child: Text(
+                  'Privacy Policy',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: theme.text,
+                  ),
                 ),
               ),
             ],

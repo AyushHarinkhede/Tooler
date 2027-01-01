@@ -45,6 +45,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Privacy & Terms'), findsOneWidget);
-    expect(find.text('1. Privacy at a glance'), findsOneWidget);
+    expect(find.text('1. Zero-Trust Promise & Privacy at a Glance'), findsOneWidget);
   });
 }

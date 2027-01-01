@@ -512,4 +512,50 @@ void main() {
     expect(sec.isSandboxedPath('/data/local/tmp/x'), isFalse);
     expect(sec.isSandboxedPath(r'a\b\c'), isFalse);
   });
+
+  testWidgets(
+      'Privacy Policy and Terms dialogs disclose App Data Tamper Protection shield & strict policy rules',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+          onOpenCustomizeHome: () {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final scrollable = find.byType(Scrollable).first;
+    final privacyTile = find.text('Privacy Policy');
+    await tester.scrollUntilVisible(privacyTile, 260, scrollable: scrollable);
+    await tester.ensureVisible(privacyTile);
+    await tester.tap(privacyTile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('2 January 2027'), findsOneWidget);
+    expect(find.textContaining('FLAG_SECURE'), findsWidgets);
+    expect(find.textContaining('software-lens'), findsWidgets);
+    expect(find.textContaining('In-App Copy/Paste'), findsWidgets);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final termsTile = find.text('Terms & Conditions');
+    await tester.scrollUntilVisible(termsTile, 120, scrollable: scrollable);
+    await tester.ensureVisible(termsTile);
+    await tester.tap(termsTile);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.textContaining('Strict Acceptable Use'), findsOneWidget);
+    expect(find.textContaining('App Data Tamper Protection'), findsWidgets);
+    await tester.tap(find.text('Understood'));
+    await tester.pump();
+  });
 }
