@@ -106,6 +106,57 @@ class ToolerFloatingCalcService : Service() {
             prefs.edit().putBoolean("dirty", false).apply()
             return result
         }
+
+        /**
+         * Pure-Kotlin evaluator matching Google/Samsung/iOS percentage semantics:
+         *  - `1900-50%` => `950` (`1900 - 1900 * 0.5`)
+         *  - `1900+50%` => `2850` (`1900 + 1900 * 0.5`)
+         *  - `2000-10%-10%` => `1620` (sequential chained discount)
+         *  - `50%` => `0.5`, `200×50%` => `100`, `200÷50%` => `400`
+         *  - `100+2×50%` => `101`, `100+10%×2` => `100.2`
+         */
+        internal fun evaluateBasicExpression(raw: String): String? {
+            val expr = raw
+                .replace(" ", "")
+                .replace(",", "")
+                .replace('×', '*')
+                .replace('÷', '/')
+                .replace('−', '-')
+            if (expr.isEmpty()) return null
+            val last = expr.last()
+            if (last == '+' || last == '-' || last == '*' || last == '/') return null
+
+            return try {
+                val parser = BasicExpressionParser(expr)
+                val value = parser.parse()
+                if (value == null || value.isNaN()) {
+                    "Error"
+                } else if (value.isInfinite()) {
+                    "Cannot divide by 0"
+                } else {
+                    formatBasicNumber(value)
+                }
+            } catch (_: ArithmeticException) {
+                "Cannot divide by 0"
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        internal fun formatBasicNumber(value: Double): String {
+            if (value == 0.0 || abs(value) < 1e-12) return "0"
+            val absVal = abs(value)
+            if (absVal >= 1e14 || absVal < 1e-9) {
+                return String.format(java.util.Locale.US, "%.6e", value)
+                    .replace(Regex("""(\.\d*?[1-9])0+e"""), "$1e")
+                    .replace(Regex("""\.0+e"""), "e")
+            }
+            val bd = BigDecimal.valueOf(value)
+                .setScale(10, RoundingMode.HALF_UP)
+                .stripTrailingZeros()
+            val plain = bd.toPlainString()
+            return if (plain == "-0") "0" else plain
+        }
     }
 
     private lateinit var windowManager: WindowManager
@@ -1064,41 +1115,10 @@ class ToolerFloatingCalcService : Service() {
         }
     }
 
-    private fun evaluateBasicExpression(raw: String): String? {
-        val expr = raw.replace(" ", "").replace('×', '*').replace('÷', '/')
-        if (expr.isEmpty()) return null
-        val last = expr.last()
-        if (last == '+' || last == '-' || last == '*' || last == '/') return null
+    private fun evaluateBasicExpression(raw: String): String? =
+        Companion.evaluateBasicExpression(raw)
 
-        return try {
-            val parser = BasicExpressionParser(expr)
-            val value = parser.parse()
-            if (value == null || value.isNaN()) {
-                "Error"
-            } else if (value.isInfinite()) {
-                "Cannot divide by 0"
-            } else {
-                formatNumber(value)
-            }
-        } catch (_: ArithmeticException) {
-            "Cannot divide by 0"
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun formatNumber(value: Double): String {
-        if (abs(value) < 1e-12) return "0"
-        val bd = BigDecimal.valueOf(value)
-            .setScale(10, RoundingMode.HALF_UP)
-            .stripTrailingZeros()
-        val plain = bd.toPlainString()
-        return if (plain.length > 14 && abs(value) >= 1e12) {
-            String.format(java.util.Locale.US, "%.6e", value)
-        } else {
-            plain
-        }
-    }
+    private data class EvalAtom(val value: Double, val isPurePercent: Boolean = false)
 
     private class BasicExpressionParser(private val src: String) {
         private var pos = 0
@@ -1109,13 +1129,14 @@ class ToolerFloatingCalcService : Service() {
         }
 
         private fun parseAddSub(): Double {
-            var left = parseMulDiv()
+            var left = parseMulDiv().value
             while (pos < src.length) {
                 val op = src[pos]
                 if (op == '+' || op == '-') {
                     pos++
-                    val right = parseMulDiv()
-                    left = if (op == '+') left + right else left - right
+                    val rhs = parseMulDiv()
+                    val delta = if (rhs.isPurePercent) left * rhs.value else rhs.value
+                    left = if (op == '+') left + delta else left - delta
                 } else {
                     break
                 }
@@ -1123,18 +1144,18 @@ class ToolerFloatingCalcService : Service() {
             return left
         }
 
-        private fun parseMulDiv(): Double {
+        private fun parseMulDiv(): EvalAtom {
             var left = parseUnary()
             while (pos < src.length) {
                 val op = src[pos]
                 if (op == '*' || op == '/') {
                     pos++
-                    val right = parseUnary()
-                    if (op == '/') {
+                    val right = parseUnary().value
+                    left = if (op == '/') {
                         if (right == 0.0) throw ArithmeticException("Divide by zero")
-                        left /= right
+                        EvalAtom(left.value / right, isPurePercent = false)
                     } else {
-                        left *= right
+                        EvalAtom(left.value * right, isPurePercent = false)
                     }
                 } else {
                     break
@@ -1143,30 +1164,50 @@ class ToolerFloatingCalcService : Service() {
             return left
         }
 
-        private fun parseUnary(): Double {
+        private fun parseUnary(): EvalAtom {
             if (pos < src.length && src[pos] == '+') {
                 pos++
-                return parseUnary()
+                return EvalAtom(parseUnary().value, isPurePercent = false)
             }
             if (pos < src.length && src[pos] == '-') {
                 pos++
-                return -parseUnary()
+                return EvalAtom(-parseUnary().value, isPurePercent = false)
             }
             return parsePrimary()
         }
 
-        private fun parsePrimary(): Double {
+        private fun parsePrimary(): EvalAtom {
             val start = pos
+            var hasDot = false
             while (pos < src.length && (src[pos].isDigit() || src[pos] == '.')) {
+                if (src[pos] == '.') {
+                    if (hasDot) throw IllegalArgumentException("Multiple decimals")
+                    hasDot = true
+                }
                 pos++
             }
+            // Optional scientific notation exponent (e.g. `1.5e-7`, `2E+10`)
+            if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {
+                val savedPos = pos
+                pos++
+                if (pos < src.length && (src[pos] == '+' || src[pos] == '-')) pos++
+                if (pos < src.length && src[pos].isDigit()) {
+                    while (pos < src.length && src[pos].isDigit()) pos++
+                } else {
+                    pos = savedPos
+                }
+            }
             if (start == pos) throw IllegalArgumentException("Unexpected token")
-            var num = src.substring(start, pos).toDouble()
+            val token = src.substring(start, pos)
+            if (token == ".") throw IllegalArgumentException("Standalone decimal")
+            var num = token.toDouble()
+            var isPurePercent = false
             while (pos < src.length && src[pos] == '%') {
                 pos++
                 num /= 100.0
+                isPurePercent = true
             }
-            return num
+            return EvalAtom(num, isPurePercent = isPurePercent)
         }
     }
 

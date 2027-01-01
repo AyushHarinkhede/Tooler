@@ -276,6 +276,9 @@ class SosService {
   SosLocationSnapshot? _cachedSnapshot;
   Future<SosLocationSnapshot>? _inFlightSync;
 
+  /// Latest cached device location/country snapshot, if already synced.
+  SosLocationSnapshot? get cachedSnapshot => _cachedSnapshot;
+
   @visibleForTesting
   Future<bool> Function(Uri uri)? uriLauncherOverride;
 

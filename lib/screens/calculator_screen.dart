@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/stationery_theme.dart';
 import '../theme/notebook_painter.dart';
 import '../models/calc_history_model.dart';
+import '../services/sos_service.dart';
 import '../services/sound_service.dart';
 import '../services/storage_service.dart';
 import '../services/floating_calc_service.dart';
@@ -46,6 +49,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
   double? _memoryValue;
   List<CalcHistoryItem> _history = [];
   bool _userInteractedBeforeLoad = false;
+  String? _cachedCountryCode;
 
   // Slide-up Answer Animation on '='
   late AnimationController _slideUpController;
@@ -88,6 +92,7 @@ class _CalculatorScreenState extends State<CalculatorScreen>
           : CalcMode.basic;
     }
     _loadHistory();
+    _loadRegionHint();
     if (!hasSeed) {
       _loadCalculatorState();
     }
@@ -141,8 +146,30 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       _persistCalculatorState();
     } else if (state == AppLifecycleState.resumed) {
       _loadHistory();
+      _loadRegionHint();
       _loadCalculatorState(fromResume: true);
     }
+  }
+
+  Future<void> _loadRegionHint() async {
+    final String? memCode = SosService().cachedSnapshot?.countryCode;
+    if (memCode != null && memCode.trim().length == 2) {
+      _cachedCountryCode = memCode.trim().toUpperCase();
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('sos_cached_snapshot_v1');
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          final cc = (decoded['countryCode']?.toString() ?? '').trim().toUpperCase();
+          if (cc.length == 2) {
+            _cachedCountryCode = cc;
+          }
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadHistory() async {
@@ -554,24 +581,29 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   void _toggleSign() {
     if (_isErrorState()) return;
-    if (_expression == '0') return;
+    final trimmed = _expression.trim();
+    if (trimmed == '0' || trimmed.isEmpty) return;
     _isShowingAnswer = false;
 
-    final reg = RegExp(r'(-?\d+\.?\d*)$');
-    final match = reg.firstMatch(_expression);
-
-    if (match != null) {
-      final numStr = match.group(0)!;
-      final start = match.start;
-      String newNum;
-      if (numStr.startsWith('-')) {
-        newNum = numStr.substring(1);
+    final int opIdx = trimmed.lastIndexOf(RegExp(r'[+\-×÷^]'));
+    if (opIdx <= 0) {
+      _expression = trimmed.startsWith('-') ? trimmed.substring(1) : '-$trimmed';
+    } else {
+      final String ch = trimmed[opIdx];
+      if (ch == '-') {
+        final String prev = trimmed[opIdx - 1];
+        if (prev == '+' || prev == '×' || prev == '÷' || prev == '^' || prev == '(') {
+          _expression = trimmed.substring(0, opIdx) + trimmed.substring(opIdx + 1);
+        } else {
+          _expression = '${trimmed.substring(0, opIdx)}+${trimmed.substring(opIdx + 1)}';
+        }
+      } else if (ch == '+') {
+        _expression = '${trimmed.substring(0, opIdx)}-${trimmed.substring(opIdx + 1)}';
       } else {
-        newNum = '-$numStr';
+        _expression = '${trimmed.substring(0, opIdx + 1)}-${trimmed.substring(opIdx + 1)}';
       }
-      _expression = _expression.substring(0, start) + newNum;
-      _computePreview();
     }
+    _computePreview();
   }
 
   void _handlePercent() {
@@ -781,41 +813,49 @@ class _CalculatorScreenState extends State<CalculatorScreen>
       final radix = _progBase == ProgBase.hex ? 16 : _progBase == ProgBase.oct ? 8 : _progBase == ProgBase.bin ? 2 : 10;
       final tokens = _expression.trim().split(RegExp(r'\s+'));
 
-      if (tokens.length == 3) {
-        final a = BigInt.parse(tokens[0], radix: radix);
-        final op = tokens[1];
-        final b = BigInt.parse(tokens[2], radix: radix);
+      if (tokens.length >= 3 && tokens.length.isOdd) {
+        final int bits = _getWordBits();
+        final BigInt mask = _getWordMask();
+        BigInt acc = BigInt.parse(tokens[0], radix: radix) & mask;
 
-        BigInt res = BigInt.zero;
-        if (op == '+') {
-          res = a + b;
-        } else if (op == '-') {
-          res = a - b;
-        } else if (op == '×') {
-          res = a * b;
-        } else if (op == '÷') {
-          if (b == BigInt.zero) throw Exception("Divide by zero");
-          res = a ~/ b;
-        } else if (op == 'AND') {
-          res = a & b;
-        } else if (op == 'OR') {
-          res = a | b;
-        } else if (op == 'XOR') {
-          res = a ^ b;
-        } else if (op == 'LSH') {
-          res = a << b.toInt();
-        } else if (op == 'RSH') {
-          res = a >> b.toInt();
-        } else if (op == 'MOD') {
-          if (b == BigInt.zero) throw Exception("Divide by zero");
-          res = a % b;
+        for (int i = 1; i < tokens.length; i += 2) {
+          final String op = tokens[i];
+          final BigInt b = BigInt.parse(tokens[i + 1], radix: radix);
+
+          if (op == '+') {
+            acc = acc + b;
+          } else if (op == '-') {
+            acc = acc - b;
+          } else if (op == '×') {
+            acc = acc * b;
+          } else if (op == '÷') {
+            if (b == BigInt.zero) throw Exception("Divide by zero");
+            acc = acc ~/ b;
+          } else if (op == 'AND') {
+            acc = acc & b;
+          } else if (op == 'OR') {
+            acc = acc | b;
+          } else if (op == 'XOR') {
+            acc = acc ^ b;
+          } else if (op == 'LSH') {
+            final int shift = b.toInt();
+            acc = (b < BigInt.zero || shift >= bits) ? BigInt.zero : (acc << shift);
+          } else if (op == 'RSH') {
+            final int shift = b.toInt();
+            acc = (b < BigInt.zero || shift >= bits) ? BigInt.zero : (acc >> shift);
+          } else if (op == 'MOD') {
+            if (b == BigInt.zero) throw Exception("Divide by zero");
+            acc = acc % b;
+          } else {
+            throw Exception("Unsupported op: $op");
+          }
+          acc = acc & mask;
         }
 
-        res = res & _getWordMask();
-        final resolvedStr = res.toRadixString(radix).toUpperCase();
+        final resolvedStr = acc.toRadixString(radix).toUpperCase();
         _recordSessionStep(_expression, resolvedStr);
         _lastEquation = '$_expression =';
-        _progValue = res;
+        _progValue = acc;
         _expression = resolvedStr;
         _isShowingAnswer = true;
         _previewResult = '';
@@ -947,68 +987,10 @@ class _CalculatorScreenState extends State<CalculatorScreen>
 
   String? _detectEasterEgg(String expr, String result) {
     if (_calcMode != CalcMode.basic) return null;
-
-    final cleanRes = result.replaceAll('=', '').trim();
-    final cleanExpr = expr.replaceAll(' ', '');
-
-    // 0÷0 is shown directly in the main answer display, never in the bottom easter egg area
-    if (cleanExpr == '0÷0' || cleanExpr == '0/0' || cleanRes.contains('ChatBot')) {
-      return null;
-    }
-
-    if (cleanExpr.startsWith('1+') || cleanRes.contains('Never Settle')) {
-      return "Never Settle";
-    }
-
-    if (cleanRes == '7') {
-      return "Thala for a reason";
-    }
-    if (cleanRes == '13' || cleanRes == '4') {
-      return "Unlucky";
-    }
-    if (cleanRes == '0' || cleanRes == '0.0') {
-      return "Nothing";
-    }
-    if (cleanRes == '67') {
-      return "Six Seven";
-    }
-    if (cleanRes == '911') {
-      return "Emergency Call";
-    }
-    if (cleanRes == '42') {
-      return "Answer to Life";
-    }
-    if (cleanRes == '69') {
-      return "Nice";
-    }
-    if (cleanRes == '100') {
-      return "Century";
-    }
-    if (cleanRes == '360') {
-      return "Full Circle";
-    }
-    if (cleanRes == '404') {
-      return "Error 404: Not Found";
-    }
-    if (cleanRes == '777') {
-      return "Lucky 777";
-    }
-    if (cleanRes == '3000') {
-      return "I love you 3000";
-    }
-    if (cleanRes == '2026') {
-      return "Current Era 2026";
-    }
-    if (cleanRes == '3.14' || cleanRes == '3.14159' || cleanRes.startsWith('3.14159')) {
-      return "Pi Day";
-    }
-
-    final d = double.tryParse(cleanRes);
-    if (d != null && d > 0 && d <= 10 && d == d.roundToDouble()) {
-      return "It's easy";
-    }
-
-    return null;
+    final bool isIndia = CalculatorMath.isIndiaRegion(
+      countryCode: SosService().cachedSnapshot?.countryCode ?? _cachedCountryCode,
+    );
+    return CalculatorMath.detectEasterEgg(expr, result, isIndia: isIndia);
   }
 
   String _formatNumber(double val) => CalculatorMath.formatNumber(val);
