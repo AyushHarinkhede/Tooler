@@ -93,6 +93,14 @@ class ToolerFloatingCalcService : Service() {
         var isRunning: Boolean = false
             private set
 
+        @Volatile
+        private var activeInstance: java.lang.ref.WeakReference<ToolerFloatingCalcService>? = null
+
+        fun refreshShieldFlags(context: Context) {
+            val svc = activeInstance?.get() ?: return
+            svc.mainHandler.post { svc.applyShieldFlag(ToolerAppShield.isEffectiveSecure(context)) }
+        }
+
         fun consumePendingState(context: Context): Map<String, Any?>? {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!prefs.getBoolean("dirty", false)) return null
@@ -256,7 +264,9 @@ class ToolerFloatingCalcService : Service() {
         if (rootFrame == null) {
             buildAndAttachOverlay()
             isRunning = true
+            activeInstance = java.lang.ref.WeakReference(this)
         } else {
+            applyShieldFlag(ToolerAppShield.isEffectiveSecure(this))
             applyThemeToExistingViews()
             updateDisplayViews()
             clampAndUpdateWindowLayout()
@@ -280,8 +290,22 @@ class ToolerFloatingCalcService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        activeInstance = null
         removeOverlayViewsImmediate()
         super.onDestroy()
+    }
+
+    private fun applyShieldFlag(secure: Boolean) {
+        val lp = layoutParams ?: return
+        val newFlags = if (secure) {
+            lp.flags or WindowManager.LayoutParams.FLAG_SECURE
+        } else {
+            lp.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+        }
+        if (newFlags != lp.flags) {
+            lp.flags = newFlags
+            safeUpdateLayout()
+        }
     }
 
     private fun ensureNotificationChannel() {
@@ -430,12 +454,18 @@ class ToolerFloatingCalcService : Service() {
         val initX = if (prefs.contains("winX")) prefs.getInt("winX", defaultX) else defaultX
         val initY = if (prefs.contains("winY")) prefs.getInt("winY", defaultY) else defaultY
 
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        val windowFlags = if (ToolerAppShield.isEffectiveSecure(this)) {
+            baseFlags or WindowManager.LayoutParams.FLAG_SECURE
+        } else {
+            baseFlags
+        }
         val params = WindowManager.LayoutParams(
             winWidthPx,
             winHeightPx,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            windowFlags,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START

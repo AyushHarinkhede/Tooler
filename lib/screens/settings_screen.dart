@@ -1758,34 +1758,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                       ),
                     ],
                   ),
-                  Divider(color: theme.border, height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: theme.lavenderCard,
-                      borderRadius:
-                          BorderRadius.circular(ToolerTokens.radiusControl),
-                      border: Border.all(color: theme.border, width: 1),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.verified_user_rounded,
-                            size: 18, color: theme.primary),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'RSA-2048 Signed • Zero Cloud Leaks • Encrypted App Sandbox',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: theme.text,
-                              height: 1.35,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   Divider(color: theme.border, height: 18),
                   BouncyTap(
                     key: const ValueKey('settings_backup_restore_btn'),

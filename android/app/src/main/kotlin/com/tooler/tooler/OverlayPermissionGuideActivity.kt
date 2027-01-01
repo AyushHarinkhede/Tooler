@@ -64,6 +64,7 @@ class OverlayPermissionGuideActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ToolerAppShield.applyToActivity(this)
         setContentView(R.layout.activity_overlay_permission_guide)
         bindViews()
         applyEdgeToEdgeInsets()
@@ -73,6 +74,7 @@ class OverlayPermissionGuideActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        ToolerAppShield.applyToActivity(this)
         // Always re-check live OS state when returning from Settings or after idle time.
         refreshPermissionAndRender()
     }

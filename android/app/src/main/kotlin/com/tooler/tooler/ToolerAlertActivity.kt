@@ -86,6 +86,7 @@ class ToolerAlertActivity : Activity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ToolerAppShield.applyToActivity(this)
 
         configureLockScreenWindow()
         readAlertExtras(intent)

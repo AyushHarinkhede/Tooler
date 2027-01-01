@@ -71,6 +71,7 @@ class ToolerFakeMessageActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ToolerAppShield.applyToActivity(this)
         configureWindow()
         readExtras(intent)
         buildUi()

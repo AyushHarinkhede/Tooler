@@ -137,6 +137,7 @@ void main() {
       findsNothing,
     );
     expect(find.textContaining('Play Protect'), findsNothing);
+    expect(find.textContaining('RSA-2048'), findsNothing);
     expect(find.text('Encrypted Backup & Restore'), findsNothing);
     expect(find.text('Data Protection & Backup'), findsOneWidget);
 
@@ -433,5 +434,82 @@ void main() {
     await tester.pump();
     expect(find.text('Version 1.0.80 (Build 43019)'), findsOneWidget);
     expect(find.text('v1.0.80'), findsOneWidget);
+  });
+
+  testWidgets(
+      'App Data Tamper Protection removes RSA caption and syncs native shield toggle',
+      (WidgetTester tester) async {
+    final shieldCalls = <bool>[];
+    const secChannel = MethodChannel('com.tooler.tooler/security_scan');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(secChannel, (call) async {
+      if (call.method == 'setAppShieldEnabled') {
+        final args = call.arguments as Map?;
+        final enabled = args?['enabled'] == true;
+        shieldCalls.add(enabled);
+        return {
+          'shieldEnabled': enabled,
+          'flagSecureActive': enabled,
+        };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(secChannel, null));
+
+    await tester.binding.setSurfaceSize(const Size(390, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          theme: darkTheme,
+          onThemeChanged: (_) {},
+          onOpenCustomizeHome: () {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final scrollable = find.byType(Scrollable).first;
+    final label = find.text('App Data Tamper Protection');
+    await tester.scrollUntilVisible(label, 260, scrollable: scrollable);
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(find.textContaining('RSA-2048'), findsNothing);
+    expect(find.textContaining('Zero Cloud Leaks'), findsNothing);
+    expect(find.textContaining('Encrypted App Sandbox'), findsNothing);
+
+    final rowFinder = find.ancestor(
+      of: label,
+      matching: find.byType(Row),
+    );
+    final switchFinder = find.descendant(
+      of: rowFinder.last,
+      matching: find.byType(Switch),
+    );
+    expect(switchFinder, findsOneWidget);
+
+    await tester.tap(switchFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shieldCalls, [false]);
+    expect(SecurityService().tamperProtectionEnabled, isFalse);
+
+    await tester.tap(switchFinder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shieldCalls, [false, true]);
+    expect(SecurityService().tamperProtectionEnabled, isTrue);
+
+    // Path sanitization hardening checks
+    final sec = SecurityService();
+    expect(sec.isSandboxedPath('/data/user/0/com.tooler.tooler/files/vault'), isTrue);
+    expect(sec.isSandboxedPath('../etc/passwd'), isFalse);
+    expect(sec.isSandboxedPath('/data/%2e%2e/secret'), isFalse);
+    expect(sec.isSandboxedPath('safe\u0000evil'), isFalse);
+    expect(sec.isSandboxedPath('/proc/self/mem'), isFalse);
+    expect(sec.isSandboxedPath('/data/local/tmp/x'), isFalse);
+    expect(sec.isSandboxedPath(r'a\b\c'), isFalse);
   });
 }

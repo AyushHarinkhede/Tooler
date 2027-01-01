@@ -219,6 +219,7 @@ open class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        ToolerAppShield.applyToActivity(this)
         enableTrueFullScreenEdgeToEdge()
         registerThermalRefreshWatcher()
         enableHighRefreshRate()
@@ -443,6 +444,7 @@ open class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         isAppForeground = true
+        ToolerAppShield.applyToActivity(this)
         enableTrueFullScreenEdgeToEdge()
         enableHighRefreshRate()
         try {
@@ -1056,6 +1058,19 @@ open class MainActivity : FlutterActivity() {
                     val fps = call.argument<List<String>>("fingerprints") ?: emptyList()
                     secEngine.markFingerprintsResolved(fps)
                     result.success(true)
+                }
+                "setAppShieldEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: true
+                    ToolerAppShield.setEnabled(this, enabled)
+                    result.success(ToolerAppShield.getRuntimeHardeningStatus(applicationContext))
+                }
+                "getAppShieldStatus" -> {
+                    result.success(ToolerAppShield.getRuntimeHardeningStatus(applicationContext))
+                }
+                "copySensitiveText" -> {
+                    val label = call.argument<String>("label") ?: "Tooler"
+                    val text = call.argument<String>("text") ?: ""
+                    result.success(ToolerAppShield.copySensitiveText(applicationContext, label, text))
                 }
                 "refreshScreenDisplay" -> {
                     enableHighRefreshRate()

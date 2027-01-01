@@ -47,20 +47,25 @@ class SecurityService {
   static const String keyIntegrityMasterKey = 'tooler_integrity_master_key_v2';
   static const String _hmacPrefix = 'hmac256:';
   static const String _legacySalt = 'Tooler_Ayush_SecureKey_2026';
+  static const MethodChannel _securityChannel =
+      MethodChannel('com.tooler.tooler/security_scan');
 
   bool tamperProtectionEnabled = true;
   Uint8List? _masterKey;
   final Set<String> _tamperedStores = <String>{};
   int _tamperEventsCount = 0;
   DateTime? lastIntegrityCheckAt;
+  Map<String, dynamic>? lastShieldStatus;
 
   List<String> get tamperedStores => List.unmodifiable(_tamperedStores);
   int get tamperEventsCount => _tamperEventsCount;
 
-  /// Loads persisted tamper-protection flag and per-install 256-bit HMAC key.
+  /// Loads persisted tamper-protection flag, per-install 256-bit HMAC key,
+  /// and synchronizes the native Android privacy & screenshot shield.
   Future<void> ensureInitialized([SharedPreferences? prefsOverride]) async {
     final prefs = prefsOverride ?? await SharedPreferences.getInstance();
     tamperProtectionEnabled = prefs.getBool(keyTamperProtection) ?? true;
+    await syncAppShieldNative(tamperProtectionEnabled);
 
     final storedKeyB64 = prefs.getString(keyIntegrityMasterKey);
     if (storedKeyB64 != null && storedKeyB64.isNotEmpty) {
@@ -102,6 +107,67 @@ class SecurityService {
   Future<void> syncFromPrefs(SharedPreferences prefs) async {
     tamperProtectionEnabled = prefs.getBool(keyTamperProtection) ?? true;
     await _resolveKey(prefs);
+  }
+
+  /// Applies [enabled] to the native Android privacy & screenshot shield
+  /// (`FLAG_SECURE`, Recents block, ContentCapture & Autofill exclusion,
+  /// and live floating calculator window protection).
+  Future<void> syncAppShieldNative(bool enabled) async {
+    try {
+      final res = await _securityChannel.invokeMethod<dynamic>(
+        'setAppShieldEnabled',
+        <String, dynamic>{'enabled': enabled},
+      );
+      if (res is Map) {
+        lastShieldStatus = Map<String, dynamic>.from(
+          res.map((k, v) => MapEntry(k.toString(), v)),
+        );
+      }
+    } catch (_) {
+      // Safe fallback on non-Android or headless widget tests.
+    }
+  }
+
+  /// Updates the in-memory flag and syncs the native shield immediately.
+  Future<void> setAppShieldEnabled(bool enabled) async {
+    tamperProtectionEnabled = enabled;
+    await syncAppShieldNative(enabled);
+  }
+
+  /// Queries live native shield & runtime integrity telemetry from Android.
+  Future<Map<String, dynamic>?> getAppShieldStatus() async {
+    try {
+      final res = await _securityChannel.invokeMethod<dynamic>('getAppShieldStatus');
+      if (res is Map) {
+        final mapped = Map<String, dynamic>.from(
+          res.map((k, v) => MapEntry(k.toString(), v)),
+        );
+        lastShieldStatus = mapped;
+        return mapped;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Copies explicit user-requested text while marking Android 13+ clipboard
+  /// previews and keyboard suggestions as sensitive when [sensitive] is true.
+  Future<void> copyProtectedText(
+    String text, {
+    String label = 'Tooler',
+    bool sensitive = true,
+  }) async {
+    if (sensitive) {
+      try {
+        final ok = await _securityChannel.invokeMethod<bool>(
+          'copySensitiveText',
+          <String, dynamic>{'label': label, 'text': text},
+        );
+        if (ok == true) return;
+      } catch (_) {}
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (_) {}
   }
 
   static Uint8List _generateRandomKey(int length) {
@@ -227,11 +293,21 @@ class SecurityService {
     buffer.clear();
   }
 
-  /// Verifies sandboxed directory safety.
+  /// Verifies sandboxed directory safety against traversal, encoded bypasses,
+  /// null-byte injection, and privileged system path prefixes.
   bool isSandboxedPath(String path) {
-    if (path.contains('..') ||
-        path.contains('/system/') ||
-        path.contains('/root/')) {
+    final normalized = path.toLowerCase();
+    if (path.isEmpty ||
+        path.contains('\u0000') ||
+        path.contains('..') ||
+        path.contains('\\') ||
+        normalized.contains('%2e') ||
+        normalized.contains('%2f') ||
+        normalized.contains('%5c') ||
+        normalized.contains('/system/') ||
+        normalized.contains('/root/') ||
+        normalized.contains('/proc/') ||
+        normalized.contains('/data/local/')) {
       return false;
     }
     return true;
@@ -251,6 +327,7 @@ class SecurityService {
     _tamperedStores.clear();
     _tamperEventsCount = 0;
     lastIntegrityCheckAt = null;
+    lastShieldStatus = null;
   }
 
   // -------------------------------------------------------------------------

@@ -215,15 +215,7 @@ class ToolerSecureVaultEngine(
     }
 
     fun setWindowSecure(enabled: Boolean) {
-        mainHandler.post {
-            try {
-                if (enabled) {
-                    activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                } else {
-                    activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                }
-            } catch (_: Exception) {}
-        }
+        ToolerAppShield.setVaultSecureOverride(activity, enabled)
     }
 
     fun onAppPaused() {

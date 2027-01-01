@@ -146,7 +146,7 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(keyTamperProtection, enabled);
     await SecurityService().syncFromPrefs(prefs);
-    SecurityService().tamperProtectionEnabled = enabled;
+    await SecurityService().setAppShieldEnabled(enabled);
     if (enabled) {
       await verifyAndResealAll();
     }
