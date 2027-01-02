@@ -1,8 +1,10 @@
 name: tooler
 description: "Tooler - Complete School Stationery Kit Doodle Toolkit for Android & iOS"
 publish_to: 'none'
-version: 1.0.79+43018
+version: 1.0.80+43019
 # Use single plain-text lines keyed by build number for the in-app updater.
+tooler_published_43019: 02 Jan 2027, 05:25 AM IST
+tooler_release_notes_43019: "Weather tool upgraded with Open-Meteo DEM elevation API, MSL vs. ground surface pressure, Sea Level & Elevation spectrum card (before Activities & Allergies) with Rel. O2 and water boiling point chips, Lunar Phase bar moved right after Allergies, smooth Activities expand/collapse animations, region-aware Popular Cities (India: Nagpur -> metros -> Balaghat; Global: New Delhi -> Mumbai -> major cities), and offline cache preservation; Calculator backend fixed to match Google percentage semantics (1900-50% = 950) with hardened Dart & Kotlin parsing and region-aware Easter eggs (7/18); App Data Tamper Protection upgraded with native ToolerAppShield (FLAG_SECURE anti-screenshot/screen-record/Recents block, ContentCapture/Autofill exclusion, tapjacking guard, live Floating Calc FLAG_SECURE, hardened backup rules, RSA caption removed); Privacy Policy & Terms expanded and tightened with shield details across Settings & Welcome onboarding; and Tooler.html refreshed with 13 side-by-side iPhone Pro showcase frames for all 34 tools."
 tooler_published_43018: 31 Dec 2026, 02:19 AM IST
 tooler_release_notes_43018: "Added a guided step-by-step Display over other apps setup screen (Android 13+ Restricted Settings walkthrough, English and Hindi strings, safe Settings intent fallbacks, live permission re-check, SharedPreferences resume, first-launch trigger, and Settings entry); removed Character Studio and replaced it with Finance Kit (offline GST, Loan EMI with yearly amortization, SIP/Step-Up SIP/FD/RD, Discount, and Split Bill calculators with Indian and international currency formatting, donut charts, and one-tap summary copy); and fixed app version display (v1.0.79 / build 43018) across Settings footer, Update App card, About Developer popup, and Update hover sheet."
 tooler_published_43017: 29 Dec 2026, 12:05 PM IST

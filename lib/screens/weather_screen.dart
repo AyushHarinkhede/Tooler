@@ -389,27 +389,31 @@ class _WeatherScreenState extends State<WeatherScreen>
                     _buildModernWeatherHeroCard(theme, isDark, weather, rawData),
                     const SizedBox(height: 14),
 
-                    // 2. Sleek Moon Phase Bar
-                    _buildMoonPhaseBar(theme, isDark, rawData.moonPhase),
-                    const SizedBox(height: 14),
-
-                    // 3. Simple Clean Graph
+                    // 2. Simple Clean Graph
                     _buildForecastGraphCard(theme, isDark, rawData),
                     const SizedBox(height: 14),
 
-                    // 4. Detailed Atmospheric Metrics Grid
+                    // 3. Detailed Atmospheric Metrics Grid
                     _buildMetricsGrid(theme, isDark, rawData, weather),
+                    const SizedBox(height: 14),
+
+                    // 4. Sea Level & Elevation (DEM API) Bar right before Activities & Allergies
+                    _buildElevationSeaLevelCard(theme, isDark, rawData.elevationInfo),
                     const SizedBox(height: 16),
 
                     // 5. Activities & Allergies Section
                     _buildActivitiesAllergiesSection(theme, isDark, rawData, weather),
                     const SizedBox(height: 14),
 
-                    // 6. What to Wear & Carry Button (Opens Interactive Hover Page)
+                    // 6. Lunar Phase Bar moved directly after Allergies container
+                    _buildMoonPhaseBar(theme, isDark, rawData.moonPhase),
+                    const SizedBox(height: 14),
+
+                    // 7. What to Wear & Carry Button (Opens Interactive Hover Page)
                     _buildWhatToWearButton(theme, isDark, rawData, weather),
                     const SizedBox(height: 14),
 
-                    // 7. Dedicated Season Indicator & Weather Controls Bar
+                    // 8. Dedicated Season Indicator & Weather Controls Bar
                     _buildWeatherControlsBar(theme, isDark, weather),
                     const SizedBox(height: 16),
                   ],
@@ -1699,7 +1703,287 @@ class _WeatherScreenState extends State<WeatherScreen>
   }
 
   // ---------------------------------------------------------------------------
-  // 5B. ACTIVITIES & ALLERGIES SECTION (Below Atmospheric Metrics)
+  // 4B. SEA LEVEL & ELEVATION BAR (Open-Meteo DEM Elevation + MSL/Surface Pressure)
+  // Placed directly before Activities & Allergies.
+  // ---------------------------------------------------------------------------
+  Widget _buildElevationSeaLevelCard(
+    StationeryTheme theme,
+    bool isDark,
+    ElevationInfo elev,
+  ) {
+    final zoneColor = elev.zoneColor;
+    final progress = elev.barProgress.clamp(0.0, 1.0);
+    final surfaceHpa = elev.effectiveSurfacePressureHpa;
+
+    return Container(
+      key: const ValueKey('weather_elevation_card'),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E1E22) : Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: theme.border, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: zoneColor.withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: zoneColor.withValues(alpha: 0.4),
+                    width: 1,
+                  ),
+                ),
+                child: Icon(elev.zoneIcon, size: 18, color: zoneColor),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Sea Level & Elevation',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: theme.text,
+                      ),
+                    ),
+                    Text(
+                      '${elev.meters.round()} m (${elev.feet} ft) above MSL',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.jetBrainsMono(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: zoneColor.withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: zoneColor.withValues(alpha: 0.45)),
+                ),
+                child: Text(
+                  elev.zoneLabel,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: zoneColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Altitude Spectrum Bar (Sea -> Plain -> Plateau -> Hill -> Mountain -> Peak)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final double barW = constraints.maxWidth;
+              final double markerLeft = (barW * progress - 7.0).clamp(0.0, (barW - 14.0).clamp(0.0, barW));
+              return SizedBox(
+                height: 18,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Container(
+                      height: 8,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        gradient: const LinearGradient(
+                          colors: [
+                            Color(0xFF0EA5E9),
+                            Color(0xFF10B981),
+                            Color(0xFFF59E0B),
+                            Color(0xFFF97316),
+                            Color(0xFF8B5CF6),
+                            Color(0xFF6366F1),
+                          ],
+                          stops: [0.0, 0.22, 0.45, 0.65, 0.82, 1.0],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: markerLeft,
+                      child: Container(
+                        width: 14,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF1E1E22) : Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: zoneColor, width: 3),
+                          boxShadow: [
+                            BoxShadow(
+                              color: zoneColor.withValues(alpha: 0.45),
+                              blurRadius: 6,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 5),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Sea',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: theme.textSecondary,
+                ),
+              ),
+              Text(
+                'Plain',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: theme.textSecondary,
+                ),
+              ),
+              Text(
+                'Plateau',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: theme.textSecondary,
+                ),
+              ),
+              Text(
+                'Hill',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: theme.textSecondary,
+                ),
+              ),
+              Text(
+                'Peak',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: theme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildElevationMetricChip(
+                  theme,
+                  isDark,
+                  label: 'MSL Pressure',
+                  value: '${elev.seaLevelPressureHpa.round()} hPa',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildElevationMetricChip(
+                  theme,
+                  isDark,
+                  label: 'Ground Press.',
+                  value: '${surfaceHpa.round()} hPa',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildElevationMetricChip(
+                  theme,
+                  isDark,
+                  label: 'Rel. O₂',
+                  value: '${elev.relativeOxygenPercent.toStringAsFixed(0)}%',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildElevationMetricChip(
+                  theme,
+                  isDark,
+                  label: 'Boils At',
+                  value: '${elev.boilingPointC.toStringAsFixed(1)}°C',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildElevationMetricChip(
+    StationeryTheme theme,
+    bool isDark, {
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF141418) : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.border.withValues(alpha: 0.65), width: 1),
+      ),
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: GoogleFonts.jetBrainsMono(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: theme.text,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 9,
+                fontWeight: FontWeight.w600,
+                color: theme.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5B. ACTIVITIES & ALLERGIES SECTION (Below Sea Level & Atmospheric Metrics)
   // ---------------------------------------------------------------------------
   Widget _buildActivitiesAllergiesSection(
     StationeryTheme theme,
@@ -1862,77 +2146,119 @@ class _WeatherScreenState extends State<WeatherScreen>
                           color: theme.text,
                         ),
                       ),
-                      Icon(
-                        _activitiesExpanded
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        size: 22,
-                        color: theme.text,
+                      AnimatedRotation(
+                        turns: _activitiesExpanded ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOutCubic,
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 22,
+                          color: theme.text,
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-              if (_activitiesExpanded) ...[
-                const SizedBox(height: 12),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _buildActivityMiniTile(
-                          theme,
-                          isDark,
-                          icon: Icons.directions_run_rounded,
-                          title: 'Running',
-                          status: runStatus,
-                          color: runColor,
-                        ),
+              ClipRect(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 320),
+                  reverseDuration: const Duration(milliseconds: 280),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  layoutBuilder: (currentChild, previousChildren) {
+                    return Stack(
+                      alignment: Alignment.topCenter,
+                      children: [
+                        ...previousChildren,
+                        if (currentChild != null) currentChild,
+                      ],
+                    );
+                  },
+                  transitionBuilder: (child, animation) {
+                    return SizeTransition(
+                      sizeFactor: animation,
+                      alignment: Alignment.topCenter,
+                      child: FadeTransition(
+                        opacity: animation,
+                        child: child,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildActivityMiniTile(
-                          theme,
-                          isDark,
-                          icon: Icons.directions_walk_rounded,
-                          title: 'Jogging',
-                          status: jogStatus,
-                          color: jogColor,
+                    );
+                  },
+                  child: _activitiesExpanded
+                      ? KeyedSubtree(
+                          key: const ValueKey('activities_grid_open'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SizedBox(height: 12),
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: _buildActivityMiniTile(
+                                        theme,
+                                        isDark,
+                                        icon: Icons.directions_run_rounded,
+                                        title: 'Running',
+                                        status: runStatus,
+                                        color: runColor,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _buildActivityMiniTile(
+                                        theme,
+                                        isDark,
+                                        icon: Icons.directions_walk_rounded,
+                                        title: 'Jogging',
+                                        status: jogStatus,
+                                        color: jogColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Expanded(
+                                      child: _buildActivityMiniTile(
+                                        theme,
+                                        isDark,
+                                        icon: Icons.directions_bike_rounded,
+                                        title: 'Cycling',
+                                        status: cycleStatus,
+                                        color: cycleColor,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _buildActivityMiniTile(
+                                        theme,
+                                        isDark,
+                                        icon: Icons.hiking_rounded,
+                                        title: 'Hiking',
+                                        status: hikeStatus,
+                                        color: hikeColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : const SizedBox(
+                          key: ValueKey('activities_grid_closed'),
+                          width: double.infinity,
+                          height: 0,
                         ),
-                      ),
-                    ],
-                  ),
                 ),
-                const SizedBox(height: 10),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _buildActivityMiniTile(
-                          theme,
-                          isDark,
-                          icon: Icons.directions_bike_rounded,
-                          title: 'Cycling',
-                          status: cycleStatus,
-                          color: cycleColor,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildActivityMiniTile(
-                          theme,
-                          isDark,
-                          icon: Icons.hiking_rounded,
-                          title: 'Hiking',
-                          status: hikeStatus,
-                          color: hikeColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ],
           ),
         ),
@@ -2320,18 +2646,9 @@ class _WeatherScreenState extends State<WeatherScreen>
         bool isSearching = false;
         Timer? debounce;
 
-        final popularCities = [
-          {'name': 'Balaghat', 'country': 'India', 'countryCode': 'IN', 'lat': 21.8156, 'lon': 80.1885, 'admin1': 'Madhya Pradesh'},
-          {'name': 'Bhopal', 'country': 'India', 'countryCode': 'IN', 'lat': 23.2599, 'lon': 77.4126, 'admin1': 'Madhya Pradesh'},
-          {'name': 'Indore', 'country': 'India', 'countryCode': 'IN', 'lat': 22.7196, 'lon': 75.8577, 'admin1': 'Madhya Pradesh'},
-          {'name': 'Nagpur', 'country': 'India', 'countryCode': 'IN', 'lat': 21.1458, 'lon': 79.0882, 'admin1': 'Maharashtra'},
-          {'name': 'Mumbai', 'country': 'India', 'countryCode': 'IN', 'lat': 19.0760, 'lon': 72.8777, 'admin1': 'Maharashtra'},
-          {'name': 'Pune', 'country': 'India', 'countryCode': 'IN', 'lat': 18.5204, 'lon': 73.8567, 'admin1': 'Maharashtra'},
-          {'name': 'New Delhi', 'country': 'India', 'countryCode': 'IN', 'lat': 28.6139, 'lon': 77.2090, 'admin1': 'Delhi'},
-          {'name': 'Bengaluru', 'country': 'India', 'countryCode': 'IN', 'lat': 12.9716, 'lon': 77.5946, 'admin1': 'Karnataka'},
-          {'name': 'Hyderabad', 'country': 'India', 'countryCode': 'IN', 'lat': 17.3850, 'lon': 78.4867, 'admin1': 'Telangana'},
-          {'name': 'Kolkata', 'country': 'India', 'countryCode': 'IN', 'lat': 22.5726, 'lon': 88.3639, 'admin1': 'West Bengal'},
-        ];
+        final bool isIndia = WeatherTelemetryService.isIndiaRegion();
+        final popularCities =
+            WeatherTelemetryService.popularCitiesForRegion(isIndia: isIndia);
 
         return StatefulBuilder(
           builder: (context, setSheetState) {
@@ -2499,7 +2816,9 @@ class _WeatherScreenState extends State<WeatherScreen>
                         onChanged: performSearch,
                         style: GoogleFonts.plusJakartaSans(fontSize: 14, color: theme.text),
                         decoration: InputDecoration(
-                          hintText: 'Search city (e.g. Balaghat, Indore, Pune)...',
+                          hintText: isIndia
+                              ? 'Search city (e.g. Nagpur, Delhi, Mumbai)...'
+                              : 'Search city (e.g. Delhi, Mumbai, London)...',
                           hintStyle: GoogleFonts.plusJakartaSans(fontSize: 13, color: theme.textSecondary),
                           prefixIcon: Icon(Icons.search_rounded, color: theme.primary, size: 20),
                           suffixIcon: isSearching

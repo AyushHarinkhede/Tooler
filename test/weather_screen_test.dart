@@ -177,19 +177,25 @@ void main() {
     expect(locFinder, findsOneWidget); // No duplicate location pill!
     expect((tester.getCenter(condFinder).dy - tester.getCenter(locFinder).dy).abs(), lessThan(6.0));
 
-    // 4. Activities & Allergies section exists below Atmospheric Metrics
+    // 4. Sea Level & Elevation sits before Activities & Allergies; Lunar Phase sits right after Allergies
     final metricsTitle = find.text('Atmospheric Metrics');
+    final elevationTitle = find.text('Sea Level & Elevation');
     final activitiesTitle = find.text('Activities');
     final allergiesTitle = find.text('Allergies');
+    final moonPhaseFinder = find.text(shortData.moonPhase.phaseName);
     final wearBtnFinder = find.text('What to Wear & Carry');
     expect(metricsTitle, findsOneWidget);
+    expect(elevationTitle, findsOneWidget);
     expect(activitiesTitle, findsOneWidget);
     expect(allergiesTitle, findsOneWidget);
+    expect(moonPhaseFinder, findsOneWidget);
     expect(wearBtnFinder, findsOneWidget);
 
-    expect(tester.getTopLeft(metricsTitle).dy, lessThan(tester.getTopLeft(activitiesTitle).dy));
+    expect(tester.getTopLeft(metricsTitle).dy, lessThan(tester.getTopLeft(elevationTitle).dy));
+    expect(tester.getTopLeft(elevationTitle).dy, lessThan(tester.getTopLeft(activitiesTitle).dy));
     expect(tester.getTopLeft(activitiesTitle).dy, lessThan(tester.getTopLeft(allergiesTitle).dy));
-    expect(tester.getTopLeft(allergiesTitle).dy, lessThan(tester.getTopLeft(wearBtnFinder).dy));
+    expect(tester.getTopLeft(allergiesTitle).dy, lessThan(tester.getTopLeft(moonPhaseFinder).dy));
+    expect(tester.getTopLeft(moonPhaseFinder).dy, lessThan(tester.getTopLeft(wearBtnFinder).dy));
 
     expect(find.text('Running'), findsOneWidget);
     expect(find.text('Jogging'), findsOneWidget);
@@ -200,13 +206,17 @@ void main() {
     expect(find.text('Mold'), findsOneWidget);
     expect(find.text('Sinus & UV'), findsOneWidget);
 
-    // Toggle Activities collapse/expand chevron cleanly
+    // Toggle Activities collapse/expand chevron smoothly (AnimatedSwitcher SizeTransition + FadeTransition)
     await tester.ensureVisible(activitiesTitle);
     await tester.tap(activitiesTitle);
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Running'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Running'), findsNothing);
     await tester.tap(activitiesTitle);
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 380));
     expect(find.text('Running'), findsOneWidget);
 
     // 5. Legacy Weather Controls text and caption are removed, replaced by active Season + Icon
@@ -362,5 +372,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     await WeatherTelemetryService().resetFromCacheForTest();
+  });
+
+  test('ElevationInfo classifies zones and computes barometric physics cleanly', () {
+    const sea = ElevationInfo(meters: 10, seaLevelPressureHpa: 1013.25, surfacePressureHpa: 1012.0);
+    expect(sea.zoneLabel, 'Sea Level / Coastal');
+    expect(sea.barProgress, lessThan(0.16));
+    expect(sea.relativeOxygenPercent, closeTo(99.9, 0.5));
+    expect(sea.boilingPointC, closeTo(100.0, 0.2));
+
+    const nagpur = ElevationInfo(meters: 310, seaLevelPressureHpa: 1013.0, surfacePressureHpa: 977.0);
+    expect(nagpur.zoneLabel, 'Plateau / Upland');
+    expect(nagpur.feet, closeTo(1017, 2));
+
+    const hill = ElevationInfo(meters: 1200, seaLevelPressureHpa: 1013.0, surfacePressureHpa: 877.0);
+    expect(hill.zoneLabel, 'Hill Zone');
+    expect(hill.boilingPointC, lessThan(97.0));
+
+    const peak = ElevationInfo(meters: 3200, seaLevelPressureHpa: 1013.0, surfacePressureHpa: 685.0);
+    expect(peak.zoneLabel, 'High Alpine Peak');
+    expect(peak.relativeOxygenPercent, lessThan(72.0));
+  });
+
+  test('popularCitiesForRegion orders Nagpur->Metros->Balaghat in India and Delhi->Mumbai->Global abroad', () {
+    final india = WeatherTelemetryService.popularCitiesForRegion(isIndia: true);
+    expect(india.first['name'], 'Nagpur');
+    expect(india.last['name'], 'Balaghat');
+    final indiaNames = india.map((c) => c['name']).toList();
+    expect(indiaNames, containsAll(['New Delhi', 'Mumbai', 'Bengaluru', 'Kolkata', 'Chennai', 'Hyderabad', 'Pune']));
+
+    final global = WeatherTelemetryService.popularCitiesForRegion(isIndia: false);
+    expect(global[0]['name'], 'New Delhi');
+    expect(global[1]['name'], 'Mumbai');
+    final globalNames = global.map((c) => c['name']).toList();
+    expect(globalNames, containsAll(['New York', 'London', 'Tokyo', 'Paris', 'Dubai', 'Singapore', 'Sydney']));
+    expect(globalNames.contains('Balaghat'), isFalse);
   });
 }

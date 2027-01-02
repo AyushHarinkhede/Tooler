@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'notification_service.dart';
 import 'pedometer_sensor_service.dart';
+import 'sos_service.dart';
 import 'widget_service.dart';
 
 /// ---------------------------------------------------------------------------
@@ -201,6 +202,83 @@ class HourlyForecastItem {
   }
 }
 
+class ElevationInfo {
+  final double meters;
+  final double seaLevelPressureHpa;
+  final double surfacePressureHpa;
+
+  const ElevationInfo({
+    required this.meters,
+    required this.seaLevelPressureHpa,
+    required this.surfacePressureHpa,
+  });
+
+  int get feet => (meters * 3.28084).round();
+
+  String get zoneLabel {
+    if (meters < -1.0) return 'Below Sea Level';
+    if (meters < 50.0) return 'Sea Level / Coastal';
+    if (meters < 300.0) return 'Lowland Plain';
+    if (meters < 600.0) return 'Plateau / Upland';
+    if (meters < 1500.0) return 'Hill Zone';
+    if (meters < 2500.0) return 'Mountain Highland';
+    return 'High Alpine Peak';
+  }
+
+  Color get zoneColor {
+    if (meters < 50.0) return const Color(0xFF0EA5E9);
+    if (meters < 300.0) return const Color(0xFF10B981);
+    if (meters < 600.0) return const Color(0xFFF59E0B);
+    if (meters < 1500.0) return const Color(0xFFF97316);
+    if (meters < 2500.0) return const Color(0xFF8B5CF6);
+    return const Color(0xFF6366F1);
+  }
+
+  IconData get zoneIcon {
+    if (meters < 50.0) return Icons.waves_rounded;
+    if (meters < 300.0) return Icons.landscape_outlined;
+    if (meters < 600.0) return Icons.terrain_rounded;
+    if (meters < 1500.0) return Icons.filter_hdr_rounded;
+    if (meters < 2500.0) return Icons.landscape_rounded;
+    return Icons.ac_unit_rounded;
+  }
+
+  /// Piecewise smooth position (0.0 -> 1.0) across Sea -> Plains -> Plateau -> Hills -> Mountain -> Peak.
+  double get barProgress {
+    final double h = meters;
+    if (h <= 0.0) return 0.0;
+    if (h < 50.0) return 0.16 * (h / 50.0);
+    if (h < 300.0) return 0.16 + 0.20 * ((h - 50.0) / 250.0);
+    if (h < 600.0) return 0.36 + 0.18 * ((h - 300.0) / 300.0);
+    if (h < 1500.0) return 0.54 + 0.20 * ((h - 600.0) / 900.0);
+    if (h < 2500.0) return 0.74 + 0.14 * ((h - 1500.0) / 1000.0);
+    return (0.88 + 0.12 * ((h - 2500.0) / 2000.0)).clamp(0.0, 1.0);
+  }
+
+  /// Effective local surface pressure (hPa), falling back to ISA barometric formula when absent.
+  double get effectiveSurfacePressureHpa {
+    if (surfacePressureHpa > 300.0 && surfacePressureHpa < 1100.0) {
+      return surfacePressureHpa;
+    }
+    final double base = (seaLevelPressureHpa > 850.0 && seaLevelPressureHpa < 1100.0)
+        ? seaLevelPressureHpa
+        : 1013.25;
+    final double factor = math.max(0.1, 1.0 - 2.25577e-5 * math.max(0.0, meters));
+    return base * math.pow(factor, 5.25588).toDouble();
+  }
+
+  /// Relative oxygen availability compared to standard sea level (1013.25 hPa = 100%).
+  double get relativeOxygenPercent {
+    return ((effectiveSurfacePressureHpa / 1013.25) * 100.0).clamp(40.0, 105.0);
+  }
+
+  /// Estimated water boiling point (°C) using Clausius-Clapeyron approximation.
+  double get boilingPointC {
+    final double ratio = (effectiveSurfacePressureHpa / 1013.25).clamp(0.25, 1.2);
+    return (100.0 + 28.5 * math.log(ratio)).clamp(65.0, 105.0);
+  }
+}
+
 class WeatherTelemetryData {
   final String city;
   final String country;
@@ -216,6 +294,8 @@ class WeatherTelemetryData {
   final double windSpeedKmH;
   final double uvIndex;
   final double pressureHpa;
+  final double seaLevelPressureHpa;
+  final double elevationMeters;
   final double pm25;
   final double pm10;
   final String sunriseToday;
@@ -240,6 +320,8 @@ class WeatherTelemetryData {
     required this.windSpeedKmH,
     required this.uvIndex,
     required this.pressureHpa,
+    this.seaLevelPressureHpa = 1013.25,
+    this.elevationMeters = 310.0,
     required this.pm25,
     required this.pm10,
     required this.sunriseToday,
@@ -249,6 +331,12 @@ class WeatherTelemetryData {
     required this.moonPhase,
     required this.lastSync,
   });
+
+  ElevationInfo get elevationInfo => ElevationInfo(
+        meters: elevationMeters,
+        seaLevelPressureHpa: seaLevelPressureHpa,
+        surfacePressureHpa: pressureHpa,
+      );
 
   /// Shared location formatter used across Home, WeatherScreen, previews, and AppWidgets.
   static String formatLocationPair(String city, String country) {
@@ -320,7 +408,9 @@ class WeatherTelemetryData {
       humidity: 52.0,
       windSpeedKmH: 9.5,
       uvIndex: 5.5,
-      pressureHpa: 1012.0,
+      pressureHpa: 977.0,
+      seaLevelPressureHpa: 1013.0,
+      elevationMeters: 310.0,
       pm25: 22.4,
       pm10: 45.1,
       sunriseToday: '06:15 AM',
@@ -347,6 +437,8 @@ class WeatherTelemetryData {
         'windSpeedKmH': windSpeedKmH,
         'uvIndex': uvIndex,
         'pressureHpa': pressureHpa,
+        'seaLevelPressureHpa': seaLevelPressureHpa,
+        'elevationMeters': elevationMeters,
         'pm25': pm25,
         'pm10': pm10,
         'sunriseToday': sunriseToday,
@@ -400,6 +492,8 @@ class WeatherTelemetryData {
       windSpeedKmH: (json['windSpeedKmH'] as num?)?.toDouble() ?? 9.5,
       uvIndex: (json['uvIndex'] as num?)?.toDouble() ?? 5.5,
       pressureHpa: (json['pressureHpa'] as num?)?.toDouble() ?? 1012.0,
+      seaLevelPressureHpa: (json['seaLevelPressureHpa'] as num?)?.toDouble() ?? 1013.25,
+      elevationMeters: (json['elevationMeters'] as num?)?.toDouble() ?? 310.0,
       pm25: (json['pm25'] as num?)?.toDouble() ?? 22.4,
       pm10: (json['pm10'] as num?)?.toDouble() ?? 45.1,
       sunriseToday: json['sunriseToday'] as String? ?? '06:15 AM',
@@ -539,6 +633,93 @@ class WeatherTelemetryService extends ChangeNotifier {
       await PedometerSensorService().requestLocationPermission();
     } catch (_) {}
     await fetchTelemetry(force: true);
+  }
+
+  /// Detects whether the user's device region is India (offline-safe, zero network calls).
+  static bool isIndiaRegion({
+    String? countryCode,
+    String? localeName,
+    Duration? timeZoneOffset,
+  }) {
+    final String explicitCc = (countryCode ?? SosService().cachedSnapshot?.countryCode ?? '')
+        .trim()
+        .toUpperCase();
+    if (explicitCc.length == 2) {
+      return explicitCc == 'IN';
+    }
+
+    String resolvedCc = '';
+    if (localeName != null && localeName.trim().isNotEmpty) {
+      final parts = localeName.trim().split(RegExp(r'[_-]'));
+      if (parts.length >= 2 && parts.last.length == 2) {
+        resolvedCc = parts.last.toUpperCase();
+      }
+    } else {
+      try {
+        resolvedCc =
+            PlatformDispatcher.instance.locale.countryCode?.trim().toUpperCase() ?? '';
+      } catch (_) {}
+    }
+
+    if (resolvedCc == 'IN') return true;
+    final int offsetMinutes =
+        (timeZoneOffset ?? DateTime.now().timeZoneOffset).inMinutes;
+    if (offsetMinutes == 330 && resolvedCc != 'LK') {
+      return true;
+    }
+    return false;
+  }
+
+  /// Region-aware Popular Cities:
+  /// - India: Nagpur first -> major Indian metro cities -> Balaghat last.
+  /// - Outside India: New Delhi first -> Mumbai second -> global famous cities.
+  static List<Map<String, dynamic>> popularCitiesForRegion({required bool isIndia}) {
+    if (isIndia) {
+      return const [
+        {'name': 'Nagpur', 'country': 'India', 'countryCode': 'IN', 'lat': 21.1458, 'lon': 79.0882, 'admin1': 'Maharashtra'},
+        {'name': 'New Delhi', 'country': 'India', 'countryCode': 'IN', 'lat': 28.6139, 'lon': 77.2090, 'admin1': 'Delhi'},
+        {'name': 'Mumbai', 'country': 'India', 'countryCode': 'IN', 'lat': 19.0760, 'lon': 72.8777, 'admin1': 'Maharashtra'},
+        {'name': 'Bengaluru', 'country': 'India', 'countryCode': 'IN', 'lat': 12.9716, 'lon': 77.5946, 'admin1': 'Karnataka'},
+        {'name': 'Kolkata', 'country': 'India', 'countryCode': 'IN', 'lat': 22.5726, 'lon': 88.3639, 'admin1': 'West Bengal'},
+        {'name': 'Chennai', 'country': 'India', 'countryCode': 'IN', 'lat': 13.0827, 'lon': 80.2707, 'admin1': 'Tamil Nadu'},
+        {'name': 'Hyderabad', 'country': 'India', 'countryCode': 'IN', 'lat': 17.3850, 'lon': 78.4867, 'admin1': 'Telangana'},
+        {'name': 'Pune', 'country': 'India', 'countryCode': 'IN', 'lat': 18.5204, 'lon': 73.8567, 'admin1': 'Maharashtra'},
+        {'name': 'Ahmedabad', 'country': 'India', 'countryCode': 'IN', 'lat': 23.0225, 'lon': 72.5714, 'admin1': 'Gujarat'},
+        {'name': 'Jaipur', 'country': 'India', 'countryCode': 'IN', 'lat': 26.9124, 'lon': 75.7873, 'admin1': 'Rajasthan'},
+        {'name': 'Surat', 'country': 'India', 'countryCode': 'IN', 'lat': 21.1702, 'lon': 72.8311, 'admin1': 'Gujarat'},
+        {'name': 'Lucknow', 'country': 'India', 'countryCode': 'IN', 'lat': 26.8467, 'lon': 80.9462, 'admin1': 'Uttar Pradesh'},
+        {'name': 'Kanpur', 'country': 'India', 'countryCode': 'IN', 'lat': 26.4499, 'lon': 80.3319, 'admin1': 'Uttar Pradesh'},
+        {'name': 'Indore', 'country': 'India', 'countryCode': 'IN', 'lat': 22.7196, 'lon': 75.8577, 'admin1': 'Madhya Pradesh'},
+        {'name': 'Bhopal', 'country': 'India', 'countryCode': 'IN', 'lat': 23.2599, 'lon': 77.4126, 'admin1': 'Madhya Pradesh'},
+        {'name': 'Kochi', 'country': 'India', 'countryCode': 'IN', 'lat': 9.9312, 'lon': 76.2673, 'admin1': 'Kerala'},
+        {'name': 'Chandigarh', 'country': 'India', 'countryCode': 'IN', 'lat': 30.7333, 'lon': 76.7794, 'admin1': 'Chandigarh'},
+        {'name': 'Patna', 'country': 'India', 'countryCode': 'IN', 'lat': 25.5941, 'lon': 85.1376, 'admin1': 'Bihar'},
+        {'name': 'Balaghat', 'country': 'India', 'countryCode': 'IN', 'lat': 21.8156, 'lon': 80.1885, 'admin1': 'Madhya Pradesh'},
+      ];
+    }
+
+    return const [
+      {'name': 'New Delhi', 'country': 'India', 'countryCode': 'IN', 'lat': 28.6139, 'lon': 77.2090, 'admin1': 'Delhi'},
+      {'name': 'Mumbai', 'country': 'India', 'countryCode': 'IN', 'lat': 19.0760, 'lon': 72.8777, 'admin1': 'Maharashtra'},
+      {'name': 'New York', 'country': 'United States', 'countryCode': 'US', 'lat': 40.7128, 'lon': -74.0060, 'admin1': 'New York'},
+      {'name': 'London', 'country': 'United Kingdom', 'countryCode': 'GB', 'lat': 51.5072, 'lon': -0.1276, 'admin1': 'England'},
+      {'name': 'Tokyo', 'country': 'Japan', 'countryCode': 'JP', 'lat': 35.6762, 'lon': 139.6503, 'admin1': 'Tokyo'},
+      {'name': 'Paris', 'country': 'France', 'countryCode': 'FR', 'lat': 48.8566, 'lon': 2.3522, 'admin1': 'Ile-de-France'},
+      {'name': 'Dubai', 'country': 'UAE', 'countryCode': 'AE', 'lat': 25.2048, 'lon': 55.2708, 'admin1': 'Dubai'},
+      {'name': 'Singapore', 'country': 'Singapore', 'countryCode': 'SG', 'lat': 1.3521, 'lon': 103.8198, 'admin1': 'Singapore'},
+      {'name': 'Sydney', 'country': 'Australia', 'countryCode': 'AU', 'lat': -33.8688, 'lon': 151.2093, 'admin1': 'NSW'},
+      {'name': 'Toronto', 'country': 'Canada', 'countryCode': 'CA', 'lat': 43.6532, 'lon': -79.3832, 'admin1': 'Ontario'},
+      {'name': 'Los Angeles', 'country': 'United States', 'countryCode': 'US', 'lat': 34.0522, 'lon': -118.2437, 'admin1': 'California'},
+      {'name': 'Berlin', 'country': 'Germany', 'countryCode': 'DE', 'lat': 52.5200, 'lon': 13.4050, 'admin1': 'Berlin'},
+      {'name': 'Rome', 'country': 'Italy', 'countryCode': 'IT', 'lat': 41.9028, 'lon': 12.4964, 'admin1': 'Lazio'},
+      {'name': 'Bangkok', 'country': 'Thailand', 'countryCode': 'TH', 'lat': 13.7563, 'lon': 100.5018, 'admin1': 'Bangkok'},
+      {'name': 'Seoul', 'country': 'South Korea', 'countryCode': 'KR', 'lat': 37.5665, 'lon': 126.9780, 'admin1': 'Seoul'},
+      {'name': 'Istanbul', 'country': 'Turkey', 'countryCode': 'TR', 'lat': 41.0082, 'lon': 28.9784, 'admin1': 'Istanbul'},
+      {'name': 'Cairo', 'country': 'Egypt', 'countryCode': 'EG', 'lat': 30.0444, 'lon': 31.2357, 'admin1': 'Cairo'},
+      {'name': 'Rio de Janeiro', 'country': 'Brazil', 'countryCode': 'BR', 'lat': -22.9068, 'lon': -43.1729, 'admin1': 'Rio'},
+      {'name': 'Amsterdam', 'country': 'Netherlands', 'countryCode': 'NL', 'lat': 52.3676, 'lon': 4.9041, 'admin1': 'North Holland'},
+      {'name': 'Zurich', 'country': 'Switzerland', 'countryCode': 'CH', 'lat': 47.3769, 'lon': 8.5417, 'admin1': 'Zurich'},
+    ];
   }
 
   /// Searches worldwide cities, towns, and villages using Open-Meteo Geocoding
@@ -743,10 +924,13 @@ class WeatherTelemetryService extends ChangeNotifier {
       // -----------------------------------------------------------------------
       final openMeteoWeatherUrl =
           'https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon'
-          '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,surface_pressure'
+          '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,surface_pressure,pressure_msl'
           '&hourly=temperature_2m,weather_code,precipitation_probability,is_day'
           '&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,wind_speed_10m_max'
           '&past_days=7&forecast_days=8';
+
+      final openMeteoElevationUrl =
+          'https://api.open-meteo.com/v1/elevation?latitude=$lat&longitude=$lon';
 
       final wttrUrl = 'https://wttr.in/${lat.toStringAsFixed(4)},${lon.toStringAsFixed(4)}?format=j1';
 
@@ -758,11 +942,21 @@ class WeatherTelemetryService extends ChangeNotifier {
         _httpGetJson(openMeteoWeatherUrl),
         _httpGetJson(wttrUrl),
         _httpGetJson(openMeteoAqiUrl),
+        _httpGetJson(openMeteoElevationUrl),
       ]);
 
       final openMeteoWeatherJson = apiResults[0];
       final wttrJson = apiResults[1];
       final openMeteoAqiJson = apiResults[2];
+      final openMeteoElevationJson = apiResults[3];
+
+      // Preserve cached telemetry (including lastSync & moon phase) when offline
+      if (openMeteoWeatherJson == null &&
+          wttrJson == null &&
+          openMeteoAqiJson == null &&
+          openMeteoElevationJson == null) {
+        return;
+      }
 
       // -----------------------------------------------------------------------
       // Step 3: Meteorological Sensor Fusion & Organic Calculation Engine
@@ -774,6 +968,8 @@ class WeatherTelemetryService extends ChangeNotifier {
       double humidity = _data.humidity;
       double windSpeed = _data.windSpeedKmH;
       double pressure = _data.pressureHpa;
+      double seaLevelPressure = _data.seaLevelPressureHpa;
+      double elevationMeters = _data.elevationMeters;
       double uvIndex = _data.uvIndex;
       String sunriseToday = _data.sunriseToday;
       String sunsetToday = _data.sunsetToday;
@@ -785,21 +981,41 @@ class WeatherTelemetryService extends ChangeNotifier {
       double? omApparent;
       double? omHumidity;
       double? omWind;
-      if (openMeteoWeatherJson != null && openMeteoWeatherJson.containsKey('current')) {
-        final current = openMeteoWeatherJson['current'] as Map<String, dynamic>;
-        omTemp = (current['temperature_2m'] as num?)?.toDouble();
-        omApparent = (current['apparent_temperature'] as num?)?.toDouble();
-        weatherCode = (current['weather_code'] as num?)?.toInt() ?? weatherCode;
-        final isDayVal = (current['is_day'] as num?)?.toInt() ?? 1;
-        isDay = isDayVal == 1;
-        omHumidity = (current['relative_humidity_2m'] as num?)?.toDouble();
-        omWind = (current['wind_speed_10m'] as num?)?.toDouble();
-        pressure = (current['surface_pressure'] as num?)?.toDouble() ?? pressure;
+      if (openMeteoWeatherJson != null) {
+        final rawElev = (openMeteoWeatherJson['elevation'] as num?)?.toDouble();
+        if (rawElev != null && rawElev.isFinite) {
+          elevationMeters = rawElev;
+        }
+        if (openMeteoWeatherJson.containsKey('current')) {
+          final current = openMeteoWeatherJson['current'] as Map<String, dynamic>;
+          omTemp = (current['temperature_2m'] as num?)?.toDouble();
+          omApparent = (current['apparent_temperature'] as num?)?.toDouble();
+          weatherCode = (current['weather_code'] as num?)?.toInt() ?? weatherCode;
+          final isDayVal = (current['is_day'] as num?)?.toInt() ?? 1;
+          isDay = isDayVal == 1;
+          omHumidity = (current['relative_humidity_2m'] as num?)?.toDouble();
+          omWind = (current['wind_speed_10m'] as num?)?.toDouble();
+          pressure = (current['surface_pressure'] as num?)?.toDouble() ?? pressure;
+          seaLevelPressure =
+              (current['pressure_msl'] as num?)?.toDouble() ?? seaLevelPressure;
 
-        tempC = omTemp ?? tempC;
-        apparentTempC = omApparent ?? apparentTempC;
-        humidity = omHumidity ?? humidity;
-        windSpeed = omWind ?? windSpeed;
+          tempC = omTemp ?? tempC;
+          apparentTempC = omApparent ?? apparentTempC;
+          humidity = omHumidity ?? humidity;
+          windSpeed = omWind ?? windSpeed;
+        }
+      }
+
+      // Dedicated Open-Meteo Elevation API overrides with DEM ground height when available
+      if (openMeteoElevationJson != null &&
+          openMeteoElevationJson['elevation'] is List) {
+        final elevList = openMeteoElevationJson['elevation'] as List<dynamic>;
+        if (elevList.isNotEmpty) {
+          final demElev = (elevList.first as num?)?.toDouble();
+          if (demElev != null && demElev.isFinite) {
+            elevationMeters = demElev;
+          }
+        }
       }
 
       // Parse Wttr.in Ground Station & Fuse Weighted Consensus
@@ -840,7 +1056,7 @@ class WeatherTelemetryService extends ChangeNotifier {
             }
 
             if (wttrPress != null && wttrPress > 850 && wttrPress < 1100) {
-              pressure = wttrPress;
+              seaLevelPressure = wttrPress;
             }
           }
         } catch (_) {}
@@ -996,6 +1212,8 @@ class WeatherTelemetryService extends ChangeNotifier {
         windSpeedKmH: windSpeed,
         uvIndex: uvIndex,
         pressureHpa: pressure,
+        seaLevelPressureHpa: seaLevelPressure,
+        elevationMeters: elevationMeters,
         pm25: double.parse(pm25.toStringAsFixed(1)),
         pm10: double.parse(pm10.toStringAsFixed(1)),
         sunriseToday: sunriseToday,
