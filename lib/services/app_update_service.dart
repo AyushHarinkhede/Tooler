@@ -73,10 +73,12 @@ class AppUpdateService extends ChangeNotifier {
   /// Bundled display fallback matching pubspec.yaml (used strictly for UI
   /// display before PackageManager responds or in offline/headless contexts;
   /// update comparison logic always uses the live OS version fields).
-  static const String fallbackVersionName = '1.0.79';
-  static const int fallbackVersionCode = 43018;
+  static const String fallbackVersionName = '1.0.80';
+  static const int fallbackVersionCode = 43019;
 
   static const Map<int, String> _bundledReleaseNotes = {
+    43019:
+        'Weather tool upgraded with Open-Meteo DEM elevation API, MSL vs. ground surface pressure, Sea Level & Elevation spectrum card (before Activities & Allergies) with Rel. O2 and water boiling point chips, Lunar Phase bar moved right after Allergies, smooth Activities expand/collapse animations, region-aware Popular Cities (India: Nagpur -> metros -> Balaghat; Global: New Delhi -> Mumbai -> major cities), and offline cache preservation; Calculator backend fixed to match Google percentage semantics (1900-50% = 950) with hardened Dart & Kotlin parsing and region-aware Easter eggs (7/18); App Data Tamper Protection upgraded with native ToolerAppShield (FLAG_SECURE anti-screenshot/screen-record/Recents block, ContentCapture/Autofill exclusion, tapjacking guard, live Floating Calc FLAG_SECURE, hardened backup rules, RSA caption removed); Privacy Policy & Terms expanded and tightened with shield details across Settings & Welcome onboarding; and Tooler.html refreshed with 13 side-by-side iPhone Pro showcase frames for all 34 tools.',
     43018:
         'Added guided step-by-step Display over other apps setup (Android 13+ Restricted Settings walkthrough, English & Hindi copy, safe Settings intent fallbacks, live permission check, resume support, and Settings entry); removed Character Studio and added Finance Kit (offline GST, Loan EMI with yearly amortization, SIP/Step-Up SIP/FD/RD, Discount, and Split Bill calculators); and fixed app version display across Settings, About Developer, and Update App.',
     43017:
@@ -102,6 +104,7 @@ class AppUpdateService extends ChangeNotifier {
   };
 
   static const Map<int, String> _bundledPublishedAt = {
+    43019: '02 Jan 2027, 05:25 AM IST',
     43018: '31 Dec 2026, 02:19 AM IST',
     43017: '29 Dec 2026, 12:05 PM IST',
     43016: '29 Dec 2026, 11:45 AM IST',

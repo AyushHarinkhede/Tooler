@@ -368,7 +368,7 @@ void main() {
   });
 
   testWidgets(
-      'SettingsScreen always shows app version (v1.0.79 fallback and live OS override)',
+      'SettingsScreen always shows app version (v1.0.80 fallback and live OS override)',
       (WidgetTester tester) async {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -398,8 +398,8 @@ void main() {
     await tester.ensureVisible(footerFinder);
     await tester.pump(const Duration(milliseconds: 120));
 
-    expect(find.text('Version 1.0.79 (Build 43018)'), findsOneWidget);
-    expect(find.text('v1.0.79'), findsOneWidget);
+    expect(find.text('Version 1.0.80 (Build 43019)'), findsOneWidget);
+    expect(find.text('v1.0.80'), findsOneWidget);
 
     final aboutBtn = find.byKey(const ValueKey('settings_about_developer_btn'));
     await tester.scrollUntilVisible(aboutBtn, -220, scrollable: scrollable);
@@ -408,7 +408,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(
-      find.text('v1.0.79 (43018) • Tooler Master Edition'),
+      find.text('v1.0.80 (43019) • Tooler Master Edition'),
       findsOneWidget,
     );
 
@@ -422,18 +422,18 @@ void main() {
       (call) async {
         if (call.method == 'getCurrentVersionInfo') {
           return {
-            'versionName': '1.0.79',
-            'versionCode': 43018,
+            'versionName': '1.0.80',
+            'versionCode': 43019,
             'canInstallPackages': true,
           };
         }
-        return {'ok': true, 'currentVersionName': '1.0.80', 'currentVersionCode': 43019};
+        return {'ok': true, 'currentVersionName': '1.0.81', 'currentVersionCode': 43020};
       },
     );
     await AppUpdateService().checkForUpdate();
     await tester.pump();
-    expect(find.text('Version 1.0.80 (Build 43019)'), findsOneWidget);
-    expect(find.text('v1.0.80'), findsOneWidget);
+    expect(find.text('Version 1.0.81 (Build 43020)'), findsOneWidget);
+    expect(find.text('v1.0.81'), findsOneWidget);
   });
 
   testWidgets(
